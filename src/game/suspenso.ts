@@ -360,10 +360,13 @@ export class Suspenso {
     }
     // Se va a ponchar: la camara se monta en la chapa.
     if (this.escena === 'chapa' && !this.modo && sim.phase === 'vuelo' && !sim.outcome && sim.time - this.lanza > this.tramos[0].a) this.montate();
+    // Mientras alguien la pueda agarrar con la mano, la camara es del que ataja: un corte ahi
+    // le mueve el aro de sitio con el dedo puesto.
+    const ajena = !!sim.chance && sim.chance.lejos < 0;
     // El batazo que se va: se le corre al lado cuando pasa la raya, si viene limpia.
-    if (this.escena === 'jonron' && !this.modo && !this.sefue && sim.phase === 'en_juego' && c.p.z < -23.5 && c.p.y > 2.2 && !sim.outcome && !this.toco(sim)) this.montate('cruza');
+    if (this.escena === 'jonron' && !ajena && !this.modo && !this.sefue && sim.phase === 'en_juego' && c.p.z < -23.5 && c.p.y > 2.2 && !sim.outcome && !this.toco(sim)) this.montate('cruza');
     // Pego por alla arriba y sigue viva: la calle no la ve, se le ve en la cara al que la lanzo.
-    if (this.escena === 'jonron' && !this.modo && !this.sefue && sim.phase === 'en_juego' && !sim.outcome && sim.time - this.lanza > 1.15 && this.world.pitcherViendo && this.toco(sim)) this.voltea();
+    if (this.escena === 'jonron' && !ajena && !this.modo && !this.sefue && sim.phase === 'en_juego' && !sim.outcome && sim.time - this.lanza > 1.15 && this.world.pitcherViendo && this.toco(sim)) this.voltea();
     if (!this.sefue && sim.outcome?.type === 'jonron') this.laBoto();
   }
 
