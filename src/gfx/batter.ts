@@ -24,10 +24,6 @@ const LOWER: [number, number][] = [
   [CH.hip, CH.tor],
   [CH.rodL, CH.codL],
 ];
-const GIROS = [CH.pel, CH.tor, CH.cab, CH.manL, CH.manR];
-const RUMBOS = [CH.rodL, CH.rodR, CH.codL, CH.codR, CH.dir];
-const SITIOS = [CH.hip, CH.mid, CH.pal];
-const SUELTOS = [CH.homL, CH.homR, CH.munR];
 
 /**
  * Por donde puede pasar un palo agarrado delante del pecho sin cruzar el cuerpo: del
@@ -75,7 +71,19 @@ function fase(d: THREE.Vector3): number {
 /** Cuanto se llevan las manos a los hombros cuando el palo no va por donde iba el del profesional. */
 const LLEVA = 0.85;
 
-export type RigState = 'descanso' | 'guardia' | 'carga' | 'swing' | 'fin' | 'recoge';
+/** Lo que separa los dos pies al final del swing, cuando el de atras ya se arrastro. */
+const ABIERTO = 0.72;
+/** Un brazo suelto que cuelga, visto desde el pecho y en largos de brazo. */
+const CUELGA = V(-0.22, -0.84, 0.3);
+/**
+ * El que termina con las dos manos en el palo le da la vuelta al cuerpo. En que instante
+ * de su swing ya no da mas, y hasta donde lo desanda para tenerlo otra vez por delante.
+ */
+const VUELTA: Partial<Record<Estilo, [number, number]>> = { jefe: [0.385, 0.135], chamo: [0.44, 0.235] };
+/** Columnas de los brazos: giran con el pecho. */
+const BRAZO_DIR = [CH.codL, CH.codR, CH.munR];
+
+export type RigState = 'descanso' | 'guardia' | 'carga' | 'swing' | 'recoge';
 
 /** Marco de una mano a partir de hacia donde mira la palma y del palo que agarra. */
 function handQ(side: 'L' | 'R', palm: THREE.Vector3, stick: THREE.Vector3): THREE.Quaternion {
@@ -95,7 +103,6 @@ export class BatterRig extends Cuerpo {
   private how: 'hombro' | 'piso' = 'hombro';
   private tmp = new Float64Array(CANALES);
   private tmp2 = new Float64Array(CANALES);
-  private tmp3 = new Float64Array(CANALES);
   private t = 1;
   private dur = 1;
   private tau = -1.2;
@@ -112,20 +119,26 @@ export class BatterRig extends Cuerpo {
   readonly dir = V(0, 1, 0);
   /** El palo paso y no toco nada. */
   fallo = false;
-  /** Cuanto lleva parado en el final del swing. */
-  private finT = 0;
-  // --- la recogida
+  // --- la salida del swing
+  private e: Estilo = 'chamo';
+  /** La captura que cuenta como se termina: de dos manos o de una. */
   private R: Tabla = recogida('a');
+  /** Segundos desde el contacto, y el mismo instante en esa captura. */
+  private tC = 0;
   private rT = 0;
-  /** Lo que se aparta de la captura al empezar, y se va fundiendo. */
-  private dif = new Float64Array(CANALES);
-  private difQ = new Map<number, THREE.Quaternion>();
+  /** Donde pisa al dar el golpe y hasta donde se arrastra el pie de atras. */
+  private pisa = { L: V(), R: V(), giro: 0, llega: V() };
+  /** Con cual pie empieza a acomodarse. */
+  private primero: 'L' | 'R' = 'L';
+  /** Lo que el palo de la jugada se aparta del que pide el cuerpo. */
+  private sobra = { pal: V(), dir: Q(), k: 0 };
+  /** Lo que habia en el cuadro anterior: manos en el palo y rumbo del pie de atras. */
+  private antes = { dos: 1, giro: 0 };
+  private rec = new Float64Array(CANALES);
   private rIni = new Float64Array(CANALES);
   private rFin = new Float64Array(CANALES);
-  private rx = 0;
-  private rz = 0;
-  /** El palo que termino a la espalda sale por donde entro: de que instante del swing a cual, y en cuanto. */
-  private vuelta: { de: number; a: number; dur: number; pal: THREE.Vector3; dir: THREE.Quaternion; L: THREE.Quaternion; R: THREE.Quaternion } | null = null;
+  private pro = new Float64Array(CANALES);
+  private bra = new Float64Array(CANALES);
   /** Cuanto llevan las manos al cuerpo. Al volver a agarrar el palo empieza en nada. */
   private engancha = 1;
   /** El palo viene de la mano izquierda. */
@@ -146,8 +159,20 @@ export class BatterRig extends Cuerpo {
 
   /** De quien aprendio a batear. */
   estilo(e: Estilo): void {
+    this.e = e;
     this.T = tabla(e);
+    this.R = recogida(VUELTA[e] ? 'a' : 'b');
     this.buildRest();
+    // Despues del golpe el pie de adelante esta clavado y el de atras viene en la punta.
+    const p = this.tmp;
+    leer(this.T, 0.26, p);
+    this.pisa.L.copy(v3(p, CH.pieL)).setY(0);
+    this.pisa.giro = p[CH.girL];
+    leer(this.T, 0.13, p);
+    this.pisa.R.copy(v3(p, CH.pieR)).setY(0);
+    const r = this.reposo.piso;
+    const { L, R, llega } = this.pisa;
+    llega.set(Math.max(R.x, L.x - ABIERTO), 0, R.z + (r[CH.pieR + 2] - R.z) * 0.4);
   }
 
   /**
@@ -243,6 +268,8 @@ export class BatterRig extends Cuerpo {
 
   private go(dur: number): void {
     this.cruza = false;
+    // Quedo un paso adelante de su sitio: para echarse atras se mueve primero el de atras.
+    this.primero = this.cur[CH.pieR] - this.reposo.piso[CH.pieR] > 0.08 ? 'R' : 'L';
     this.mark();
     this.t = 0;
     this.dur = Math.max(0.01, dur);
@@ -250,9 +277,8 @@ export class BatterRig extends Cuerpo {
 
   /** Entre pitcheos: el palo al hombro, o abajo tocando el piso con la punta. */
   rest(dur = 0.7, how: 'hombro' | 'piso' = 'hombro'): void {
-    // Del final de un swing no se salta al descanso: primero recoge el palo.
-    if (this.state === 'swing' || this.state === 'fin') return this.recoge(how);
-    if (this.state === 'recoge') {
+    // De un swing no se salta al descanso: primero termina y recoge el palo.
+    if (this.state === 'swing' || this.state === 'recoge') {
       this.how = how;
       return;
     }
@@ -270,9 +296,8 @@ export class BatterRig extends Cuerpo {
 
   /** En guardia, listo para lo que venga. */
   ready(dur = 0.55): void {
-    if (this.state === 'guardia' || this.state === 'carga' || this.state === 'swing') return;
-    if (this.state === 'fin') this.recoge('hombro');
-    if (this.state === 'recoge') {
+    if (this.state === 'guardia' || this.state === 'carga') return;
+    if (this.state === 'swing' || this.state === 'recoge') {
       this.apuro = true;
       return;
     }
@@ -283,107 +308,6 @@ export class BatterRig extends Cuerpo {
     this.state = 'guardia';
     this.tau = this.T.t0;
     this.go(dur);
-  }
-
-  /**
-   * Se acabo el swing. El cuerpo se devuelve como el de la captura, el palo pasa por
-   * delante y los pies vuelven a su sitio, cada uno cuando le toca.
-   */
-  private recoge(how: 'hombro' | 'piso'): void {
-    this.R = recogida(this.cur[CH.dos] > 0.5 ? 'a' : 'b');
-    this.state = 'recoge';
-    this.how = how;
-    this.sched = null;
-    this.apuro = false;
-    this.rT = 0;
-    this.mark();
-    const r = this.reposo.piso;
-    this.rx = (r[CH.pieL] + r[CH.pieR]) / 2;
-    this.rz = (r[CH.pieL + 2] + r[CH.pieR + 2]) / 2;
-    leer(this.R, 0, this.rIni);
-    leer(this.R, this.R.t1, this.rFin);
-    const a = this.from;
-    const b = this.rIni;
-    for (const c of SITIOS) {
-      this.dif[c] = a[c] - b[c] - this.rx;
-      this.dif[c + 1] = a[c + 1] - b[c + 1];
-      this.dif[c + 2] = a[c + 2] - b[c + 2] - this.rz;
-    }
-    for (const c of SUELTOS) for (let i = 0; i < 3; i++) this.dif[c + i] = a[c + i] - b[c + i];
-    for (const c of GIROS) {
-      const q = q4(a, c).multiply(q4(b, c).invert());
-      if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
-      this.difQ.set(c, q);
-    }
-    for (const c of RUMBOS) this.difQ.set(c, Q().setFromUnitVectors(v3(b, c).normalize(), v3(a, c).normalize()));
-    this.vuelta = this.R === recogida('a') ? this.deVuelta() : null;
-  }
-
-  /**
-   * El que termina con las dos manos deja el palo dandole la vuelta al cuerpo. Para
-   * traerlo de regreso no hay atajo: tiene que desandar el arco por encima del hombro.
-   */
-  private deVuelta(): NonNullable<BatterRig['vuelta']> {
-    const T = this.T;
-    const p = this.tmp;
-    const fin = v3(this.from, CH.dir).normalize();
-    const PASO = 0.01;
-    let de = T.t1;
-    let mejor = Infinity;
-    for (let t = T.t1; t > 0.12; t -= PASO) {
-      leer(T, t, p);
-      const x = fin.angleTo(v3(p, CH.dir).normalize()) + (t - 0.12) * 0.6;
-      if (x < mejor) {
-        mejor = x;
-        de = t;
-      }
-    }
-    // Hasta donde ya va por delante del cuerpo, como lo trae el de la captura.
-    const meta = V(0.7, 0.27, -0.66).normalize();
-    let a = de;
-    mejor = Infinity;
-    for (let t = de; t > 0.02; t -= PASO) {
-      leer(T, t, p);
-      const x = meta.angleTo(v3(p, CH.dir).normalize());
-      if (x < mejor) {
-        mejor = x;
-        a = t;
-      }
-    }
-    let arco = 0;
-    const d = V();
-    leer(T, de, p);
-    const antes = v3(p, CH.dir).normalize();
-    for (let t = de - PASO; t >= a; t -= PASO) {
-      leer(T, t, p);
-      arco += antes.angleTo(d.copy(v3(p, CH.dir)).normalize());
-      antes.copy(d);
-    }
-    const v = { de, a, dur: clamp(arco / 5.4, 0.34, 0.75), pal: V(), dir: Q(), L: Q(), R: Q() };
-    // Lo que la pose de ahora se aparta de la del swing en ese instante.
-    const x = this.enSwing(de, this.from);
-    v.pal.copy(v3(this.from, CH.pal)).sub(x.pal);
-    v.dir.setFromUnitVectors(x.dir, fin);
-    const falta = (c: number, q: THREE.Quaternion): THREE.Quaternion => {
-      const y = q4(this.from, c).multiply(q.invert());
-      return y.w < 0 ? y.set(-y.x, -y.y, -y.z, -y.w) : y;
-    };
-    v.L.copy(falta(CH.manL, x.L));
-    v.R.copy(falta(CH.manR, x.R));
-    return v;
-  }
-
-  /** Donde iban las manos y el palo en un instante del swing, llevados al pecho que tiene la pose p. */
-  private enSwing(tau: number, p: Float64Array): { pal: THREE.Vector3; dir: THREE.Vector3; L: THREE.Quaternion; R: THREE.Quaternion } {
-    const q = this.tmp3;
-    leer(this.T, tau, q);
-    const g = q4(p, CH.tor).multiply(q4(q, CH.tor).invert());
-    return {
-      pal: v3(q, CH.pal).sub(v3(q, CH.mid)).applyQuaternion(g).add(v3(p, CH.mid)),
-      dir: v3(q, CH.dir).applyQuaternion(g).normalize(),
-      L: g.clone().multiply(q4(q, CH.manL)),
-      R: g.clone().multiply(q4(q, CH.manR)),
-    };
   }
 
   /** Cuanto falta para que la chapa llegue al plato. Con eso carga y da el paso solo. */
@@ -422,8 +346,12 @@ export class BatterRig extends Cuerpo {
       for (let c = 0; c < CANALES; c++) this.from[c] = this.cur[c] - this.tmp[c];
     }
     this.state = 'swing';
+    this.how = 'piso';
+    this.apuro = false;
     this.phi = 0;
     this.fallo = false;
+    this.tC = this.rT = -1;
+    this.sobra.k = 0;
   }
 
   /**
@@ -509,33 +437,23 @@ export class BatterRig extends Cuerpo {
     const before = this.tmp2;
     before.set(this.cur);
 
-    if (this.state === 'swing' && swing) this.stepSwing(swing);
+    if (this.state === 'swing' && swing) this.stepSwing(swing, dt);
     else {
+      // Se quedo sin jugada a medio camino: termina el swing por su cuenta.
       if (this.state === 'swing') {
-        // Se queda en la pose final hasta que le digan otra cosa. Lo que las manos se
-        // llevaron al cuerpo durante el swing pasa a ser de la pose.
-        const lleva = v3(this.cur, CH.pal).sub(this.stickRef).multiplyScalar(LLEVA / this.s);
-        put3(this.cur, CH.mid, v3(this.cur, CH.mid).add(lleva));
-        before.set(this.cur);
-        this.state = 'fin';
-        this.finT = 0;
-        this.mark();
-        this.t = 1;
+        this.tC = this.rT = this.tau;
+        this.state = 'recoge';
       }
-      // Nadie se queda de estatua: el que abanico se recoge de una vez, el que le
-      // dio se queda viendola un momento y despues baja el palo.
-      this.finT += dt;
-      if (this.state === 'fin' && this.finT > (this.fallo ? 0.04 : 0.55)) this.recoge('piso');
       if (this.state === 'recoge') this.stepRecoge(dt);
       else this.stepIdle(dt);
     }
-    const abajo = this.fallo && ((this.state === 'swing' && this.phi > 1.1) || this.state === 'fin' || (this.state === 'recoge' && this.rT < 0.8)) ? 1 : 0;
+    const abajo = this.fallo && ((this.state === 'swing' && this.phi > 1.1) || (this.state === 'recoge' && this.rT < 1.2)) ? 1 : 0;
     this.agacha += (abajo - this.agacha) * (1 - Math.exp(-dt * (abajo ? 9 : 4)));
     if (this.agacha < 0.002) this.agacha = 0;
     this.medir(before, dt);
   }
 
-  private stepSwing(swing: { pose: BatPose; tau: number; phi: number }): void {
+  private stepSwing(swing: { pose: BatPose; tau: number; phi: number }, dt: number): void {
     this.phi = swing.phi;
     const p = this.tmp;
     // El tronco se pone al dia antes que las piernas: el pie que venia en el aire
@@ -562,8 +480,38 @@ export class BatterRig extends Cuerpo {
     }
     // La tabla dice donde iban las manos; el palo de verdad dice donde estan. La
     // diferencia la usa apply() para llevar el cuerpo.
-    this.stickRef.copy(v3(p, CH.pal));
+    if (this.tau <= 0) {
+      this.antes.dos = p[CH.dos];
+      this.antes.giro = p[CH.girR];
+      this.stickRef.copy(v3(p, CH.pal));
+      this.readStick(this.knob, this.dir);
+      return;
+    }
+    // Ya le dio, o paso de largo. Desde aqui el cuerpo termina su movimiento y el palo de
+    // la jugada le va entregando el mando al de las manos.
+    this.tC = this.rT = this.tau;
+    this.sigue(this.cur, this.tC, this.rT, dt);
+    const pal = v3(this.cur, CH.pal);
+    const dir = v3(this.cur, CH.dir).normalize();
+    this.stickRef.copy(pal);
     this.readStick(this.knob, this.dir);
+    this.sobra.pal.copy(v3(this.cur, CH.pal)).sub(pal);
+    this.sobra.dir.setFromUnitVectors(dir, v3(this.cur, CH.dir).normalize());
+    this.sobra.k = 1 - smooth((this.tC - 0.05) / 0.17);
+    this.pongaPalo(pal, dir);
+    if (this.sobra.k <= 0) this.state = 'recoge';
+  }
+
+  /** El palo que piden las manos, mas lo que todavia quede del de la jugada. */
+  private pongaPalo(pal: THREE.Vector3, dir: THREE.Vector3): void {
+    const { pal: x, dir: q, k } = this.sobra;
+    if (k > 0) {
+      pal.addScaledVector(x, k);
+      dir.applyQuaternion(Q().slerp(q, k)).normalize();
+    }
+    put3(this.cur, CH.pal, pal);
+    put3(this.cur, CH.dir, dir);
+    this.stickWorld(this.cur, this.knob, this.dir);
   }
 
   private stepIdle(dt: number): void {
@@ -571,8 +519,7 @@ export class BatterRig extends Cuerpo {
     this.t = Math.min(1, this.t + dt / this.dur);
     const u = smooth(this.t);
     const to = this.tmp;
-    if (this.state === 'fin') to.set(this.from);
-    else if (this.state === 'descanso') to.set(this.reposo[this.how]);
+    if (this.state === 'descanso') to.set(this.reposo[this.how]);
     else {
       if (this.state === 'carga' && this.sched !== null) this.tau += clamp(this.want(this.sched) - this.tau, 0, dt * 2.4);
       // En guardia se mece adelante y atras por su propio movimiento.
@@ -580,16 +527,9 @@ export class BatterRig extends Cuerpo {
       leer(this.T, this.tau, to);
     }
     this.life(to, T, dt);
-    if (this.t < 1 || this.state === 'fin') {
-      if (this.state === 'fin') {
-        const slide = this.inercia();
-        for (let c = 0; c < CANALES; c++) to[c] += this.fromVel[c] * slide;
-        normalizar(to);
-        this.cur.set(to);
-      } else {
-        this.cruzar(to, this.t);
-        this.rodea(this.from, to, u);
-      }
+    if (this.t < 1) {
+      this.cruzar(to, this.t, this.primero);
+      this.rodea(this.from, to, u);
     } else this.cur.set(to);
     this.stickRef.copy(v3(this.cur, CH.pal));
     this.stickWorld(this.cur, this.knob, this.dir);
@@ -627,92 +567,153 @@ export class BatterRig extends Cuerpo {
     put3(this.cur, CH.dir, arco(x, A).applyQuaternion(qa).normalize());
   }
 
-  /** Un cuadro de la recogida. */
+  /** Un cuadro de lo que viene despues del golpe, con su propio reloj. */
   private stepRecoge(dt: number): void {
-    const R = this.R;
     // Con el pitcher ya moviendose se apura un poco, como cualquiera.
-    this.rT += dt * (this.apuro ? 1.3 : 1.06);
-    const t = this.rT;
-    const p = this.tmp;
-    leer(R, t, p);
-    const k = 1 - suave5(t / 0.62);
-    const kp = 1 - suave5(t / 0.5);
-    const slide = this.inercia();
-    for (const c of SITIOS) {
-      const q = c === CH.pal ? kp : k;
-      p[c] += this.rx + (this.dif[c] + this.fromVel[c] * slide) * q;
-      p[c + 1] += (this.dif[c + 1] + this.fromVel[c + 1] * slide) * q;
-      p[c + 2] += this.rz + (this.dif[c + 2] + this.fromVel[c + 2] * slide) * q;
-    }
-    for (const c of SUELTOS) for (let i = 0; i < 3; i++) p[c + i] += (this.dif[c + i] + this.fromVel[c + i] * slide) * k;
-    for (const c of GIROS) put4(p, c, Q().slerp(this.difQ.get(c)!, k).multiply(q4(p, c)));
-    for (const c of RUMBOS) put3(p, c, v3(p, c).applyQuaternion(Q().slerp(this.difQ.get(c)!, c === CH.dir ? kp : k)));
-    if (this.vuelta) this.desanda(p, t, slide);
-    // La mano de arriba suelta y agarra sin saltos.
-    const dos = this.from[CH.dos] > 0.5 || t > 0.9 ? p[CH.dos] : 0;
-    p[CH.dos] = clamp(dos, this.cur[CH.dos] - dt * 6, this.cur[CH.dos] + dt * 5);
-    this.pasos(p, t);
-    this.life(p, this.time, dt);
-    this.cur.set(p);
-    this.stickRef.copy(v3(this.cur, CH.pal));
-    this.stickWorld(this.cur, this.knob, this.dir);
-    if (t > (this.how === 'piso' && !this.apuro ? 1.24 : 1.42)) {
+    const d = dt * (this.apuro ? 1.3 : 1);
+    // El palo de la jugada iba un pelo mas lento que el reloj.
+    this.tC += d * (0.86 + 0.14 * smooth((this.tC - 0.2) / 0.25));
+    // El que le dio la vuelta al cuerpo con el palo se tarda un poco mas en devolverse.
+    const larga = VUELTA[this.e] ? 0.36 * smooth((this.tC - 0.34) / 0.1) * (1 - smooth((this.tC - 0.66) / 0.16)) : 0;
+    this.rT += d * ((this.tC < 0.34 ? 0.86 + 0.14 * smooth((this.tC - 0.2) / 0.25) : 1) - larga + 0.16 * smooth((this.tC - 0.7) / 0.3));
+    leer(this.T, Math.min(this.tC, this.T.t1), this.tmp);
+    this.cur.set(this.tmp);
+    this.sigue(this.cur, this.tC, this.rT, dt);
+    this.life(this.cur, this.time, dt);
+    const pal = v3(this.cur, CH.pal);
+    this.stickRef.copy(pal);
+    this.sobra.k *= Math.exp(-dt * 14);
+    if (this.sobra.k < 0.003) this.sobra.k = 0;
+    this.pongaPalo(pal, v3(this.cur, CH.dir).normalize());
+    if (this.rT > (this.how === 'piso' && !this.apuro ? 1.7 : 1.88)) {
       if (this.apuro) this.arma(0.62);
       else this.descansa(0.85, this.how);
     }
   }
 
-  /** Las manos y el palo, mientras desandan el arco del swing y hasta que los toma la captura. */
-  private desanda(p: Float64Array, t: number, slide: number): void {
-    const v = this.vuelta!;
-    const u = suave5(t / v.dur);
-    const w = smooth((t - v.dur * 0.62) / 0.34);
-    if (w >= 1) return;
-    const x = this.enSwing(v.de + (v.a - v.de) * u, p);
-    const k = 1 - suave5(t / (v.dur * 0.8));
-    const dir = x.dir.applyQuaternion(Q().slerp(v.dir, k)).normalize();
-    const pal = x.pal.addScaledVector(v.pal, k).addScaledVector(v3(this.fromVel, CH.pal), slide * k);
-    put3(p, CH.pal, pal.lerp(v3(p, CH.pal), w));
-    put3(p, CH.dir, dir.applyQuaternion(Q().slerp(Q().setFromUnitVectors(dir, v3(p, CH.dir).normalize()), w)));
-    put4(p, CH.manL, Q().slerp(v.L, k).multiply(x.L).slerp(q4(p, CH.manL), w));
-    put4(p, CH.manR, Q().slerp(v.R, k).multiply(x.R).slerp(q4(p, CH.manR), w));
+  /**
+   * Del contacto en adelante. El profesional pone el golpe y el recorrido del palo, y el
+   * cuerpo se va pasando al de una captura que si cuenta como termina un swing: el pie de
+   * atras se arrastra, el peso cae en la pierna de adelante, el tronco se endereza y se
+   * devuelve. Es un solo movimiento, sin pararse. Llega la pose del profesional en t y
+   * sale la de verdad. r es el reloj de la otra captura.
+   */
+  private sigue(p: Float64Array, t: number, r: number, dt: number): void {
+    if (t <= 0) return;
+    const pro = this.pro;
+    const q = this.rec;
+    pro.set(p);
+    leer(this.R, r, q);
+    this.pies(p, pro, q, t, r);
+    // La cadera de la captura, parada sobre los pies de este bateador.
+    const wH = suave5((t - 0.12) / 0.5);
+    const wT = suave5((t - 0.1) / 0.42);
+    const u = clamp((q[CH.hip] - q[CH.pieR]) / (q[CH.pieL] - q[CH.pieR]), -0.5, 1.5);
+    const entre = (x: Float64Array, c: number): number => x[CH.pieR + c] + u * (x[CH.pieL + c] - x[CH.pieR + c]);
+    // Remata alto, parado sobre la pierna de adelante, no arrodillado.
+    const alto = smooth((t - 0.15) / 0.35) * (1 - smooth((r - 1.05) / 0.5));
+    const cad = V(entre(p, 0) - 0.05 * alto, q[CH.hip + 1] + 0.055 * alto, q[CH.hip + 2] - entre(q, 2) + entre(p, 2));
+    const espalda = v3(pro, CH.mid).sub(v3(pro, CH.hip)).lerp(v3(q, CH.mid).sub(v3(q, CH.hip)), wT);
+    const largo = v3(q, CH.mid).distanceTo(v3(q, CH.hip));
+    espalda.setLength(largo + (v3(pro, CH.mid).distanceTo(v3(pro, CH.hip)) - largo) * (1 - wT));
+    cad.lerpVectors(v3(pro, CH.hip), cad, wH);
+    put3(p, CH.hip, cad);
+    put3(p, CH.mid, cad.add(espalda));
+    for (const c of [CH.pel, CH.tor, CH.cab]) put4(p, c, q4(pro, c).slerp(q4(q, c), wT));
+    for (const c of [CH.homL, CH.homR]) put3(p, c, v3(pro, c).lerp(v3(q, c), wT));
+    for (const c of [CH.rodL, CH.rodR]) put3(p, c, v3(pro, c).lerp(v3(q, c), wT).normalize());
+
+    // Los brazos y el palo van pegados al pecho, este como este.
+    const b = VUELTA[this.e];
+    if (b) {
+      // Llega hasta donde da la vuelta, se aguanta y desanda el arco: por ahi mismo entro.
+      const [da, por] = b;
+      const x = da - 0.05;
+      const va = t < x ? t : da - 0.05 * Math.exp(-(t - x) / 0.05);
+      leer(this.T, va - (da - por) * suave5((t - 0.5) / 0.62), pro);
+    }
+    this.brazos(pro, p);
+    const mano = b ? smooth((t - 0.9) / 0.34) : suave5((t - 0.28) / 0.4);
+    if (mano > 0) {
+      const mio = this.bra;
+      mio.set(p);
+      this.brazos(q, p);
+      this.junta(mio, p, mano);
+    }
+    // La que solto baja a su lado en vez de ir abriendo camino.
+    const baja = 0.5 * smooth((r - (b ? 0.8 : 0.6)) / 0.35) * (1 - smooth((r - 1.4) / 0.25));
+    if (baja > 0) put3(p, CH.munR, v3(p, CH.munR).lerp(CUELGA.clone().applyQuaternion(q4(p, CH.tor)), baja));
+    // La mano de arriba suelta y vuelve a agarrar sin saltos.
+    const dos = r < (b ? 0.5 : 1) ? (b ? 1 : pro[CH.dos]) : q[CH.dos];
+    p[CH.dos] = this.tC > 0.12 ? clamp(dos, this.antes.dos - dt * 6, this.antes.dos + dt * 5) : dos;
+    this.antes.dos = p[CH.dos];
+  }
+
+  /** Los brazos y el palo de una captura, llevados al pecho que tiene la pose p. */
+  private brazos(q: Float64Array, p: Float64Array): void {
+    const g = q4(p, CH.tor).multiply(q4(q, CH.tor).invert());
+    put3(p, CH.pal, v3(q, CH.pal).sub(v3(q, CH.mid)).applyQuaternion(g).add(v3(p, CH.mid)));
+    put3(p, CH.dir, v3(q, CH.dir).applyQuaternion(g).normalize());
+    for (const c of BRAZO_DIR) put3(p, c, v3(q, c).applyQuaternion(g));
+    for (const c of [CH.manL, CH.manR]) put4(p, c, g.clone().multiply(q4(q, c)));
+  }
+
+  /** De los brazos de a a los que ya tiene p. */
+  private junta(a: Float64Array, p: Float64Array, k: number): void {
+    if (k >= 1) return;
+    put3(p, CH.pal, v3(a, CH.pal).lerp(v3(p, CH.pal), k));
+    const d = v3(a, CH.dir).normalize();
+    put3(p, CH.dir, d.clone().applyQuaternion(Q().slerp(Q().setFromUnitVectors(d, v3(p, CH.dir).normalize()), k)));
+    for (const c of [CH.codL, CH.codR]) put3(p, c, v3(a, c).lerp(v3(p, c), k).normalize());
+    put3(p, CH.munR, v3(a, CH.munR).lerp(v3(p, CH.munR), k));
+    for (const c of [CH.manL, CH.manR]) put4(p, c, q4(a, c).slerp(q4(p, c), k));
   }
 
   /**
-   * Los pies de la recogida. El de adelante vuelve por el aire cuando volvio el de la
-   * captura; el de atras primero pivota y despues se acomoda con un pasito.
+   * Los pies al salir del swing. El de adelante esta clavado y vuelve por el aire cuando
+   * volvio el de la captura. El de atras se arrastra en la punta detras del cuerpo, gira
+   * hacia el pitcher y baja el talon cuando el cuerpo se devuelve.
    */
-  private pasos(p: Float64Array, t: number): void {
+  private pies(p: Float64Array, pro: Float64Array, q: Float64Array, t: number, r: number): void {
+    const { L, R, giro, llega } = this.pisa;
+    const to = this.reposo.piso;
+    const w = suave5((t - 0.1) / 0.36);
     const a = this.rIni;
     const z = this.rFin;
-    const f = this.from;
-    const to = this.reposo[this.how];
-    const avance = (c: number): number => {
-      const dx = z[c] - a[c];
-      const dz = z[c + 2] - a[c + 2];
-      return clamp(((p[c] - a[c]) * dx + (p[c + 2] - a[c + 2]) * dz) / (dx * dx + dz * dz), 0, 1);
-    };
-    const giro = (c: number): number => clamp((p[c] - a[c]) / (z[c] - a[c]), 0, 1);
-    const kL = avance(CH.pieL);
-    const kR = smooth((t - 1.16) / 0.34);
-    for (const [pie, gir, k] of [[CH.pieL, CH.girL, kL], [CH.pieR, CH.girR, kR]] as [number, number, number][]) {
-      const g = giro(gir);
-      const dx = to[pie] - f[pie];
-      const dz = to[pie + 2] - f[pie + 2];
-      const lejos = Math.hypot(dx, dz);
-      p[pie] = f[pie] + dx * k;
-      p[pie + 2] = f[pie + 2] + dz * k;
-      const alza = pie === CH.pieL ? p[pie + 1] : Math.sin(Math.PI * k) * Math.min(0.06, lejos * 0.6);
-      p[pie + 1] = Math.max(alza, f[pie + 1] * (1 - smooth(t / 0.3)));
-      p[gir] = f[gir] + (to[gir] - f[gir]) * g;
-      const quita = 1 - smooth(t / 0.4);
-      for (const i of [1, 2]) p[gir + i] = p[gir + i] * (1 - quita) + f[gir + i] * quita;
+    leer(this.R, 0.4, a, CH.pieL, CH.codL);
+    leer(this.R, 1.72, z, CH.pieL, CH.codL);
+    const dx = z[CH.pieL] - a[CH.pieL];
+    const dz = z[CH.pieL + 2] - a[CH.pieL + 2];
+    const k = r < 0.4 ? 0 : clamp(((q[CH.pieL] - a[CH.pieL]) * dx + (q[CH.pieL + 2] - a[CH.pieL + 2]) * dz) / (dx * dx + dz * dz), 0, 1);
+    const fijo = smooth((t - 0.16) / 0.1);
+    for (const [c, m] of [[CH.pieL, L], [CH.pieR, R]] as [number, THREE.Vector3][]) {
+      p[c] = pro[c] + (m.x - pro[c]) * fijo;
+      p[c + 2] = pro[c + 2] + (m.z - pro[c + 2]) * fijo;
+      p[c + 1] = pro[c + 1] + (q[c + 1] - pro[c + 1]) * w;
     }
+    // Cae parado un paso mas adelante de su sitio, a lo ancho de siempre.
+    p[CH.pieL] += (to[CH.pieL] + llega.x - to[CH.pieR] - p[CH.pieL]) * k;
+    p[CH.pieL + 2] += (to[CH.pieL + 2] + llega.z - to[CH.pieR + 2] - p[CH.pieL + 2]) * k;
+    const arrastra = suave5((t - 0.15) / 0.46);
+    p[CH.pieR] += (llega.x - p[CH.pieR]) * arrastra;
+    p[CH.pieR + 2] += (llega.z - p[CH.pieR + 2]) * arrastra;
+    // El de adelante gira en el talon, del rumbo que traia al de su descanso.
+    const g = clamp((q[CH.girL] - a[CH.girL]) / (z[CH.girL] - a[CH.girL]), 0, 1);
+    p[CH.girL] = pro[CH.girL] + (giro - pro[CH.girL]) * fijo;
+    p[CH.girL] += (to[CH.girL] - p[CH.girL]) * (r < 0.4 ? 0 : g);
+    for (const i of [1, 2]) p[CH.girL + i] = pro[CH.girL + i] + (q[CH.girL + i] - pro[CH.girL + i]) * w;
+    // Con el talon arriba el rumbo de un pie enreda: se mezcla el giro completo.
+    const pie = (x: Float64Array): THREE.Quaternion => Q().setFromEuler(new THREE.Euler(x[CH.girR + 1], x[CH.girR], x[CH.girR + 2] * 0.8, 'YXZ'));
+    const e = new THREE.Euler().setFromQuaternion(pie(pro).slerp(pie(q), w), 'YXZ');
+    p[CH.girR] = e.y + Math.round((this.antes.giro - e.y) / (2 * Math.PI)) * 2 * Math.PI;
+    this.antes.giro = p[CH.girR];
+    p[CH.girR + 1] = e.x;
+    p[CH.girR + 2] = e.z / 0.8;
   }
 
   /** Nadie esta quieto: peso de un pie al otro, respiracion, el meneo del palo. */
   private life(p: Float64Array, T: number, dt: number): void {
-    const calm = this.state === 'descanso' ? 1 : this.state === 'guardia' ? 0.7 : this.state === 'fin' || this.state === 'recoge' ? 0.5 : 0.12;
+    const calm = this.state === 'descanso' ? 1 : this.state === 'guardia' ? 0.7 : this.state === 'recoge' ? 0.5 * smooth((this.tC - 0.4) / 0.6) : 0.12;
     const dx = (Math.sin(T * 1.9) * 0.011 + Math.sin(T * 0.83 + 1) * 0.01) * calm;
     const dy = (Math.sin(T * 3.8 + 0.6) * 0.003 - Math.abs(Math.sin(T * 0.95)) * 0.004) * calm;
     const dz = Math.sin(T * 1.27 + 2) * 0.005 * calm;
@@ -804,6 +805,16 @@ export class BatterRig extends Cuerpo {
   get rodeo(): number {
     if (this.state !== 'swing') return 1;
     return Math.max(1 - smooth((this.phi - 0.1) / 0.35), smooth((this.phi - 1.55) / 0.5));
+  }
+
+  /** Ya termino el swing y esta de pie: puede ponerse a hacer otra cosa. */
+  get parado(): boolean {
+    return this.state !== 'swing' && (this.state !== 'recoge' || this.rT > 1.52);
+  }
+
+  /** El swing todavia va con su impulso: los codos van a la velocidad de la captura. */
+  get suelto(): boolean {
+    return this.state === 'swing' || (this.state === 'recoge' && this.tC < 0.6);
   }
 
   /** 1 = las dos manos en el palo, 0 = la de arriba va suelta. */

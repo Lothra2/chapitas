@@ -4,9 +4,10 @@
 
 import * as THREE from 'three/webgpu';
 import { attribute, texture, uv, vec4 } from 'three/tsl';
-import { Particles, Kind } from './particles';
+import { Particles, Kind, tiempoDeCaida } from './particles';
 import type { Air } from './air';
 import { cameraMotionOnly } from './motion';
+import { CHORRO, presion, velocidadPara } from './chorro';
 
 type Node = any;
 
@@ -137,6 +138,17 @@ const PAPELILLO: [number, number, number][] = [
 /** Segundos que tarda en borrarse la estela de la chapa. */
 const ESTELA = 0.5;
 
+/** Un pozo reventado: por donde sale, hace cuanto y cuanto dura. */
+interface Brote {
+  p: THREE.Vector3;
+  t: number;
+  /** Velocidad con la que sale a toda presion. */
+  v: number;
+  /** Fraccion de gota que quedo pendiente del cuadro anterior. */
+  resto: number;
+  humo: number;
+}
+
 export class Fx {
   readonly group = new THREE.Group();
   readonly gpu: Particles;
@@ -155,9 +167,12 @@ export class Fx {
   /** Marca en el piso donde va a caer la chapa. */
   readonly marker: THREE.Mesh;
   private markerMat: THREE.MeshBasicNodeMaterial;
+  private pozos: Brote[] = [];
+  /** Altura del piso de esta calle en un punto, para que lo que cae se quede encima. */
+  suelo: (x: number, z: number) => number = () => 0;
 
-  constructor(private amount: number, air: Air, sun: THREE.DirectionalLight) {
-    this.gpu = new Particles(air, sun, amount);
+  constructor(private amount: number, air: Air, clave: THREE.DirectionalLight | THREE.SpotLight) {
+    this.gpu = new Particles(air, clave, amount);
     this.ribbon = new QuadBatch(150, true, perfiles());
     this.group.add(this.gpu.group, this.ribbon.mesh);
     this.group.name = 'fx';
@@ -266,6 +281,59 @@ export class Fx {
     }
   }
 
+  /** Lo que salta alrededor de la columna de crudo cuando revienta el pozo: gotas sueltas y neblina. */
+  chorro(p: { x: number; y: number; z: number }, espera = CHORRO.espera): void {
+    this.pozos.push({ p: new THREE.Vector3(p.x, p.y, p.z), t: -espera, v: velocidadPara(CHORRO.alto), resto: 0, humo: 0 });
+  }
+
+  private brota(o: Brote, dt: number): void {
+    const antes = o.t;
+    o.t += dt;
+    if (o.t <= 0) return;
+    if (antes <= 0) {
+      // El primer golpe: tierra, vapor y pedazos.
+      this.dust({ x: o.p.x, y: o.p.y - 0.6, z: o.p.z }, 1.6);
+      this.puff(o.p, [0.5, 0.46, 0.4], 2.2);
+    }
+    const q = presion(o.t, CHORRO.dura);
+    if (q <= 0.05) return;
+    const g = 9.8;
+    const k = 0.34;
+    const v0 = o.v * q;
+    o.resto += dt * 190 * Math.min(1.25, this.amount) * (0.25 + 0.75 * q);
+    while (o.resto >= 1) {
+      o.resto -= 1;
+      const a = Math.random() * Math.PI * 2;
+      const vy = v0 * (0.66 + 0.4 * Math.sqrt(Math.random()));
+      const h = vy * (0.05 + 0.13 * Math.random() ** 1.5);
+      const vx = Math.cos(a) * h + 0.3;
+      const vz = Math.sin(a) * h;
+      const alcance = (t: number): number => (1 - Math.exp(-k * t)) / k;
+      let cae = tiempoDeCaida(o.p.y, vy, k, g, 0);
+      const piso = this.suelo(o.p.x + vx * alcance(cae), o.p.z + vz * alcance(cae));
+      if (piso > 0.01) cae = tiempoDeCaida(o.p.y, vy, k, g, piso);
+      const c = 0.7 + Math.random() * 0.6;
+      this.gpu.spawn({
+        kind: Kind.Gota, x: o.p.x + Math.cos(a) * 0.05, y: o.p.y, z: o.p.z + Math.sin(a) * 0.05,
+        vx, vy, vz, life: cae + 1.6 + Math.random() * 1.6, size: 0.016 + Math.random() ** 2 * 0.036, drag: k, grav: g,
+        r: 0.02 * c, g: 0.0145 * c, b: 0.01 * c, a: 0.96, cae,
+      });
+    }
+    // La neblina: lo que se vuelve polvo de crudo y se lo lleva la brisa.
+    o.humo += dt * 54 * Math.min(1.2, this.amount) * (0.3 + 0.7 * q);
+    while (o.humo >= 1) {
+      o.humo -= 1;
+      const vy = v0 * (0.45 + Math.random() * 0.58);
+      const s = Math.random();
+      this.gpu.spawn({
+        kind: Kind.Polvo, x: o.p.x + (Math.random() - 0.5) * 0.2, y: o.p.y + Math.random() * 0.5, z: o.p.z + (Math.random() - 0.5) * 0.2,
+        vx: (Math.random() - 0.5) * vy * 0.16 + 0.55, vy, vz: (Math.random() - 0.5) * vy * 0.16,
+        life: 1.7 + Math.random() * 1.7, size: 0.26 + s * 0.26, grow: 2.2, drag: 0.7, grav: 6.4,
+        r: 0.085, g: 0.06, b: 0.04, a: 0.5 + Math.random() * 0.35, spin: (Math.random() - 0.5) * 1.6,
+      });
+    }
+  }
+
   /** Un instante del palo en pleno swing: deja el barrido que ve el ojo. */
   batSweep(knob: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, len: number): void {
     this.sweep.push({
@@ -279,6 +347,7 @@ export class Fx {
   /** Corte de escena: no queda nada en el aire de lo anterior. */
   limpia(): void {
     this.gpu.borra();
+    this.pozos.length = 0;
     this.sweep.length = 0;
     this.trail.length = 0;
     this.trailOn = false;
@@ -316,6 +385,8 @@ export class Fx {
 
   update(dt: number, wallDt: number, cam: THREE.Camera): void {
     this.time += dt;
+    for (const o of this.pozos) this.brota(o, dt);
+    if (this.pozos.length) this.pozos = this.pozos.filter((o) => o.t < CHORRO.dura);
     this.gpu.update(dt, wallDt);
     const cp = cam.position;
 

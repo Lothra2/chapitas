@@ -23,6 +23,10 @@ export interface Settings {
   lugar: LugarId;
   /** Mostrar por donde va a cruzar la chapa mientras se batea. */
   rastro: boolean;
+  /** Las que se pueden agarrar vivas: llevando la mano en camara lenta, o que vayan solos. */
+  atajar: 'mano' | 'solos';
+  /** Cuantas ha jugado ya: las primeras se explican. */
+  atajadas: number;
   vibrar: boolean;
   seenHelp: boolean;
 }
@@ -41,6 +45,8 @@ const DEFAULTS: Settings = {
   foulPoncha: false,
   lugar: 'lasminas',
   rastro: true,
+  atajar: 'mano',
+  atajadas: 0,
   vibrar: true,
   seenHelp: false,
 };

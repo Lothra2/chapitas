@@ -39,3 +39,12 @@ export function cameraMotionOnly<T extends THREE.Material>(m: T): T {
   (m as any).mrtNode = mrt({ velocity: a.xy.div(a.w).sub(b.xy.div(b.w)) } as any);
   return m;
 }
+
+/** Para lo que se mueve en el vertice por su cuenta: `delta` es lo que avanzo en el mundo desde el cuadro anterior. */
+export function movimientoPropio<T extends THREE.Material>(m: T, delta: Node): T {
+  const v: Node = vec4(positionView, 1);
+  const a: Node = (cameraProjectionMatrix as Node).mul(v);
+  const b: Node = before.mul((cameraWorldMatrix as Node).mul(v).sub(vec4(delta, 0)));
+  (m as any).mrtNode = mrt({ velocity: a.xy.div(a.w).sub(b.xy.div(b.w)) } as any);
+  return m;
+}

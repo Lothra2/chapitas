@@ -15,6 +15,9 @@ without the sun disc, so that moving objects get the same ambient as the baked w
     python3 bake.py              everything (lightmaps + probes), writes work/stage_results.json and public lm_*.webp
     python3 bake.py test N S     quick timing / look test: atlas resolution N, S samples, nothing published
     python3 bake.py probes       only the probe grid
+    python3 bake.py encode       encode the lightmaps of the last bake again (no rendering)
+
+The stage is chosen with CHAPITAS_STAGE (default lasminas), see lib/common.py.
 """
 import os, sys, math, json, time, pickle
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
@@ -29,6 +32,12 @@ SAMPLES_B = int(os.environ.get("BAKE_SB", "160"))
 PROBE_RES = (64, 32)
 PROBE_SAMPLES = 192
 RESULTS = os.path.join(WORK, "stage_results.json")
+# Per stage.  Las Minas keeps exactly what it was published with (2 MB per atlas, quality 97 then 95); the later stages
+# have a phone budget for both atlases together and take the best single quality that fits it.
+LM_TOTAL_MAX = {"ucv": 1_200_000}.get(STAGE)
+LM_QUALITIES = (97, 95, 93, 91, 89, 87, 85, 82, 79, 76, 72)
+LM_CONTENT = {"lasminas": "L = E/pi of all diffuse light except the direct sun lamp: sky, bounced sun, baked bulbs, glowing windows, valley backdrop"}.get(
+    STAGE, "L = E/pi of all diffuse light except the direct sun lamp: sky, sun light bounced by the ground, the walls and the trees, the bright backdrop")
 BK = os.path.join(WORK, "bake")
 os.makedirs(BK, exist_ok=True)
 
@@ -161,6 +170,11 @@ def read_px(img):
     return a.reshape(h, w, 4)[..., :3].copy()
 
 
+def borrowed_decals(mb):
+    return [key for key, g in mb.groups.items()
+            if key[2] >= 0 and g.BORROW and matlib.resolve(key[1]).get("decal") and all(bool(np.all(x)) for x in g.BORROW)]
+
+
 def build_scene(B, samples):
     sc, obs, sun = scene.make(B["mb"], B["lmuv"], samples=samples)
     c = sc.cycles
@@ -185,6 +199,11 @@ def build_scene(B, samples):
         bulbs.append(ob)
     if sun is not None:
         sun.visible_camera = False
+    # Decals that borrow the lightmap of the surface they lie on (every vertex borrowed) take no part in the bake: their own
+    # result would land on the texels of their host, black wherever they are transparent, and they would shade it from 5 mm.
+    for key in borrowed_decals(B["mb"]):
+        if key in obs:
+            bpy.data.objects.remove(obs.pop(key), do_unlink=True)
     for key, ob in obs.items():
         if key[1] in ("luz_bombillo", "luz_poste"):
             ob.visible_diffuse = False                           # the lamps above stand in for the tiny emissive meshes
@@ -263,12 +282,23 @@ def encode_and_publish(out, stats, B):
     Lmax = round(float(np.clip(pc[99.95] * 1.02, 0.3, 0.8)), 3)
     files = []
     total = 0
+    ladder = (97, 95)
+    if LM_TOTAL_MAX is not None:                                                 # one quality for all atlases: the best that fits the budget
+        for q in LM_QUALITIES:
+            size = 0
+            for k in sorted(out):
+                u8 = (srgb_oetf(np.clip(out[k] / Lmax, 0, 1))[::-1] * 255.0 + 0.5).astype(np.uint8)
+                size += len(cv2.imencode(".webp", np.ascontiguousarray(u8[:, :, ::-1]), [cv2.IMWRITE_WEBP_QUALITY, q])[1])
+            log("quality %d: %d bytes for %d atlases (budget %d)" % (q, size, len(out), LM_TOTAL_MAX))
+            if size <= LM_TOTAL_MAX:
+                break
+        ladder = (q,)
     for k in sorted(out):
         img = srgb_oetf(np.clip(out[k] / Lmax, 0, 1))[::-1]                      # top row = v 1 (glTF / flipY false)
         u8 = (img * 255.0 + 0.5).astype(np.uint8)
         name = "lm_%d.webp" % k
         dst = os.path.join(OUT_STAGE, name); tmp = dst + ".tmp.webp"
-        for q in (97, 95):
+        for q in ladder:
             cv2.imwrite(tmp, np.ascontiguousarray(u8[:, :, ::-1]), [cv2.IMWRITE_WEBP_QUALITY, q])
             if os.path.getsize(tmp) <= 2_000_000:
                 break
@@ -277,7 +307,7 @@ def encode_and_publish(out, stats, B):
         files.append(name); total += os.path.getsize(dst)
         log("published", dst, os.path.getsize(dst), "bytes  q", q)
     info = dict(files=files, Lmax=Lmax, encoding="srgb", size=int(out[sorted(out)[0]].shape[0]), uv="TEXCOORD_1 (glTF convention, flipY=false)",
-                intensity_hint="PI * Lmax", content="L = E/pi of all diffuse light except the direct sun lamp: sky, bounced sun, baked bulbs, glowing windows, valley backdrop",
+                intensity_hint="PI * Lmax", content=LM_CONTENT,
                 mesh_extras="lm (atlas index)", bytes=total, texel_density_px_per_m={str(k): v.get("density") for k, v in (B.get("packinfo") or {}).items()},
                 samples=[SAMPLES_A, SAMPLES_B], stats={str(k): {a: round(b, 4) for a, b in v.items()} for k, v in stats.items()})
     return info
@@ -314,8 +344,13 @@ def bake_probes(B, sc=None, obs=None):
     dom = (np.cos(EL) * (2 * math.pi / W) * (math.pi / H))[..., None]
     Y = sh_basis(d)                                                                             # (H, W, 9)
     car = [ob for key, ob in obs.items() if key[0] == "carro"]
-    import layout as LY
-    cx, cd, cl, cw, chh = LY.CAR["x"], LY.CAR["d"], LY.CAR["length"], LY.CAR["width"], LY.CAR["height"]
+    if STAGE == "lasminas":
+        import layout as LY
+        cx, cd, cl, cw, chh = LY.CAR["x"], LY.CAR["d"], LY.CAR["length"], LY.CAR["width"], LY.CAR["height"]
+    else:                                                                        # the landmark of the parked car: p (game), size = [width, height, length]
+        lk = meta.landmarks["carro"]
+        cx, cd = lk["p"][0], -lk["p"][2]
+        cw, chh, cl = lk["size"]
     probes = []
     path = os.path.join(BK, "probe.exr")
     t = time.time()
@@ -383,6 +418,12 @@ def main():
         return
     if mode == "check":
         return check(B)
+    if mode == "encode":                                    # encode the last bake again (work/bake/lm*.npy), e.g. after a budget change
+        st = res["lminfo"]["stats"]
+        out = {int(k): np.load(os.path.join(BK, "lm%d.npy" % int(k))) for k in sorted(st)}
+        res["lminfo"] = encode_and_publish(out, {int(k): v for k, v in st.items()}, B)
+        save_json(RESULTS, res)
+        return
     if mode in ("full", "lightmaps"):
         import shutil
         shutil.copyfile(os.path.join(WORK, "stage_build.pkl"), os.path.join(BK, "baked_build.pkl"))      # what the lightmaps belong to

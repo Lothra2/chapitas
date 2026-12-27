@@ -112,6 +112,18 @@ export function altoPiso(x: number): number {
   return d <= 0 ? 0 : d >= 1 ? 0.15 : 0.15 * d * d * (3 - 2 * d);
 }
 
+/** Alto del piso en cualquier punto de un lugar: aceras, islas, escalones. Solo para dibujar. */
+export function sueloEn(stage: StageGeom, x: number, z: number): number {
+  let y = 0;
+  for (const b of stage.boxes) {
+    if (b.tag !== 'ground') continue;
+    const dx = x - b.c.x;
+    const dz = z - b.c.z;
+    if (Math.abs(dx * b.cos - dz * b.sin) <= b.h.x && Math.abs(dx * b.sin + dz * b.cos) <= b.h.z) y = Math.max(y, b.c.y + b.h.y);
+  }
+  return y;
+}
+
 /** Calle de respaldo: un pasillo simple. La usan las pruebas y el juego mientras carga el escenario. */
 export function defaultStage(): StageGeom {
   const boxes: Box[] = [];

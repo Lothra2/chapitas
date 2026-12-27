@@ -3,11 +3,12 @@
 // no estan, arma una calle de respaldo para que el juego siempre abra.
 
 import * as THREE from 'three/webgpu';
-import { vec3, uniform } from 'three/tsl';
+import { vec3, uniform, positionWorld } from 'three/tsl';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Gfx } from './renderer';
 import { Air, AirOpts } from './air';
-import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson } from './lighting';
+import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson, RELLENO } from './lighting';
+import { Farol, FarolJson, luzDeFarol } from './farol';
 import { bota, sueltaCopia } from './memoria';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
 import { V3, v3 } from '../sim/vec';
@@ -45,8 +46,11 @@ export interface StageInfo {
   spots: Spot[];
   landmarks: Record<string, V3>;
   group: THREE.Group;
-  sun: THREE.DirectionalLight;
   baked: boolean;
+  /** La luz de la noche, si aqui es de noche. */
+  farol: Farol | null;
+  /** De donde le llega la luz a un punto: del sol, o del farol que tenga cerca. */
+  luzEn(p: THREE.Vector3): THREE.Vector3;
   vida: VidaJson;
   /** Lo que trae el escenario para mover: los balancines. */
   animados: unknown;
@@ -59,11 +63,18 @@ interface FullStageJson extends StageJson {
   vida?: VidaJson;
   animados?: unknown;
   aire?: AirOpts;
+  farol?: FarolJson;
+  /** Rebote hacia la camara para que se lean las caras, en veces lo normal. */
+  relleno?: number;
   sun?: { dir_to_sun: number[]; color: number[]; intensity: number };
   sky?: string;
   exposure_hint?: number;
   lightmaps?: { files: string[]; Lmax: number; encoding?: string };
   probes?: ProbeJson[];
+  /** Radiancia de un piso a cielo abierto: ahi el cielo se refleja completo. */
+  piso_abierto?: number;
+  /** Hasta donde llegan los que dan sombra y los que la reciben. */
+  shadow_hint?: { min: number[]; max: number[] };
   lights?: { p?: number[]; pos?: number[]; position?: number[]; color: number[]; intensity?: number; range?: number; name?: string }[];
   files?: string[];
 }
@@ -139,8 +150,10 @@ async function buildBaked(
 
   const sunDir = new THREE.Vector3(...((json.sun?.dir_to_sun ?? [-0.22, 0.3, 0.95]) as [number, number, number])).normalize();
   const sc = json.sun?.color ?? [1, 0.72, 0.45];
-  const sunColor = new THREE.Color(sc[0], sc[1], sc[2]);
-  const sunIntensity = json.sun?.intensity ?? 4;
+  const farol = json.farol ? new Farol(json.farol) : null;
+  // De noche el sol no esta: todo lo que se enciende con el queda en cero.
+  const sunColor = farol ? new THREE.Color(0, 0, 0) : new THREE.Color(sc[0], sc[1], sc[2]);
+  const sunIntensity = farol ? 0 : (json.sun?.intensity ?? 4);
 
   // Cielo: fondo y luz de reflejo.
   let env: THREE.Texture | null = null;
@@ -192,6 +205,7 @@ async function buildBaked(
     lmScale: Math.PI * Lmax,
     lmMax: Lmax,
     sol: uniform(sunDir),
+    oclusion: json.piso_abierto || farol ? 1 / Math.max(0.01, json.piso_abierto ?? 0.02) : undefined,
   };
   const baked = lightmaps.length > 0;
 
@@ -212,9 +226,14 @@ async function buildBaked(
 
   const geom = stageFromJson(json);
   const { spots, landmarks } = readLandmarks(json);
-  const sun = setupSun(gfx, sunDir, sunColor, sunIntensity);
-  setupAir(gfx, sun, sunDir, sunColor, sunIntensity, skyAverage(env), json.aire);
-  const disco = addSunDisc(gfx, sunDir, sunColor);
+  const air = gfx.air ?? new Air(sunDir, sunColor, sunIntensity, new THREE.Color());
+  if (farol) {
+    setupFarol(gfx, farol, group, json.farol!);
+    light.sol = (air.farolP as Node).sub(positionWorld).normalize();
+  } else setupSun(gfx, sunDir, sunColor, sunIntensity, json.shadow_hint);
+  setupAir(gfx, air, sunDir, sunColor, sunIntensity, skyAverage(env), json.aire, farol);
+  RELLENO.value = 0.62 * (json.relleno ?? 1);
+  const disco = farol ? null : addSunDisc(gfx, sunDir, sunColor);
   for (const l of json.lights ?? []) {
     const p = l.p ?? l.pos ?? l.position;
     if (!p) continue;
@@ -225,7 +244,7 @@ async function buildBaked(
   // La exposicion del horneado solo vale con sus mapas de luz puestos.
   const exposure = baked ? (json.exposure_hint ?? 1) : 0.95;
   gfx.setExposure(exposure);
-  gfx.sol = sunDir;
+  gfx.sol = farol ? null : sunDir;
   onProgress?.(1);
   return {
     id,
@@ -240,19 +259,25 @@ async function buildBaked(
     spots,
     landmarks,
     group,
-    sun,
     baked,
-    vida: json.vida ?? { guacamayas: true, papagayos: true, zamuros: true },
+    farol,
+    luzEn: haciaLaLuz(sunDir, farol),
+    vida: json.vida ?? { guacamayas: !farol, papagayos: !farol, zamuros: !farol },
     animados: json.animados,
     dispose: () => desarma(gfx, group, disco, [...lightmaps, env]),
   };
 }
 
-function desarma(gfx: Gfx, group: THREE.Group, disco: THREE.Mesh, texs: (THREE.Texture | null)[]): void {
+function haciaLaLuz(sol: THREE.Vector3, farol: Farol | null): (p: THREE.Vector3) => THREE.Vector3 {
+  const v = new THREE.Vector3();
+  return farol ? (p) => v.copy(farol.p).sub(p).normalize() : () => sol;
+}
+
+function desarma(gfx: Gfx, group: THREE.Group, disco: THREE.Mesh | null, texs: (THREE.Texture | null)[]): void {
   gfx.scene.background = null;
   gfx.scene.environment = null;
   bota(group);
-  bota(disco);
+  if (disco) bota(disco);
   for (const t of texs) t?.dispose();
   clearMaterialCache();
 }
@@ -318,36 +343,62 @@ function readLandmarks(json: FullStageJson): { spots: Spot[]; landmarks: Record<
 
 // --------------------------------------------------------------- sol y aire
 
+/** Pasar del sol al farol o al reves: la luz de antes se bota con su mapa y los efectos se vuelven a montar. */
+function ponClave(gfx: Gfx, luz: THREE.DirectionalLight | THREE.SpotLight): void {
+  const antes = gfx.clave;
+  if (antes && antes !== luz) {
+    antes.target.removeFromParent();
+    antes.removeFromParent();
+    antes.dispose();
+    gfx.otraClave = true;
+  }
+  gfx.clave = luz;
+  gfx.scene.add(luz);
+  gfx.scene.add(luz.target);
+}
+
+function setupFarol(gfx: Gfx, farol: Farol, group: THREE.Group, j: FarolJson): void {
+  // Cada farol trae su cono: siempre es una luz nueva.
+  const luz = luzDeFarol(farol, Math.min(...gfx.tier.shadow));
+  farol.amarra(j.nodo ? group.getObjectByName(j.nodo) : null);
+  ponClave(gfx, luz);
+}
+
 /**
  * El sol. Es uno solo para todo el juego: al cambiar de lugar se mueve y se
  * vuelve a pintar, asi los rayos y las particulas siguen leyendo el mismo mapa.
  */
-function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity: number): THREE.DirectionalLight {
-  const sun = gfx.sun ?? new THREE.DirectionalLight();
+function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity: number, caja?: { min: number[]; max: number[] }): void {
+  const sun = (gfx.clave as THREE.DirectionalLight | null)?.isDirectionalLight ? (gfx.clave as THREE.DirectionalLight) : new THREE.DirectionalLight();
   sun.color.copy(color);
   sun.intensity = intensity;
   sun.name = 'sol';
-  // La caja de sombra se ajusta a la calle vista desde el sol. Como el sol esta
-  // casi alineado con la calle, un solo mapa la cubre con buen detalle.
-  const center = new THREE.Vector3(0, 3, -27);
+  // La caja de sombra se ajusta a la calle vista desde el sol. En Las Minas el sol
+  // esta casi alineado con la calle y un solo mapa la cubre con buen detalle.
+  const min = caja?.min ?? [-6.2, -0.3, -62];
+  const max = caja?.max ?? [6.2, 13.5, 8];
+  const center = caja ? new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2) : new THREE.Vector3(0, 3, -27);
   sun.position.copy(center).addScaledVector(sunDir, 120);
   sun.target.position.copy(center);
   sun.castShadow = true;
-  gfx.scene.add(sun);
-  gfx.scene.add(sun.target);
+  ponClave(gfx, sun);
   sun.updateMatrixWorld(true);
   sun.target.updateMatrixWorld(true);
 
   const cam = sun.shadow.camera as THREE.OrthographicCamera;
+  // Con el sol de lado el mapa se voltea hasta que un borde queda paralelo a la calle:
+  // si no, la mitad de los puntos se gasta en esquinas vacias.
+  if (Math.abs(sunDir.z) < 0.7) cam.up.crossVectors(sunDir, new THREE.Vector3(0, 0, 1)).normalize();
+  else cam.up.set(0, 1, 0);
   cam.position.copy(sun.position);
   cam.lookAt(center);
   cam.updateMatrixWorld(true);
   const inv = cam.matrixWorldInverse.clone();
   const box = new THREE.Box3();
   const p = new THREE.Vector3();
-  for (const x of [-6.2, 6.2])
-    for (const y of [-0.3, 13.5])
-      for (const z of [-62, 8]) {
+  for (const x of [min[0], max[0]])
+    for (const y of [min[1], max[1]])
+      for (const z of [min[2], max[2]]) {
         p.set(x, y, z).applyMatrix4(inv);
         box.expandByPoint(p);
       }
@@ -366,19 +417,18 @@ function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 2.2;
   sun.shadow.needsUpdate = true;
-  return sun;
 }
 
 /** Paso 9: aire. Dispersion de la luz por canal, con el sol y el cielo de esta calle. */
-function setupAir(gfx: Gfx, sun: THREE.DirectionalLight, sunDir: THREE.Vector3, sunColor: THREE.Color, sunIntensity: number, sky: THREE.Color, o?: AirOpts): Air {
+function setupAir(gfx: Gfx, air: Air, sunDir: THREE.Vector3, sunColor: THREE.Color, sunIntensity: number, sky: THREE.Color, o?: AirOpts, farol: Farol | null = null): void {
   const nuevo = !gfx.air;
-  const air = gfx.air ?? new Air(sunDir, sunColor, sunIntensity, sky);
-  air.pon(sunDir, sunColor, sunIntensity, sky, o);
+  if (farol) {
+    air.ponFarol(farol.angulo, farol.penumbra, sky, o);
+    farol.aplica(gfx.clave as THREE.SpotLight, air);
+  } else air.pon(sunDir, sunColor, sunIntensity, sky, o);
   air.marched.value = gfx.tier.post && gfx.tier.volSteps > 0 ? 1 : 0;
   gfx.air = air;
-  gfx.sun = sun;
   if (nuevo) gfx.scene.fogNode = air.fogNode();
-  return air;
 }
 
 /** Color medio del cielo hacia el horizonte, para la luz que el aire recibe de todos lados. */
@@ -557,8 +607,8 @@ function buildFallback(gfx: Gfx): StageInfo {
   gfx.scene.add(group);
 
   const probes = new ProbeGrid(new THREE.Color(0.3, 0.34, 0.44));
-  const sun = setupSun(gfx, sunDir, sunColor, 4);
-  setupAir(gfx, sun, sunDir, sunColor, 4, new THREE.Color(0.32, 0.38, 0.5));
+  setupSun(gfx, sunDir, sunColor, 4);
+  setupAir(gfx, gfx.air ?? new Air(sunDir, sunColor, 4, new THREE.Color()), sunDir, sunColor, 4, new THREE.Color(0.32, 0.38, 0.5));
   const disco = addSunDisc(gfx, sunDir, sunColor);
   gfx.setExposure(0.9);
   gfx.sol = sunDir;
@@ -583,8 +633,9 @@ function buildFallback(gfx: Gfx): StageInfo {
     spots,
     landmarks: { zapatos_cable: v3(0.4, 5.2, -36), carro: v3(-2.15, 0.7, -17) },
     group,
-    sun,
     baked: false,
+    farol: null,
+    luzEn: () => sunDir,
     vida: { guacamayas: true, papagayos: true, zamuros: true },
     animados: null,
     dispose: () => desarma(gfx, group, disco, [sky]),

@@ -2230,6 +2230,19 @@
         0.0871
       ]
     },
+    "balancin_cruje": {
+      "file": "balancin_cruje_1.mp3",
+      "duration": 1.363,
+      "gain": 0.3,
+      "variants": [
+        "balancin_cruje_1.mp3",
+        "balancin_cruje_2.mp3"
+      ],
+      "durations": [
+        1.363,
+        1.4624
+      ]
+    },
     "chapa_carro": {
       "file": "chapa_carro_1.mp3",
       "duration": 0.3006,
@@ -2512,6 +2525,11 @@
       "file": "poder_teleferico.mp3",
       "duration": 1.0966,
       "gain": 0.8
+    },
+    "premio_balancin": {
+      "file": "premio_balancin.mp3",
+      "duration": 5.9559,
+      "gain": 0.95
     },
     "swing": {
       "file": "swing_1.mp3",
@@ -3712,6 +3730,70 @@
         {
           "t": 41.15,
           "what": "dog A"
+        }
+      ]
+    },
+    "amb_ucv_tarde": {
+      "file": "amb_ucv_tarde.mp3",
+      "duration": 48.5,
+      "loop": {
+        "start": 0.25,
+        "end": 48.25
+      },
+      "gain": 0.8,
+      "peakDb": -12.0,
+      "events": [
+        {
+          "t": 2.85,
+          "what": "cristofue"
+        },
+        {
+          "t": 5.25,
+          "what": "table talk"
+        },
+        {
+          "t": 8.35,
+          "what": "domino"
+        },
+        {
+          "t": 12.65,
+          "what": "laugh"
+        },
+        {
+          "t": 15.45,
+          "what": "highway horn"
+        },
+        {
+          "t": 16.65,
+          "what": "parakeets"
+        },
+        {
+          "t": 19.85,
+          "what": "tambor practice"
+        },
+        {
+          "t": 21.45,
+          "what": "ice cream cart"
+        },
+        {
+          "t": 24.85,
+          "what": "shout across the lawn"
+        },
+        {
+          "t": 26.65,
+          "what": "cristofue"
+        },
+        {
+          "t": 29.65,
+          "what": "table talk"
+        },
+        {
+          "t": 31.05,
+          "what": "domino"
+        },
+        {
+          "t": 38.65,
+          "what": "shuffle"
         }
       ]
     }

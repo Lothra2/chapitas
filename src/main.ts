@@ -59,6 +59,7 @@ async function start(saved: unknown): Promise<void> {
     // Dos cuadros para que la pantalla de carga salga antes de ponerse a desarmar.
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const w2 = await arma(id, antes);
+    if (gfx.otraClave) gfx.buildPipeline();
     tapado = 3;
     return w2;
   };

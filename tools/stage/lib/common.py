@@ -16,10 +16,15 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # tools/stage
 PROJ = os.path.dirname(os.path.dirname(ROOT))                               # repo root
-DL = os.path.join(ROOT, "dl")
-WORK = os.path.join(ROOT, "work")
-PREV = os.path.join(ROOT, "previews")
-OUT_STAGE = os.path.join(PROJ, "public", "assets", "stage", "lasminas")
+# Which stage the generic steps (bake, export, emulate, validate ...) work on.  Las Minas, the first stage, keeps its
+# files directly in tools/stage; every later stage lives in tools/stage/<id>/ with its own work and previews folders.
+STAGE = os.environ.get("CHAPITAS_STAGE", "lasminas")
+SROOT = ROOT if STAGE == "lasminas" else os.path.join(ROOT, STAGE)
+DL = os.path.join(ROOT, "dl")                                               # downloads are shared by all stages
+WORK = os.path.join(SROOT, "work")
+PREV = os.path.join(SROOT, "previews")
+# CHAPITAS_OUT redirects the published files (used to check that a refactor still builds the same bytes)
+OUT_STAGE = os.environ.get("CHAPITAS_OUT") or os.path.join(PROJ, "public", "assets", "stage", STAGE)
 OUT_PROPS = os.path.join(PROJ, "public", "assets", "props")
 for _p in (DL, WORK, PREV, OUT_STAGE, OUT_PROPS):
     os.makedirs(_p, exist_ok=True)
@@ -29,8 +34,11 @@ UA = "blender-asset-pipeline/1.0"
 # ----------------------------------------------------------------------------
 # Lighting contract
 # ----------------------------------------------------------------------------
-SUN_ELEV_DEG = 16.0
-SUN_AZ_OFF = (-0.22, 0.95)          # horizontal (game x, game z) direction TO the sun, un-normalised
+_SUN = {
+    "lasminas": (16.0, (-0.22, 0.95)),      # golden hour, low over the valley behind the plate
+    "ucv": (41.0, (-0.9507, 0.3102)),       # four in the afternoon: from the west, a little from behind the batter
+}
+SUN_ELEV_DEG, SUN_AZ_OFF = _SUN[STAGE]  # elevation; horizontal (game x, game z) direction TO the sun, un-normalised
 SUN_STRENGTH = 4.0
 
 
@@ -61,6 +69,17 @@ def sun_dir_blender():
 CAM_BATTER = dict(pos=(0.35, 1.25, 2.9), look=(0.0, 1.0, -10.0), vfov=24.0)
 CAM_PITCHER = dict(pos=(0.55, 1.75, -12.4), look=(0.0, 0.6, 1.0), vfov=30.0)
 PREVIEW_RES = (1920, 886)
+
+
+def stage_cams():
+    """Named cameras of the current stage.  Las Minas keeps its two above; later stages list theirs in <stage>/cfg.py."""
+    if STAGE == "lasminas":
+        return {}
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("stage_cfg", os.path.join(SROOT, "cfg.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return {**getattr(mod, "CAMS", {}), **getattr(mod, "CAMS_DEV", {})}
 
 
 def srgb_oetf(x):

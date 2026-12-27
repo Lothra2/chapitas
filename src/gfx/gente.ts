@@ -83,7 +83,7 @@ const GESTOS: Record<string, string[]> = {
   dance: ['baila_a'],
   macarena: ['baila_b'],
   react_ponche_bat: ['reclama_a', 'triste_a', 'reclama_b'],
-  react_hit_bat: ['feliz_a', 'feliz_c', 'baila_a'],
+  react_hit_bat: ['feliz_a', 'feliz_c'],
   react_jonron: ['feliz_b', 'baila_a', 'feliz_a'],
 };
 
@@ -112,8 +112,9 @@ export interface Alcance {
   /** De donde viene la chapa, en mundo: la palma la recibe. */
   viene: THREE.Vector3;
   lado: 'L' | 'R';
-  /** Con las dos manos. */
+  /** Con las dos manos, y cuanto va ya la segunda. */
   dos: boolean;
+  junta: number;
   w: number;
   meta: number;
   ritmo: number;
@@ -134,6 +135,8 @@ export class GenteRig extends CuerpoLibre {
   private kDur = 1;
   private pasos = true;
   private primero: 'L' | 'R' = 'L';
+  /** Donde hace la toma respecto a la raiz: el que quedo un paso mas alla no tiene que devolverse. */
+  private lugar = V();
   // --- la raiz, que la mueve otro
   private rx = 0;
   private rz = 0;
@@ -148,7 +151,7 @@ export class GenteRig extends CuerpoLibre {
   private carrera: 'corre_a' | 'corre_b' = Math.random() < 0.5 ? 'corre_a' : 'corre_b';
   private paradoCorre = new Float64Array(CANALES_LIBRE);
   // --- buscar la chapa
-  readonly alcance: Alcance = { p: V(), viene: V(0, 0, 1), lado: 'R', dos: false, w: 0, meta: 0, ritmo: 8 };
+  readonly alcance: Alcance = { p: V(), viene: V(0, 0, 1), lado: 'R', dos: false, junta: 0, w: 0, meta: 0, ritmo: 8 };
   private local = V();
   private brinco = { t: -1, h: 0, sube: 0 };
   /** Aplaudiendo: cuanto le falta, a que ritmo y que tan metido esta. */
@@ -197,7 +200,7 @@ export class GenteRig extends CuerpoLibre {
    * Hace algo. Lo que es de esperar se repite variando; lo demas se hace una vez y
    * despues vuelve a lo que estaba (o a lo que diga `luego`).
    */
-  pide(gesto: string, o: { cruce?: number; luego?: () => void; toma?: string; desde?: number; vel?: number } = {}): boolean {
+  pide(gesto: string, o: { cruce?: number; luego?: () => void; toma?: string; desde?: number; vel?: number; aqui?: boolean } = {}): boolean {
     const lista = GESTOS[gesto];
     if (!lista || !TOMAS.size) return false;
     if (gesto === 'clap') this.aplaude(1.8 + Math.random() * 1.4);
@@ -210,7 +213,7 @@ export class GenteRig extends CuerpoLibre {
       this.sentado = gesto === 'sit_idle';
       this.luego = null;
     } else this.luego = o.luego ?? null;
-    this.poner(n, o.cruce ?? 0.5, o.desde ?? 0, o.vel ?? 1);
+    this.poner(n, o.cruce ?? 0.5, o.desde ?? 0, o.vel ?? 1, o.aqui);
     return true;
   }
 
@@ -227,6 +230,7 @@ export class GenteRig extends CuerpoLibre {
     this.toma = TOMAS.get(n)!;
     this.medidas = this.toma.c;
     this.vel1 = 0.92 + Math.random() * 0.16;
+    this.lugar.set(0, 0, 0);
     this.t = Math.random() * this.toma.T.t1 * 0.8;
     leer(this.toma.T, this.t, this.cur);
     this.vel.fill(0);
@@ -309,17 +313,37 @@ export class GenteRig extends CuerpoLibre {
     return this.modo === 'toma' && !!this.ronda && !!GESTOS[this.ronda]?.includes(this.nombre);
   }
 
-  /** Sale a buscar un punto con la mano. `falta` es cuanto queda para que llegue la chapa. */
-  busca(p: { x: number; y: number; z: number }, viene: { x: number; y: number; z: number }, falta: number): void {
+  /**
+   * Sale a buscar un punto con la mano. `falta` es cuanto queda para que llegue la chapa.
+   * Con `lado` la mano la lleva quien juega: va con esa, sin esperar, y salta si hace falta.
+   */
+  busca(p: { x: number; y: number; z: number }, viene: { x: number; y: number; z: number }, falta: number, lado?: 'L' | 'R'): void {
     const A = this.alcance;
     A.p.set(p.x, p.y, p.z);
     A.viene.set(viene.x, viene.y, viene.z);
     if (A.viene.lengthSq() < 0.01) A.viene.set(0, -1, 0);
     A.viene.normalize();
+    if (lado) {
+      this.aLocal(A.p, this.local);
+      if (A.meta === 0) {
+        if (A.w < 0.05) A.lado = lado;
+        A.junta = 0;
+        A.meta = 1;
+      }
+      A.ritmo = 7;
+      A.dos = Math.abs(this.local.x) < (A.dos ? 0.44 : 0.34);
+      // De lado se llega menos arriba que de frente.
+      const alto = (1.95 - 0.3 * Math.max(0, Math.abs(this.local.x) - 0.2)) * (this.s || 1);
+      const h = clamp(this.local.y - alto + 0.05, 0.08, 0.42);
+      const v = Math.sqrt((2 * h) / 9.81);
+      if (this.local.y > alto && this.brinco.t < 0 && falta > 0.02 && falta < v + 0.16) this.brinco = { t: 0, h, sube: Math.max(falta, v + 0.05) };
+      return;
+    }
     if (A.meta === 0) {
       this.aLocal(A.p, this.local);
       A.lado = this.local.x > 0.16 ? 'L' : 'R';
       A.dos = Math.abs(this.local.x) < 0.42 && this.local.y > 0.5;
+      A.junta = A.dos ? 1 : 0;
       A.meta = 1;
       A.ritmo = Math.min(14, 1.45 / Math.max(0.05, falta));
       // Mas alta de lo que da el brazo: hay que saltar, y que lo mas alto sea justo cuando llega.
@@ -348,6 +372,7 @@ export class GenteRig extends CuerpoLibre {
     this.luego = null;
     this.sentado = false;
     this.k = 1;
+    this.lugar.set(0, 0, 0);
     this.inclina.set(0, 0, 0);
     this.vx = this.vz = 0;
     this.alcance.w = this.alcance.meta = 0;
@@ -389,6 +414,7 @@ export class GenteRig extends CuerpoLibre {
       this.t += dt * this.vel1;
       const T = this.toma.T;
       leer(T, Math.min(this.t, T.t1), to);
+      this.ubica(to);
       if (this.k < 1) {
         // Los pies que estaban en el piso se quedan donde estaban, aunque la raiz se mueva.
         this.clavar(mx, mz, da);
@@ -400,6 +426,7 @@ export class GenteRig extends CuerpoLibre {
     }
     const A = this.alcance;
     A.w += clamp(A.meta - A.w, -dt * A.ritmo, dt * A.ritmo);
+    A.junta += clamp((A.dos ? 1 : 0) - A.junta, -dt * 6, dt * 6);
     const P = this.palmas;
     P.t = Math.max(0, P.t - dt);
     P.x += dt * P.hz;
@@ -434,7 +461,17 @@ export class GenteRig extends CuerpoLibre {
     this.pasos = pasos;
   }
 
-  private poner(n: string, cruce: number, desde: number, vel: number): void {
+  /** Lleva la toma a donde la esta haciendo. */
+  private ubica(p: Float64Array): void {
+    const l = this.lugar;
+    if (l.x === 0 && l.z === 0) return;
+    for (const c of [CH.hip, CH.mid, CH.pieL, CH.pieR]) {
+      p[c] += l.x;
+      p[c + 2] += l.z;
+    }
+  }
+
+  private poner(n: string, cruce: number, desde: number, vel: number, aqui?: boolean): void {
     const T = TOMAS.get(n);
     if (!T) return;
     const venia = this.modo;
@@ -445,13 +482,20 @@ export class GenteRig extends CuerpoLibre {
     this.vel1 = vel * (0.94 + Math.random() * 0.12);
     // Si hay que mudar los pies, que le de tiempo de dar los pasos.
     leer(T.T, desde, this.to);
+    if (aqui) {
+      const medio = (p: Float64Array, c: number): number => (p[CH.pieL + c] + p[CH.pieR + c]) / 2;
+      this.lugar.set(medio(this.cur, 0) - medio(this.to, 0), 0, medio(this.cur, 2) - medio(this.to, 2)).clampLength(0, 0.5);
+    } else if (aqui === undefined && !RONDA.has(this.ronda ?? '')) this.lugar.set(0, 0, 0);
+    this.ubica(this.to);
     const lejos = Math.max(
       Math.hypot(this.to[CH.pieL] - this.cur[CH.pieL], this.to[CH.pieL + 2] - this.cur[CH.pieL + 2]),
       Math.hypot(this.to[CH.pieR] - this.cur[CH.pieR], this.to[CH.pieR + 2] - this.cur[CH.pieR + 2]),
     );
-    // Se levanta primero el pie que tiene menos peso encima.
+    // Se levanta primero el pie que tiene menos peso encima. Si hay que irse para un lado,
+    // el de ese lado: al reves se cruzan las piernas.
     const h = this.cur[CH.hip];
-    this.primero = Math.abs(this.cur[CH.pieL] - h) > Math.abs(this.cur[CH.pieR] - h) ? 'L' : 'R';
+    const va = (this.to[CH.pieL] + this.to[CH.pieR] - this.cur[CH.pieL] - this.cur[CH.pieR]) / 2;
+    this.primero = Math.abs(va) > 0.09 ? (va > 0 ? 'L' : 'R') : Math.abs(this.cur[CH.pieL] - h) > Math.abs(this.cur[CH.pieR] - h) ? 'L' : 'R';
     this.go(Math.max(cruce, 0.36 + lejos * 0.75), venia !== 'corre' || lejos < 0.5);
     this.mira();
   }
@@ -686,7 +730,10 @@ export class GenteRig extends CuerpoLibre {
     const extra = base.clone();
     let t = t0;
     let doblado = 0;
-    for (let i = 0; i < 5; i++) {
+    // Para recogerla del piso se dobla mas: rodillas, cadera y espalda.
+    const hondo = smooth((0.55 - T.y) / 0.45);
+    const lejos = 0.3 + 0.06 * hondo;
+    for (let i = 0; i < 9; i++) {
       const sh = t.sh[A.lado];
       const d = T.clone().sub(sh);
       const over = d.length() - L - this.palma * 0.9;
@@ -694,18 +741,19 @@ export class GenteRig extends CuerpoLibre {
       d.normalize();
       shift.addScaledVector(V(d.x, 0, d.z), over * 0.42);
       const h = Math.hypot(shift.x, shift.z);
-      if (h > 0.3) {
-        shift.x *= 0.3 / h;
-        shift.z *= 0.3 / h;
+      if (h > lejos) {
+        shift.x *= lejos / h;
+        shift.z *= lejos / h;
       }
-      shift.y = clamp(shift.y + d.y * over * (d.y < 0 ? 0.42 : 0.15), -0.32, 0.03);
+      shift.y = clamp(shift.y + d.y * over * (d.y < 0 ? 0.42 : 0.15), -0.32 - 0.12 * hondo, 0.03);
       const eje = sh.clone().sub(t.joint);
       const e = d.multiplyScalar(over * 0.9);
       e.addScaledVector(eje, -e.dot(eje) / eje.lengthSq());
       const turn = V().crossVectors(eje, e).multiplyScalar(1 / eje.lengthSq());
       const a = turn.length();
-      if (a > 1e-4 && doblado < 1.3) {
-        const g = Math.min(a, 0.42, 1.3 - doblado);
+      const dobla = 1.3 + 0.2 * hondo;
+      if (a > 1e-4 && doblado < dobla) {
+        const g = Math.min(a, 0.42, dobla - doblado);
         doblado += g;
         extra.premultiply(Q().setFromAxisAngle(turn.divideScalar(a), g));
       }
@@ -722,7 +770,7 @@ export class GenteRig extends CuerpoLibre {
   /** Cuanto manda la chapa en cada mano. */
   private peso(side: 'L' | 'R'): number {
     const A = this.alcance;
-    return side === A.lado ? smooth(A.w) : A.dos ? smooth(A.w) * 0.85 : 0;
+    return side === A.lado ? smooth(A.w) : smooth(A.w) * 0.85 * smooth(A.junta);
   }
 
   /** Marco de la mano que va a recibir: dedos hacia donde se estira, palma hacia donde viene. */

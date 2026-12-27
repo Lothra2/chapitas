@@ -1,5 +1,6 @@
 """World sound effects: cap against wall / car / zinc roof, car alarm,
-catches, fielding, footsteps, the broomstick on the ground and a hand clap.
+catches, fielding, footsteps, the broomstick on the ground, a hand clap and
+the pump jacks of the UCV.
 
 Run:  python3 sfx_world.py [keys...]
 """
@@ -9,6 +10,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.signal import fftconvolve
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import aio, analysis, registry
@@ -370,6 +372,112 @@ def guacamayas(i):
     return fade(trim_tail(out, -52.0), 0.004, 0.25)
 
 
+# ---------------------------------------------------------------------------
+# the pump jacks of the UCV
+# ---------------------------------------------------------------------------
+def _creak(dur, f0, f1, s, res=(620.0, 1180.0, 2050.0, 3300.0)):
+    """Dry steel bearing: stick-slip pulses, each one ringing the beam a little."""
+    r = rng(s)
+    n = secs(dur)
+    jit = lp(white(n, s + 1), 18.0, 2)
+    jit = jit / (np.max(np.abs(jit)) + 1e-12)
+    f = env_points(n, [(0.0, f0), (dur, f1)], kind="exp") * (1.0 + 0.16 * jit)
+    ph = np.cumsum(f) / SR
+    k = np.nonzero(np.diff(np.floor(ph)) > 0)[0]
+    src = np.zeros(n)
+    src[k] = np.exp(r.normal(0.0, 0.45, len(k)))
+    y = sum(g * reson(src, fk * r.uniform(0.96, 1.04), q) for fk, g, q in zip(res, (1.0, 0.85, 0.5, 0.22), (9.0, 13.0, 15.0, 12.0)))
+    return _norm(y * hann_env(n, 0.35) ** 0.7)
+
+
+def _drops(n, rate, s, lo, hi, tmin, tmax, sizes=22):
+    """Rain of heavy drops: `rate` is drops per second at every sample."""
+    r = rng(s)
+    hit = r.random(n) < np.maximum(rate, 0.0) / SR
+    k = np.nonzero(hit)[0]
+    kind = r.integers(0, sizes, len(k))
+    level = np.exp(r.normal(-0.4, 0.75, len(k)))
+    out = np.zeros(n + secs(0.1))
+    for j in range(sizes):
+        f = np.exp(r.uniform(np.log(lo), np.log(hi)))
+        tau = r.uniform(tmin, tmax)
+        m = secs(min(0.09, tau * 7.0))
+        t = np.arange(m) / SR
+        # a drop is a slap and then a bubble whose pitch climbs while it closes
+        g = np.sin(TWO_PI * (f * t + f * 0.35 * t * t / (m / SR))) * np.exp(-t / tau) + 0.55 * white(m, s + 900 + j) * np.exp(-t / (tau * 0.22))
+        g *= 1.0 / (np.sqrt(np.sum(g * g)) + 1e-9)
+        x = np.zeros(n)
+        q = kind == j
+        np.add.at(x, k[q], level[q])
+        out[: n + m - 1] += np.convolve(x, g)[: len(out)] if len(k[q]) < 40 else fftconvolve(x, g)[: len(out)]
+    return out[:n]
+
+
+def premio_balancin(i):
+    """The cap rings the horse head (a hollow box of 8 mm plate on a steel beam), the ground growls,
+    the well blows out and the oil rains back on the lawn while the jack runs away screeching."""
+    s = seed_of("premio_balancin", i)
+    r = rng(s)
+    n = secs(6.1)
+    y = np.zeros(n)
+    # 1. the clank: plate modes over the slow bell of the beam
+    nm = 34
+    f = np.sort(np.exp(r.uniform(np.log(150.0), np.log(3600.0), nm)))
+    a = (0.18 + np.exp(-0.5 * (np.log2(f / 620.0) / 1.1) ** 2)) * np.exp(r.normal(0, 0.3, nm))
+    tau = 0.34 * (500.0 / np.maximum(f, 260.0)) ** 0.7 * r.uniform(0.6, 1.4, nm)
+    plate = _norm(strike(f, tau, a, secs(2.2), tc=0.00022, seed=s + 1))
+    beam = _norm(strike(np.array([96.0, 187.0, 311.0, 468.0, 702.0]), np.array([0.7, 0.85, 0.6, 0.45, 0.3]), np.array([0.5, 1.0, 0.8, 0.6, 0.35]),
+                        secs(2.4), tc=0.0012, seed=s + 2))
+    place(y, plate, 0.0, 2.1)
+    place(y, beam, 0.0, 0.85)
+    place(y, cap_tick(secs(0.09), s + 3, tc=0.00007, tau_scale=0.7, bright=0.4, click=0.9), 0.0, 1.2)
+    place(y, plate * 0.9, 0.118, 0.5)
+    place(y, cap_tick(secs(0.08), s + 4, tc=0.00008, tau_scale=0.5, bright=0.2, click=0.6), 0.118, 0.22)
+    # 2. the ground growls: most of it is under what a phone can play, so the pipe carries it higher
+    t = np.arange(n) / SR
+    push = env_points(n, [(0, 0), (0.14, 0), (0.33, 0.85), (0.9, 0.62), (3.0, 0.50), (4.3, 0.16), (5.2, 0.0), (6.1, 0.0)])
+    chug = 1.0 + 0.42 * np.sin(TWO_PI * np.cumsum(env_points(n, [(0, 13.0), (1.2, 10.5), (4.4, 6.5), (6.1, 5.0)])) / SR + 0.8)
+    low = lp(white(n, s + 5), 85.0, 2)
+    pipe = sum(g * reson(white(n, s + 6 + j), fk, q) for j, (fk, g, q) in enumerate(((58.0, 1.0, 5.0), (121.0, 0.8, 6.0), (236.0, 0.75, 7.0), (355.0, 0.5, 8.0), (590.0, 0.25, 7.0))))
+    y += (0.40 * _norm(low) + 0.55 * _norm(pipe)) * push * chug
+    # 3. the jet: opens with a crack of pressure and then breathes
+    jet = env_points(n, [(0, 0), (0.25, 0), (0.285, 1.0), (0.44, 0.66), (1.1, 0.56), (2.4, 0.46), (3.5, 0.27), (4.4, 0.07), (4.9, 0.0), (6.1, 0.0)])
+    br = lp(white(n, s + 12), 7.0, 2)
+    br = br / (np.std(br) + 1e-9)
+    fast = lp(white(n, s + 13), 45.0, 2)
+    fast = fast / (np.std(fast) + 1e-9)
+    breath = np.clip(1.0 + 0.20 * br + 0.22 * fast, 0.25, 2.0)
+    w = white(n, s + 14)
+    body = 1.0 * bp(w, 260.0, 1100.0) + 0.80 * bp(w, 900.0, 2600.0) + 0.42 * bp(white(n, s + 15), 2400.0, 6500.0)
+    y += 1.30 * _norm(body) * jet * breath
+    crack = _norm(bp(white(secs(0.16), s + 16), 500.0, 5200.0) * env_exp(secs(0.16), 0.032))
+    place(y, crack, 0.262, 1.0)
+    # 4. what goes up comes down: oil on the lawn, on the concrete and on the hoods
+    rain = env_points(n, [(0, 0), (0.95, 0), (1.5, 240.0), (2.6, 420.0), (4.4, 380.0), (5.2, 130.0), (5.95, 0.0), (6.1, 0.0)])
+    y += 0.52 * _norm(_drops(n, rain, s + 20, 380.0, 1700.0, 0.004, 0.013))
+    y += 0.22 * _norm(_drops(n, rain * 0.30, s + 60, 1500.0, 4200.0, 0.002, 0.006))
+    # 5. the jack runs away: the bearings complain on every turn
+    for k, (tk, d, f0, f1, g) in enumerate(((0.48, 0.42, 120.0, 230.0, 0.30), (1.16, 0.46, 210.0, 135.0, 0.24), (1.95, 0.52, 115.0, 195.0, 0.22),
+                                          (2.92, 0.58, 170.0, 105.0, 0.18), (4.10, 0.66, 92.0, 140.0, 0.15), (5.20, 0.62, 110.0, 72.0, 0.10))):
+        place(y, _creak(d, f0, f1, s + 100 + 7 * k), tk, g)
+    y = saturate(_norm(y), 6.0, "tanh", oversample=2)
+    return fade(y, 0.0, 0.5)
+
+
+def balancin_cruje(i):
+    """One stroke of the jack at rest, heard from the street: bearing, chain and a soft knock."""
+    s = seed_of("balancin_cruje", i)
+    r = rng(s)
+    y = np.zeros(secs(1.5))
+    place(y, _creak((0.62, 0.74)[i], (74.0, 118.0)[i], (112.0, 66.0)[i], s + 1, res=(480.0, 930.0, 1720.0, 2700.0)), 0.02, 1.0)
+    f = np.array([142.0, 233.0, 371.0, 588.0, 940.0]) * r.uniform(0.94, 1.06)
+    place(y, _norm(strike(f, np.array([0.12, 0.16, 0.11, 0.08, 0.05]), np.array([0.7, 1.0, 0.8, 0.4, 0.25]), secs(0.7), tc=0.002, seed=s + 3)), (0.70, 0.82)[i], 0.55)
+    for k in range(4):
+        place(y, _norm(strike(r.uniform(1500.0, 3600.0, 4), r.uniform(0.008, 0.02, 4), [1, .8, .6, .4], secs(0.12), tc=0.0002, seed=s + 10 + k)),
+              (0.74, 0.86)[i] + 0.055 * k + r.uniform(0, 0.02), 0.16 * 0.75 ** k)
+    return fade(trim_tail(lp(y, 4200.0, 2), -54.0), 0.004, 0.08)
+
+
 FAMILIES = {
     # key: (function, n_variants, quality class, suggested gain[, peak dBFS of the loudest variant])
     "chapa_pared": (chapa_pared, 3, 160, 0.85),
@@ -382,6 +490,8 @@ FAMILIES = {
     "palo_toque": (palo_toque, 2, 128, 0.45, -9.0),      # a quiet detail: baked 6 dB under the other families
     "palma": (palma, 2, 160, 0.7),
     "guacamayas": (guacamayas, 3, 128, 0.4),
+    "premio_balancin": (premio_balancin, 1, 160, 0.95),
+    "balancin_cruje": (balancin_cruje, 2, 128, 0.3, -9.0),
 }
 
 

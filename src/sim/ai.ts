@@ -5,7 +5,7 @@ import { Rng } from './rng';
 import { PITCHES, PitchCall, PitchDef, Launch } from './pitches';
 import { MatchState, fielding } from './rules';
 import { SwingInput } from './swing';
-import { ADELANTO } from './play';
+import { ADELANTO, type AMano } from './play';
 import { DT, FIELD, gaveraLocal } from './field';
 import { clamp } from './vec';
 
@@ -36,6 +36,13 @@ export interface Difficulty {
   cpuRitmo: number; // cuanto lo descuadra un cambio de velocidad, segundos por segundo
   cpuFieldSkill: number; // manos de sus fildeadores
   myFieldSkill: number; // manos de los fildeadores del humano
+  /** Cuando quien juega lleva la mano del que fildea. */
+  mano: AMano & {
+    /** Segundos de reloj que dura la camara lenta. */
+    dura: number;
+    /** Como agarra mas, la maquina batea mejor: por cuanto se multiplican sus errores. */
+    bate: number;
+  };
 }
 
 export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
@@ -57,6 +64,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuRitmo: 0.26,
     cpuFieldSkill: 0.7,
     myFieldSkill: 0.95,
+    mano: { radio: 0.28, baila: 0.25, dura: 1.8, bate: 0.55 },
   },
   normal: {
     id: 'normal',
@@ -76,6 +84,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuRitmo: 0.2,
     cpuFieldSkill: 0.85,
     myFieldSkill: 0.85,
+    mano: { radio: 0.21, baila: 0.38, dura: 1.45, bate: 0.6 },
   },
   dificil: {
     id: 'dificil',
@@ -95,6 +104,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuRitmo: 0.13,
     cpuFieldSkill: 0.95,
     myFieldSkill: 0.75,
+    mano: { radio: 0.17, baila: 0.48, dura: 1.25, bate: 0.62 },
   },
 };
 

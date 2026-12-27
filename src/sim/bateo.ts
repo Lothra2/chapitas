@@ -34,7 +34,7 @@ const sueltas = new Map<string, Tabla>();
 /**
  * Despues del swing: el cuerpo se devuelve, el palo baja por delante en una mano y
  * la otra lo vuelve a agarrar. `a` es de quien termina con las dos manos en el palo
- * y `b` de quien termina con una. Aqui el cero es el final del swing.
+ * y `b` de quien termina con una. El cero es el instante del golpe.
  */
 export function recogida(e: 'a' | 'b'): Tabla {
   let T = sueltas.get(e);

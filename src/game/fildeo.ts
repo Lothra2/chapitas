@@ -115,6 +115,12 @@ export class Fildeador {
       qx = f!.vel.x + (f!.p.x - this.x) * 5;
       qz = f!.vel.z + (f!.p.z - this.z) * 5;
       if (estado === 'reacciona') freno = 9;
+      // En camara lenta se ve todo: ahi no puede quedarse atras de lo que manda el dedo.
+      if (estado === 'ataja') {
+        qx = f!.vel.x + (f!.p.x - this.x) * 9;
+        qz = f!.vel.z + (f!.p.z - this.z) * 9;
+        freno = 22;
+      }
     }
     const ax = qx - this.vx;
     const az = qz - this.vz;
@@ -147,7 +153,8 @@ export class Fildeador {
     // Para donde mira el cuerpo: corriendo, hacia donde va; parado, hacia la jugada.
     const v = Math.hypot(this.vx, this.vz);
     const c = sim && sim.chapa.mode !== 'held' ? sim.chapa.p : null;
-    if (v > 0.9) this.rumbo = vira(this.rumbo, Math.atan2(this.vx, this.vz), 1 - Math.exp(-dt * (estado === 'puesto' ? 6 : 11)));
+    if (estado === 'ataja') this.rumbo = vira(this.rumbo, 0, 1 - Math.exp(-dt * 13));
+    else if (v > 0.9) this.rumbo = vira(this.rumbo, Math.atan2(this.vx, this.vz), 1 - Math.exp(-dt * (estado === 'puesto' ? 6 : 11)));
     else if (this.suelto <= 0) {
       const m = estado === 'reacciona' ? f!.target : estado !== 'puesto' && c ? c : { x: 0, z: 0 };
       const a = Math.atan2(m.x - this.x, m.z - this.z);
@@ -164,7 +171,7 @@ export class Fildeador {
   /** Correr, quedarse listo o descansar. */
   private cuerpo(estado: string, v: number, sim: PlaySim | null): void {
     const g = this.a.gente;
-    if (v > (g.corriendo ? 0.45 : 0.85)) {
+    if (v > (estado === 'ataja' ? 1.9 : g.corriendo ? 0.45 : 0.85)) {
       if (!g.corriendo) {
         this.a.tomar();
         g.corre(estado === 'puesto' ? 0.4 : 0.22);
@@ -183,9 +190,17 @@ export class Fildeador {
   /** La mano sale antes de que llegue la chapa. */
   private sale(f: Fielder, sim: PlaySim): void {
     const g = this.a.gente;
+    const k0 = sim.chance;
     const e = sim.encuentro(f.id, 0.5);
-    if (!e) {
+    // Si la mano la va a llevar quien juega, hasta que le toque el solo corre: estirarse
+    // antes seria escoger por el con cual mano.
+    if (!e || (k0 && k0.fielder === f.id && k0.lejos < 0 && f.state !== 'ataja')) {
       if (g.alcance.meta) g.suelta(6);
+      return;
+    }
+    if (f.state === 'ataja' && k0) {
+      // La mano va exactamente donde la puso el dedo.
+      g.busca(e.p, e.v, e.t, k0.x > k0.base ? 'L' : 'R');
       return;
     }
     // Primero corre y despues estira: la mano va a donde quedara la chapa respecto al

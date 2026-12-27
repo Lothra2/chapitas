@@ -656,9 +656,15 @@ export interface Reticles {
   setAim(u: number, v: number, inside: boolean): void;
   setHint(x: number, y: number, a: number): void;
   setZoneOpacity(a: number): void;
+  /** La mano del que la va a agarrar y el aro por donde viene la chapa. */
+  ataja: {
+    /** `falta` va de 1 a 0: el aro de afuera se cierra y al tocar el de adentro, llego. */
+    pon(z: number, aro: { x: number; y: number }, mano: { x: number; y: number }, r: number, falta: number, cerca: boolean, a: number): void;
+    quita(): void;
+  };
 }
 
-function ringTexture(kind: 'ring' | 'cross' | 'dot' | 'corner'): THREE.CanvasTexture {
+function ringTexture(kind: 'ring' | 'cross' | 'dot' | 'corner' | 'aro' | 'mano'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d')!;
@@ -697,6 +703,32 @@ function ringTexture(kind: 'ring' | 'cross' | 'dot' | 'corner'): THREE.CanvasTex
     g.moveTo(160, 128);
     g.lineTo(236, 128);
     g.stroke();
+  } else if (kind === 'aro') {
+    // El borde cae justo en 0.92 del cuadro: asi su tamano es una medida de verdad.
+    g.lineWidth = 9;
+    g.beginPath();
+    g.arc(128, 128, 117.8, 0, Math.PI * 2);
+    g.stroke();
+  } else if (kind === 'mano') {
+    // Un anillo de tiza con filo oscuro, para que se lea contra la calle clara y la oscura.
+    for (const [w, c] of [
+      [30, 'rgba(20,16,12,0.55)'],
+      [17, '#fff'],
+    ] as const) {
+      g.lineWidth = w;
+      g.strokeStyle = c;
+      g.beginPath();
+      g.arc(128, 128, 108, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.lineWidth = 12;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      g.beginPath();
+      g.moveTo(128 + Math.cos(a) * 76, 128 + Math.sin(a) * 76);
+      g.lineTo(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104);
+      g.stroke();
+    }
   } else if (kind === 'dot') {
     const gr = g.createRadialGradient(128, 128, 0, 128, 128, 120);
     gr.addColorStop(0, 'rgba(255,255,255,1)');
@@ -770,9 +802,47 @@ export function buildReticles(): Reticles {
   aimQ.mesh.renderOrder = 52;
   group.add(aimQ.mesh);
 
+  // Las de agarrarla: miran hacia el fondo, que es donde esta la camara.
+  const quieto = new THREE.Group();
+  quieto.visible = false;
+  const punto = hudQuad(ringTexture('dot'), 1, 0xff5a36, 0.95);
+  const borde = hudQuad(ringTexture('aro'), 1 / 0.92, 0xff5a36, 0.95);
+  const cierra = hudQuad(ringTexture('aro'), 1 / 0.92, 0xf4efe4, 0.9);
+  const palma = hudQuad(ringTexture('mano'), 1 / 0.843, 0xffd34d, 1);
+  [punto, borde, cierra, palma].forEach((q, i) => {
+    q.mat.side = THREE.DoubleSide;
+    q.mesh.renderOrder = 53 + i;
+    quieto.add(q.mesh);
+  });
+  group.add(quieto);
+  const ataja: Reticles['ataja'] = {
+    pon(z, aro, mano, r, falta, cerca, a) {
+      group.visible = true;
+      zone.visible = pciQ.mesh.visible = aimQ.mesh.visible = hintQ.mesh.visible = false;
+      quieto.visible = true;
+      for (const q of [punto, borde, cierra]) q.mesh.position.set(aro.x, aro.y, z);
+      punto.mesh.scale.setScalar(r * 0.62);
+      borde.mesh.scale.setScalar(r * 2);
+      cierra.mesh.scale.setScalar(r * 2 * (1 + 2.1 * falta));
+      palma.mesh.position.set(mano.x, mano.y, z);
+      palma.mesh.scale.setScalar(r * 2 * (cerca ? 1.06 : 1));
+      palma.mat.color.setHex(cerca ? 0x6fe39b : 0xffd34d);
+      punto.mat.opacity = 0.95 * a;
+      borde.mat.opacity = 0.9 * a;
+      cierra.mat.opacity = (0.35 + 0.55 * (1 - falta)) * a;
+      palma.mat.opacity = a;
+    },
+    quita() {
+      if (!quieto.visible) return;
+      quieto.visible = false;
+      group.visible = false;
+    },
+  };
+
   return {
     group,
     zone,
+    ataja,
     pci: pciQ.mesh,
     aim: aimQ.mesh,
     hint: hintQ.mesh,

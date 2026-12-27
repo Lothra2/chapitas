@@ -51,7 +51,7 @@ for nombre in cual.split(","):
 
         with torch.inference_mode():
             lat = pipe(prompt=c["pide"], lyrics=letra, audio_duration=float(seg or c["seg"]), vocal_language="es",
-                       num_inference_steps=8, shift=3.0, bpm=c["bpm"], keyscale=c["tono"], timesignature="4",
+                       num_inference_steps=8, shift=3.0, bpm=c["bpm"], keyscale=c["tono"], timesignature=c.get("compas", "4"),
                        generator=torch.Generator("cpu").manual_seed(int(s)), output_type="latent",
                        callback_on_step_end=paso).audios
             t1 = time.time()

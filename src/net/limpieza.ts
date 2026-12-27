@@ -7,7 +7,7 @@ import type { OutcomeType } from '../sim/play';
 import type { SwingInput } from '../sim/swing';
 import { esLugar } from '../game/lugares';
 
-const TIPOS: NetMsg['t'][] = ['hola', 'dale', 'listo', 'pitch', 'va', 'swing', 'result', 'bye', 'lleno', 'ping'];
+const TIPOS: NetMsg['t'][] = ['hola', 'dale', 'listo', 'pitch', 'va', 'swing', 'mano', 'result', 'bye', 'lleno', 'ping'];
 const FINALES: OutcomeType[] = ['strike_cantado', 'strike_abanicado', 'bola', 'foul', 'golpeado', 'out_fly', 'out_rolin', 'out_techo', 'hit', 'jonron'];
 
 function num(x: unknown, lo: number, hi: number): number | null {
@@ -38,6 +38,7 @@ export function limpia(x: unknown): NetMsg | null {
     m.seed = Math.round(num(o.seed, 0, 0x7fffffff) ?? 1);
     m.innings = ([3, 5, 7, 9] as const).find((k) => k === o.innings) ?? 5;
     m.foulPoncha = o.foulPoncha === true;
+    m.atajar = o.atajar === 'solos' ? 'solos' : 'mano';
     m.lugar = esLugar(o.lugar) ? o.lugar : 'lasminas';
   } else if (t === 'pitch') {
     const c = o.call as Record<string, unknown> | null;
@@ -50,6 +51,15 @@ export function limpia(x: unknown): NetMsg | null {
     const i = swing(o.input);
     if (!i) return null;
     m.input = i;
+  } else if (t === 'mano') {
+    if (!Array.isArray(o.pasos)) return null;
+    m.hasta = Math.round(num(o.hasta, 0, 1e6) ?? 0);
+    m.pasos = [];
+    for (const x of o.pasos.slice(0, 400) as Record<string, unknown>[]) {
+      const f = [num(x?.tick, 0, 6000), num(x?.x, -4, 4), num(x?.y, 0, 3)];
+      if (f.some((k) => k === null)) return null;
+      m.pasos.push({ tick: Math.round(f[0]!), x: f[1]!, y: f[2]! });
+    }
   } else if (t === 'result') {
     if (!FINALES.includes(o.type as OutcomeType)) return null;
     m.type = o.type as OutcomeType;

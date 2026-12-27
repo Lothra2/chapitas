@@ -39,7 +39,11 @@ for (const f of (await readdir(son)).sort()) {
 }
 await writeFile(join(son, 'cortos.json'), JSON.stringify(cortos));
 
+// Instalarlo es cosa de quien tenga su propia direccion: aqui va dentro de otra pagina.
+await rm(join(a, 'manifest.webmanifest'), { force: true });
+await rm(join(a, 'iconos'), { recursive: true, force: true });
+
 const ix = join(a, 'index.html');
-const html = await readFile(ix, 'utf8');
+const html = (await readFile(ix, 'utf8')).replace(/\s*<link rel="(manifest|apple-touch-icon)"[^>]*>/g, '');
 if (!html.includes('name="empacado"')) await writeFile(ix, html.replace('<meta name="viewport"', '<meta name="empacado" content="1" />\n    <meta name="viewport"'));
 console.log(`${n} binarios empacados, ${(peso / 1e6).toFixed(1)} MB, y ${Object.keys(cortos).length} sonidos cortos juntos`);

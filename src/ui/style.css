@@ -292,6 +292,57 @@ body {
   opacity: 0.7;
 }
 
+/* ----------------------------------------------------- pantalla completa */
+.btn.llenar {
+  gap: calc(var(--u) * 1.6);
+  background: var(--tiza);
+  color: var(--tinta);
+}
+.btn.llenar svg {
+  flex: none;
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+}
+.menu > .llenar {
+  position: absolute;
+  right: calc(var(--u) * 7 + var(--sr));
+  top: calc(var(--u) * 4 + var(--st));
+  color: var(--tiza);
+  background: rgba(20, 16, 12, 0.62);
+  border-color: var(--tiza);
+  box-shadow: none;
+}
+.cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 3);
+  margin-bottom: calc(var(--u) * 3);
+}
+.cabeza h2 {
+  margin: 0;
+}
+.dos-pasos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--u) * 6);
+  margin: calc(var(--u) * 2) 0 calc(var(--u) * 1);
+}
+.dos-pasos .paso {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: calc(var(--u) * 2);
+}
+.dos-pasos svg {
+  display: block;
+  height: calc(var(--u) * 19);
+}
+.dos-pasos p {
+  margin: 0;
+}
+
 /* ------------------------------------------------------------- la rocola */
 .corneta {
   display: flex;
@@ -687,6 +738,21 @@ body {
   margin: calc(var(--u) * 1.5) 0 calc(var(--u) * -4);
   padding: calc(var(--u) * 2.5) 0 calc(var(--u) * 4.4);
   background: var(--tiza);
+}
+/* Lo que se escoge antes de jugar, en dos columnas: cabe entero sin rodar la hoja. */
+.armar {
+  display: grid;
+  grid-template-columns: 1fr 1.16fr;
+  gap: 0 calc(var(--u) * 5);
+}
+.armar .opcion {
+  min-width: 0;
+  padding: calc(var(--u) * 1.4) calc(var(--u) * 1);
+  font-size: calc(var(--u) * 3.6);
+  line-height: 1.08;
+}
+.tableta .armar .opcion {
+  font-size: calc(var(--u) * 3.1);
 }
 .renglon {
   display: grid;
@@ -1638,6 +1704,44 @@ body {
   font-weight: 700;
   font-size: calc(var(--u) * 3.2);
   white-space: nowrap;
+}
+
+/* ----------------------------------------------- controles: agarrarla */
+.agarrala {
+  position: absolute;
+  left: calc(var(--u) * 6 + var(--sl));
+  bottom: calc(var(--u) * 7 + var(--sb));
+  max-width: calc(var(--u) * 58);
+  pointer-events: none;
+  transform: rotate(-3deg);
+  transform-origin: 0 100%;
+  animation: agarrala 0.24s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.agarrala b {
+  display: block;
+  font-family: 'Bowlby One', Impact, sans-serif;
+  font-weight: 400;
+  font-size: calc(var(--u) * 9);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--mango);
+  -webkit-text-stroke: calc(var(--u) * 0.9) var(--tinta);
+  paint-order: stroke fill;
+}
+.agarrala small {
+  display: block;
+  margin-top: calc(var(--u) * 1.4);
+  font-weight: 700;
+  font-size: calc(var(--u) * 4);
+  line-height: 1.15;
+  color: var(--tiza);
+  text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 1.2) rgba(0, 0, 0, 0.85);
+}
+@keyframes agarrala {
+  from {
+    transform: rotate(-9deg) scale(0.6);
+    opacity: 0;
+  }
 }
 
 /* --------------------------------------------------- controles: bateo */

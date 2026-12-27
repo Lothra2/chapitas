@@ -36,6 +36,7 @@ def main():
         right=dict(pos=(2.6, 1.6, -14.0), look=(-3.9, 2.4, -9.0), vfov=60.0),
     )
     cams = dict(batter=CAM_BATTER, pitcher=CAM_PITCHER, **extra)
+    cams.update(stage_cams())
     if a.cam:
         v = [float(x) for x in a.cam.split(",")]
         cams["custom"] = dict(pos=tuple(v[0:3]), look=tuple(v[3:6]), vfov=v[6])

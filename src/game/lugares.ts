@@ -24,6 +24,10 @@ export interface Lugar {
   ambiente: string;
   /** La cancion de esa cuadra: la que viene cuando se juega ahi por primera vez. */
   cancion?: string;
+  /** Adonde se pierde la chapa que se va por un lado. */
+  perdida: string;
+  /** La copia de la pelicula: contraste, color y cuanto se desenfoca el fondo mientras se juega. */
+  imagen?: { contraste?: number; color?: number; fondo?: number };
   rival: Rival;
   /** Ya esta construido. */
   listo: boolean;
@@ -38,6 +42,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     premios: { zapatos_cable: '¡A los zapatos del cable! Con ñapa' },
     ambiente: 'amb_barrio_tarde',
     cancion: 'caldero',
+    perdida: 'se perdió atrás de las casas',
     rival: {
       name: 'Los de Las Minas',
       short: 'Minas',
@@ -60,6 +65,9 @@ export const LUGARES: Record<LugarId, Lugar> = {
     premios: { balancin: '¡Al balancín! Con ñapa' },
     ambiente: 'amb_ucv_tarde',
     cancion: 'cancha_de_honor',
+    perdida: 'se perdió en el jardín',
+    // Sol de las cuatro y aire limpio: todo se marca. El balancin tiene que verse desde el plato.
+    imagen: { contraste: 0.5, color: 1.16, fondo: 0.3 },
     rival: {
       name: 'Los Repitentes',
       short: 'Repit.',
@@ -72,7 +80,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
         { name: 'Bombillo', char: 'gian', voice: 'pana3', piel: [0.68, 0.62, 0.58], cabeza: [0.955, 1.045, 0.97], pantalon: 0x6d7c8f },
       ],
     },
-    listo: false,
+    listo: true,
   },
   parroquia: {
     id: 'parroquia',
@@ -82,6 +90,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     premios: { maleta: '¡En la maleta!' },
     ambiente: 'amb_parroquia_noche',
     cancion: 'la_ultima_y_nos_vamos',
+    perdida: 'se perdió en el monte',
     rival: {
       name: 'Los de la Maleta',
       short: 'Maleta',
@@ -104,6 +113,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     premios: {},
     ambiente: 'amb_callejon_noche',
     cancion: 'se_volteo_guille',
+    perdida: 'se perdió en un patio',
     rival: {
       name: 'Los del Callejón',
       short: 'Callejón',

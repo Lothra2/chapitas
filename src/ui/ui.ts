@@ -4,6 +4,7 @@
 import { h, clear, tap, suelta, capSvg } from './dom';
 import { dibujo } from './recorrido';
 import type { Viewport } from '../core/viewport';
+import { Pantalla, type CasoPantalla } from '../core/pantalla';
 import type { Settings, Tier } from '../core/settings';
 import type { MatchState } from '../sim/rules';
 import type { PitchDef } from '../sim/pitches';
@@ -70,6 +71,12 @@ const SUENA = icono('M6 4l14 8-14 8z');
 const PARA = icono('M5 4h5v16H5zM14 4h5v16h-5z');
 const LISTA = icono('M3 5h12v2.6H3zM3 10.7h12v2.6H3zM3 16.4h8V19H3zM17 5h4v2.8h-2V17a2.8 2.8 0 1 1-2-2.7z');
 const SACA = icono('M12 4l8 9H4zM4 16h16v3H4z');
+const LLENA = icono('M3 3h7v3H6v4H3zM14 3h7v7h-3V6h-4zM3 14h3v4h4v3H3zM18 14h3v7h-7v-3h4z');
+const CHIQUITA = icono('M7 3h3v7H3V7h4zM14 3h3v4h4v3h-7zM3 14h7v7H7v-4H3zM14 14h7v3h-4v4h-3z');
+/** El telefono acostado con la barra de la app en una punta. */
+const ACOSTADO = `<svg viewBox="0 0 150 76" aria-hidden="true"><rect x="3" y="3" width="144" height="70" rx="12" fill="#232018"/><rect x="8" y="8" width="134" height="60" rx="8" fill="#f2b233"/><path d="M8 16a8 8 0 0 1 8-8h8v60h-8a8 8 0 0 1-8-8z" fill="#8a8376"/><rect x="12" y="28" width="6" height="20" rx="3" fill="#232018"/><text x="83" y="44.5" text-anchor="middle" font-family="'Bowlby One',Impact,sans-serif" font-size="17" fill="#232018">CHAPITAS</text></svg>`;
+/** El candado de la rotacion, como sale en el Centro de Control. */
+const CANDADO = `<svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="35" fill="#f4efe4" stroke="#232018" stroke-width="5"/><path d="M59 38a21 21 0 1 1-6.2-14.9" fill="none" stroke="#d8432b" stroke-width="5" stroke-linecap="round"/><path d="M55 13l0 12-12 0z" fill="#d8432b"/><rect x="28" y="36" width="20" height="16" rx="3" fill="#d8432b"/><path d="M32 36v-5a6 6 0 0 1 12 0v5" fill="none" stroke="#d8432b" stroke-width="4"/></svg>`;
 
 export class UI {
   private root: HTMLElement;
@@ -108,6 +115,9 @@ export class UI {
   /** La hoja de la rocola esta abierta y cambio la cancion. */
   repintaRocola: (() => void) | null = null;
   private lastPower = -1;
+  private readonly pantalla = new Pantalla();
+  /** Donde bajar el dedo saca de la pantalla completa se lanza empujando hacia arriba. */
+  alReves = false;
   private pad: HTMLElement | null = null;
   private padRingEl: HTMLElement | null = null;
   private padLabel: HTMLElement | null = null;
@@ -152,6 +162,11 @@ export class UI {
     );
     // El permiso para sonar lo da el dedo al levantarse, no al apoyarse.
     for (const ev of ['pointerup', 'touchend', 'click', 'keydown'] as const) window.addEventListener(ev, () => this.onAnyTap?.(true), { capture: true, passive: true });
+    this.pantalla.onCambio = () => {
+      this.alReves = this.pantalla.llena && this.pantalla.fragil;
+      this.root.querySelectorAll<HTMLElement>('.llenar').forEach((b) => this.rotulaPantalla(b));
+      if (this.padLabel && this.pad && !this.pad.classList.contains('cargando')) this.padLabel.textContent = this.comoLanza;
+    };
     // Nada de menu contextual ni zoom por gesto.
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -159,6 +174,83 @@ export class UI {
 
   get u(): number {
     return Math.min(this.vp.h / 100, this.vp.w / 178);
+  }
+
+  // ------------------------------------------------------ pantalla completa
+
+  private get comoLanza(): string {
+    return this.alReves ? 'empuja y suelta' : 'hala y suelta';
+  }
+
+  private rotulaPantalla(b: HTMLElement): void {
+    const si = this.pantalla.llena;
+    b.innerHTML = (si ? CHIQUITA : LLENA) + `<span>${si ? 'Salir de pantalla completa' : 'Pantalla completa'}</span>`;
+  }
+
+  /** El boton, o nada si el juego ya se abrio sin barras. */
+  private botonPantalla(): HTMLElement | null {
+    if (this.pantalla.caso === 'instalado') return null;
+    // Con el click: apoyar el dedo no alcanza para pedir la pantalla.
+    const b = suelta(h('div', { class: 'btn chico llenar', role: 'button' }), () => this.pidePantalla());
+    this.rotulaPantalla(b);
+    return b;
+  }
+
+  /** Entra o sale de la pantalla completa, o explica como se logra en este aparato. */
+  pidePantalla(): void {
+    const c = this.pantalla.caso;
+    if (this.pantalla.llena || c === 'va') void this.pantalla.alterna().then((bien) => bien || this.guiaPantalla('no'));
+    else if (c !== 'instalado') this.guiaPantalla(c);
+  }
+
+  private guiaPantalla(c: CasoPantalla): void {
+    // Va encima de lo que haya: al cerrarla sigue ahi el menu o la pausa.
+    const cierra = (): void => el.remove();
+    const paso = (svg: string, t: string): HTMLElement => h('div', { class: 'paso' }, h('div', { html: svg }), h('p', null, t));
+    const cuerpo: HTMLElement[] =
+      c === 'fragil'
+        ? [
+            h('p', null, 'Se puede, con un detalle: en el iPad, bajar el dedo rápido te saca de la pantalla completa y Apple no deja apagar ese gesto.'),
+            h('p', null, 'Por eso así se lanza al revés: empuja el botón LANZA hacia arriba y suéltalo. La mira, con el dedo tranquilo.'),
+          ]
+        : c === 'iphone'
+          ? [
+              h('p', null, 'En el iPhone, Apple solo les da la pantalla completa a los videos. Así se ve lo más grande que deja una página:'),
+              h(
+                'div',
+                { class: 'dos-pasos' },
+                paso(CANDADO, 'Con el teléfono parado, abre el Centro de Control y bloquea la rotación.'),
+                paso(ACOSTADO, 'Acuéstalo con la cámara a la izquierda. El juego se voltea solo y la barra queda en esa punta.'),
+              ),
+            ]
+          : c === 'instala'
+            ? [h('p', null, 'Toca Compartir y después Agregar a inicio. Ábrelo desde el icono y sale completo, sin barras.')]
+            : c === 'ipad-app'
+              ? [h('p', null, 'La app donde lo abriste no da pantalla completa. Abre el mismo link en Safari y toca este botón otra vez.')]
+              : [h('p', null, 'Este navegador no la dio. Prueba abriendo el mismo link en Chrome, Edge o Safari.')];
+    const el = h(
+      'div',
+      { class: 'hoja llena-guia' },
+      h(
+        'div',
+        { class: 'papel' },
+        h('h2', null, c === 'iphone' ? 'Más grande en el iPhone' : 'Pantalla completa'),
+        ...cuerpo,
+        h(
+          'div',
+          { class: 'pie-hoja' },
+          c === 'fragil' ? tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Volver'), cierra) : h('span'),
+          c === 'fragil'
+            ? suelta(h('div', { class: 'btn', role: 'button' }, 'Probar'), () => {
+                cierra();
+                void this.pantalla.alterna().then((bien) => bien || this.guiaPantalla('ipad-app'));
+              })
+            : tap(h('div', { class: 'btn', role: 'button' }, 'Listo'), cierra),
+        ),
+      ),
+    );
+    this.root.querySelector('.llena-guia')?.remove();
+    this.lTop.append(el);
   }
 
   // ---------------------------------------------------------------- carga
@@ -242,6 +334,7 @@ export class UI {
           ),
           h('div', { class: 'donde' }, hd.donde),
         ),
+        this.botonPantalla(),
       ),
     );
   }
@@ -492,9 +585,9 @@ export class UI {
   setup(mode: Mode, s: Settings, onStart: (s: Settings) => void, onBack: () => void): void {
     const cfg = { ...s };
     const title = mode === 'cpu' ? 'Contra la máquina' : mode === 'dos' ? 'Dos panas, un teléfono' : 'En línea';
-    this.sheet(
-      h('h2', null, title),
-      h('h3', null, 'Innings'),
+    const bloque = (t: string, opts: HTMLElement): HTMLElement => h('div', null, h('h3', null, t), opts);
+    const innings = bloque(
+      'Innings',
       this.choice(
         [
           { v: 3, label: '3', sub: 'un ratico' },
@@ -505,19 +598,33 @@ export class UI {
         cfg.innings,
         (v) => (cfg.innings = v as 3 | 5 | 7 | 9),
       ),
-      mode === 'cpu' ? h('h3', null, 'Rival') : null,
-      mode === 'cpu'
-        ? this.choice(
-            (Object.keys(DIFFICULTY) as DifficultyId[]).map((id) => ({
-              v: id,
-              label: DIFFICULTY[id].label,
-              sub: id === 'facil' ? 'palo gordo y cámara lenta' : id === 'normal' ? 'como en la cuadra' : 'sin ayudas',
-            })),
-            cfg.difficulty,
-            (v) => (cfg.difficulty = v as DifficultyId),
-          )
-        : null,
-      h('h3', null, 'Foul con dos strikes'),
+    );
+    const rival = bloque(
+      'Rival',
+      this.choice(
+        (Object.keys(DIFFICULTY) as DifficultyId[]).map((id) => ({
+          v: id,
+          label: DIFFICULTY[id].label,
+          sub: id === 'facil' ? 'palo gordo y cámara lenta' : id === 'normal' ? 'como en la cuadra' : 'sin ayudas',
+        })),
+        cfg.difficulty,
+        (v) => (cfg.difficulty = v as DifficultyId),
+      ),
+    );
+    // Con un solo telefono lo tiene el que batea: ahi atajan solos y no hay nada que escoger.
+    const atajar = bloque(
+      '¿Quién ataja las chapas?',
+      this.choice(
+        [
+          { v: 'solos', label: 'Van solos', sub: 'tú bateas y pitcheas' },
+          { v: 'mano', label: 'Yo, con el dedo', sub: 'en cámara lenta' },
+        ],
+        cfg.atajar,
+        (v) => (cfg.atajar = v as Settings['atajar']),
+      ),
+    );
+    const foul = bloque(
+      'Foul con dos strikes',
       this.choice(
         [
           { v: false, label: 'Sigue vivo', sub: 'como en el béisbol' },
@@ -526,6 +633,10 @@ export class UI {
         cfg.foulPoncha,
         (v) => (cfg.foulPoncha = v as boolean),
       ),
+    );
+    const paper = this.sheet(
+      h('h2', null, title),
+      h('div', { class: 'armar' }, innings, mode === 'cpu' ? rival : null, mode === 'dos' ? null : atajar, foul),
       h(
         'div',
         { class: 'pie-hoja' },
@@ -533,6 +644,7 @@ export class UI {
         tap(h('div', { class: 'btn', role: 'button' }, mode === 'online' ? 'Listo' : '¡Play ball!'), () => onStart(cfg)),
       ),
     );
+    paper.classList.add('ancho');
   }
 
   how(onClose: () => void): void {
@@ -559,15 +671,16 @@ export class UI {
         h(
           'div',
           null,
-          h('b', null, 'Reglas'),
-          h('p', null, 'Si la chapa entra o toca la gavera es strike. Tres strikes es out, cuatro bolas es base, tres outs y se cambia.'),
-          h('p', null, 'Las rayas de tiza dicen cuánto vale el batazo: hit, doble, triple y jonrón.'),
+          h('b', null, 'Atajar'),
+          h('p', null, 'Si uno de los tuyos le llega, todo se pone en cámara lenta. Arrastra el dedo y lleva la mano al aro antes de que se cierre.'),
+          h('p', null, 'Si la agarras viva es out, aunque ya haya picado. Si se te va, es hit. ¿Solo quieres batear y pitchear? Escoge "Van solos" antes de jugar o en Ajustes.'),
         ),
         h(
           'div',
           null,
-          h('b', null, 'Cosas de la calle'),
-          h('p', null, 'Atrapada de aire es out. Un rolin recogido rápido también, y si se embarca en un techo.'),
+          h('b', null, 'Reglas'),
+          h('p', null, 'Si la chapa entra o toca la gavera es strike. Tres strikes es out, cuatro bolas es base, tres outs y se cambia.'),
+          h('p', null, 'Las rayas de tiza dicen cuánto vale el batazo: hit, doble, triple y jonrón. De aire es out, y si se embarca en un techo también.'),
           h('p', null, 'Pegarle al carro es doble. Cada lugar esconde un blanco que trae carrera de ñapa. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
         ),
       ),
@@ -624,6 +737,21 @@ export class UI {
         ),
       ),
       renglon(
+        'Atajar',
+        'cuando alguien le llega a la chapa',
+        this.choice(
+          [
+            { v: 'solos', label: 'Van solos' },
+            { v: 'mano', label: 'Yo, con el dedo' },
+          ],
+          cfg.atajar,
+          (v) => {
+            cfg.atajar = v as Settings['atajar'];
+            push();
+          },
+        ),
+      ),
+      renglon(
         'Imagen',
         'cambia al volver a entrar',
         this.choice(
@@ -673,7 +801,7 @@ export class UI {
 
   pause(hd: { onResume: () => void; onRestart: () => void; onExit: () => void; onSettings: () => void; onHow: () => void; onRocola: () => void }): void {
     this.sheet(
-      h('h2', null, 'Pausa'),
+      h('div', { class: 'cabeza' }, h('h2', null, 'Pausa'), this.botonPantalla()),
       h(
         'div',
         { class: 'pausas' },
@@ -1030,7 +1158,7 @@ export class UI {
       cards.append(el);
     }
     const ring = h('div', { class: 'aro' });
-    const label = h('small', null, 'hala y suelta');
+    const label = h('small', null, this.comoLanza);
     const pad = h('div', { class: 'lanzar', role: 'button', 'aria-label': 'Lanzar' }, ring, h('span', null, 'Lanza'), label);
     let id = -1;
     let x0 = 0;
@@ -1060,10 +1188,11 @@ export class UI {
       if (e.pointerId !== id) return;
       const p = this.vp.toLocal(e.clientX, e.clientY);
       const u = this.u;
-      pull = Math.max(0, Math.min(1, (p.y - y0) / (u * 24)));
+      const abajo = this.alReves ? -1 : 1;
+      pull = Math.max(0, Math.min(1, ((p.y - y0) * abajo) / (u * 24)));
       side = Math.max(-1, Math.min(1, (p.x - x0) / (u * 13)));
       maxPull = Math.max(maxPull, pull);
-      pad.style.transform = `translate(${(side * u * 3).toFixed(1)}px, ${(pull * u * 7).toFixed(1)}px)`;
+      pad.style.transform = `translate(${(side * u * 3).toFixed(1)}px, ${(pull * abajo * u * 7).toFixed(1)}px)`;
       o.onPadMove(pull, side);
     });
     const end = (e: PointerEvent) => {
@@ -1103,6 +1232,19 @@ export class UI {
     const swing = tap(h('div', { class: 'batear', role: 'button' }, 'Batea'), () => o.onSwing(false));
     const power = tap(h('div', { class: 'palazo', role: 'button' }, 'Palazo'), () => o.onSwing(true));
     this.lCtl.append(zone, power, swing);
+  }
+
+  /** Toda la pantalla sirve para llevar la mano. */
+  atajaUI(o: { onMove: (dx: number, dy: number) => void; onHover: (x: number, y: number) => void }): void {
+    clear(this.lCtl);
+    this.pad = null;
+    this.lCtl.append(this.dragZone(o.onMove, o.onHover));
+  }
+
+  /** El grito de que esta se puede agarrar, y como. */
+  agarrala(on: boolean, ayuda = ''): void {
+    this.root.querySelector('.agarrala')?.remove();
+    if (on) this.lCtl.append(h('div', { class: 'agarrala' }, h('b', null, '¡Agárrala!'), ayuda ? h('small', null, ayuda) : null));
   }
 
   controlsHide(): void {

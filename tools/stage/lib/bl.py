@@ -43,7 +43,7 @@ def cycles(sc, samples=64, denoise=True, bounces=6, threads=3):
     return c
 
 
-def mesh_object(name, P, T, UV=None, UV1=None, COL=None, mat=None, smooth=True, collection=None):
+def mesh_object(name, P, T, UV=None, UV1=None, COL=None, mat=None, smooth=True, collection=None, N=None):
     me = bpy.data.meshes.new(name)
     P = np.asarray(P, np.float32); T = np.asarray(T, np.int32)
     me.vertices.add(len(P)); me.vertices.foreach_set("co", P.reshape(-1))
@@ -63,6 +63,8 @@ def mesh_object(name, P, T, UV=None, UV1=None, COL=None, mat=None, smooth=True, 
         ca = me.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="POINT")
         ca.data.foreach_set("color", np.asarray(COL, np.float32).reshape(-1))
     me.polygons.foreach_set("use_smooth", np.full(len(T), smooth, dtype=bool))
+    if N is not None:                                   # authored shading normals (foliage cards)
+        me.normals_split_custom_set_from_vertices(np.asarray(N, np.float32).tolist())
     ob = bpy.data.objects.new(name, me)
     (collection or bpy.context.scene.collection).objects.link(ob)
     if mat is not None:
@@ -79,7 +81,11 @@ def objects_from_builder(mb, lmuv=None, texdir=None):
             continue
         name = f"{g.node}__{g.mat}" + (f"__lm{g.lm}" if g.lm >= 0 else "")
         mat = matlib.blender_material(g.mat, texdir)
-        ob = mesh_object(name, P, T, UV, None if lmuv is None else lmuv.get(key), COL, mat)
+        Nc = (getattr(g, "extras", None) or {}).get("N")
+        if Nc:
+            Nc = np.concatenate(Nc)
+            Nc = Nc / np.maximum(np.linalg.norm(Nc, axis=1, keepdims=True), 1e-20) if len(Nc) == len(P) else None
+        ob = mesh_object(name, P, T, UV, None if lmuv is None else lmuv.get(key), COL, mat, N=Nc if Nc is not None and len(Nc) else None)
         ob["node"] = g.node
         if g.lm >= 0:
             ob["lm"] = g.lm

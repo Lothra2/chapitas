@@ -58,6 +58,21 @@ MATS = {
 }
 
 
+def _stage_materials():
+    """Stages after Las Minas keep their materials in tools/stage/<id>/mats.py (a dict MATS that is added to this library)."""
+    from common import STAGE, SROOT
+    p = os.path.join(SROOT, "mats.py")
+    if STAGE != "lasminas" and os.path.exists(p):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stage_mats", p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        MATS.update(mod.MATS)
+
+
+_stage_materials()
+
+
 def resolve(name, texdir=None):
     """Return a copy of the material dict with texture file names filled in where the files exist."""
     texdir = texdir or TEXDIR
@@ -70,6 +85,8 @@ def resolve(name, texdir=None):
                 if os.path.exists(p):
                     m[key] = p
                     break
+        if "base_tex" not in m and m.get("flat") is not None:
+            m["base"] = tuple(m["flat"]) + (m.get("base", (1, 1, 1, 1))[3],)      # layout stage: the texture is not painted yet
     return m
 
 

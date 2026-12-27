@@ -44,6 +44,9 @@ import {
   rtt,
   time,
   sin,
+  atan,
+  tan,
+  sqrt,
 } from 'three/tsl';
 
 type Node = any;
@@ -61,6 +64,8 @@ export interface AirOpts {
   azul?: number;
   /** Fuerza de los rayos de luz. */
   rayos?: number;
+  /** Que tan hacia adelante desvia la luz el polvo, 0 a 1. */
+  g?: number;
 }
 
 export class Air {
@@ -80,6 +85,13 @@ export class Air {
   readonly marched: Node;
   /** Fuerza de los rayos. */
   readonly shafts: Node;
+  /** 1 cuando la luz que manda no es el sol sino un farol, que esta ahi mismo. */
+  readonly noche: Node = uniform(0);
+  readonly farolP: Node = uniform(new THREE.Vector3(0, 5, -4));
+  readonly farolD: Node = uniform(new THREE.Vector3(0, -1, 0));
+  readonly farolE: Node = uniform(new THREE.Vector3());
+  /** Coseno donde se acaba el cono y donde empieza a apagarse. */
+  readonly farolCos: Node = uniform(new THREE.Vector2(0.3, 0.6));
 
   constructor(sunDir: THREE.Vector3, sunColor: THREE.Color, sunIntensity: number, sky: THREE.Color) {
     this.sunDir = uniform(sunDir.clone().normalize());
@@ -104,6 +116,36 @@ export class Air {
     this.betaR.value.set(5.8e-6, 13.5e-6, 33.1e-6).multiplyScalar(11 * (o.azul ?? 1));
     this.betaM.value = 0.0007 * (o.calima ?? 1);
     this.shafts.value = o.rayos ?? 0.6;
+    this.g.value = o.g ?? 0.74;
+    this.noche.value = 0;
+  }
+
+  /** De noche: el sol no esta y la luz sale de un punto, con su cono. */
+  ponFarol(angulo: number, penumbra: number, sky: THREE.Color, o: AirOpts = {}): void {
+    this.pon(new THREE.Vector3(0, 1, 0), new THREE.Color(0, 0, 0), 0, sky, { rayos: 1, g: 0.42, ...o });
+    this.farolCos.value.set(Math.cos(angulo), Math.cos(angulo * (1 - penumbra)));
+    this.noche.value = 1;
+  }
+
+  mueveFarol(p: THREE.Vector3, dir: THREE.Vector3, color: THREE.Color, cd: number): void {
+    this.farolP.value.copy(p);
+    this.farolD.value.copy(dir);
+    this.farolE.value.set(color.r, color.g, color.b).multiplyScalar(cd);
+  }
+
+  /** Cuanto del cono le toca a un punto que ve el farol en la direccion L. */
+  cono(L: Node): Node {
+    return smoothstep(this.farolCos.x, this.farolCos.y, dot(L.negate(), this.farolD));
+  }
+
+  /** Luz directa que le llega a un punto y de donde le llega, sin contar sombras. */
+  directa(p: Node): { E: Node; L: Node } {
+    const v: Node = this.farolP.sub(p).toVar();
+    const d2: Node = dot(v, v).max(0.03).toVar();
+    const Lf: Node = v.div(sqrt(d2)).toVar();
+    const E: Node = mix(this.sunE, this.farolE.mul(this.cono(Lf)).div(d2), this.noche).toVar();
+    const L: Node = select(this.noche.greaterThan(0.5), Lf, this.sunDir).toVar();
+    return { E, L };
   }
 
   /** Funcion de fase de Mie, aproximada por Henyey y Greenstein. */
@@ -139,7 +181,16 @@ export class Air {
       const lit: Node = mix(float(1), select(this.marched.greaterThan(0.5), float(0), this.nearLit), nearShare);
       const scat: Node = tR.mul(this.phaseR(mu)).add(tM.mul(this.phaseM(mu)));
       const src: Node = scat.mul(this.sunE).mul(lit).add(tau.mul(this.sky));
-      const S: Node = src.div(max(tau, 1e-6)).mul(float(1).sub(T));
+      const S: Node = src.div(max(tau, 1e-6)).mul(float(1).sub(T)).toVar();
+      // El halo del farol cuando no se recorre el rayo: la integral cerrada de
+      // una luz puntual en un aire parejo.
+      If(this.noche.greaterThan(0.5).and(this.marched.lessThan(0.5)), () => {
+        const toL: Node = this.farolP.sub(cameraPosition).toVar();
+        const tp: Node = dot(toL, v).toVar();
+        const h: Node = length(toL.sub(v.mul(tp))).max(0.12).toVar();
+        const ang: Node = atan(d.sub(tp).div(h)).add(atan(tp.div(h)));
+        S.addAssign(this.farolE.mul(this.betaM).mul(this.shafts).mul(ang.div(h)).mul(1 / PI4));
+      });
       return vec4(output.rgb.mul(T).add(S), output.a);
     })();
   }
@@ -150,22 +201,70 @@ export interface MarchOpts {
   scale: number;
 }
 
+/** El polvo no es parejo: manchas grandes que derivan con la brisa, y mas espeso abajo. */
+const polvo = (p: Node): Node => {
+  const w: Node = p.mul(vec3(0.55, 0.8, 0.42)).add(vec3(time.mul(0.11), time.mul(-0.03), time.mul(0.07)));
+  const dust: Node = sin(w.x.add(sin(w.z.mul(1.7)))).mul(sin(w.y.mul(1.9).add(w.z))).mul(0.28).add(1);
+  return exp(p.y.max(0).mul(-0.11)).mul(dust);
+};
+
+/** Le llega luz a un punto, segun el mapa de sombra. Fuera del mapa vale `fuera`. */
+const conLuz = (map: any, sm: Node, p: Node, fuera: number): Node => {
+  const h: Node = sm.mul(vec4(p, 1)).toVar();
+  const sc: Node = h.xyz.div(max(h.w, 1e-4)).toVar();
+  const cmp: Node = texture(map.depthTexture, vec2(sc.x, sc.y.oneMinus())).compare(sc.z).r;
+  const inside: Node = h.w.greaterThan(0).and(sc.x.greaterThan(0)).and(sc.x.lessThan(1)).and(sc.y.greaterThan(0)).and(sc.y.lessThan(1)).and(sc.z.greaterThan(0)).and(sc.z.lessThan(1));
+  return select(inside, cmp, float(fuera));
+};
+
 /**
  * Luz volumetrica. Devuelve la textura borrosa con (luz, distancia) y una
- * funcion para sumarla a la imagen sin que se riegue por los bordes.
+ * funcion para sumarla a la imagen sin que se riegue por los bordes. De dia los
+ * rayos son del sol. De noche salen del farol, y las muestras se reparten por
+ * angulo visto desde el (Kulla y Fajardo): asi el cono sale limpio con pocas.
  */
-export function sunVolume(
+export function volumen(
   depth: Node,
   camera: THREE.PerspectiveCamera,
-  sun: THREE.DirectionalLight,
+  luz: THREE.DirectionalLight | THREE.SpotLight,
   air: Air,
   o: MarchOpts,
 ): { tex: Node; at: (uvn: Node, dist: Node) => Node } {
   const projInv: Node = uniform(camera.projectionMatrixInverse);
   const camW: Node = uniform(camera.matrixWorld);
   const camP: Node = uniform(new THREE.Vector3()).onRenderUpdate((_: any, self: any) => self.value.setFromMatrixPosition(camera.matrixWorld));
+  const deFarol = (luz as THREE.SpotLight).isSpotLight === true;
 
-  const march: Node = Fn(() => {
+  const marchFarol: Node = Fn(() => {
+    const uvn: Node = uv();
+    const dp: Node = depth.sample(uvn).r;
+    const wp: Node = camW.mul(vec4(getViewPosition(uvn, dp, projInv), 1)).xyz;
+    const ray: Node = wp.sub(camP).toVar();
+    const full: Node = length(ray).max(0.01).toVar();
+    const dir: Node = ray.div(full).toVar();
+    const dist: Node = min(full, MARCH_FAR).toVar();
+    const jit: Node = interleavedGradientNoise(screenCoordinate.xy).toVar();
+    const acc: Node = float(0).toVar();
+    const toL: Node = air.farolP.sub(camP).toVar();
+    const tp: Node = dot(toL, dir).toVar();
+    const h: Node = length(toL.sub(dir.mul(tp))).max(0.05).toVar();
+    const a0: Node = atan(tp.negate().div(h)).toVar();
+    const a1: Node = atan(dist.sub(tp).div(h)).toVar();
+    const map: any = (luz.shadow as any).map;
+    if (map && map.depthTexture) {
+      const sm: Node = lightShadowMatrix(luz);
+      Loop(o.steps, ({ i }: any) => {
+        const t: Node = tp.add(h.mul(tan(mix(a0, a1, float(i).add(jit).div(o.steps))))).clamp(0, dist).toVar();
+        const p: Node = camP.add(dir.mul(t)).toVar();
+        const L: Node = air.farolP.sub(p).div(length(air.farolP.sub(p)).max(0.02)).toVar();
+        acc.addAssign(conLuz(map, sm, p, 1).mul(air.cono(L)).mul(polvo(p)).mul(air.phaseM(dot(dir, L))));
+      });
+    }
+    const k: Node = a1.sub(a0).div(h.mul(o.steps));
+    return vec4(acc.mul(k).mul(air.betaM).mul(air.shafts), full.min(900), 0, 1);
+  })();
+
+  const marchSol: Node = Fn(() => {
     const uvn: Node = uv();
     const dp: Node = depth.sample(uvn).r;
     const vp: Node = getViewPosition(uvn, dp, projInv);
@@ -178,24 +277,14 @@ export function sunVolume(
     const jit: Node = interleavedGradientNoise(screenCoordinate.xy).toVar();
     const acc: Node = float(0).toVar();
     const prev: Node = float(0).toVar();
-    const map: any = (sun.shadow as any).map;
+    const map: any = (luz.shadow as any).map;
     if (map && map.depthTexture) {
-      const sm: Node = lightShadowMatrix(sun);
+      const sm: Node = lightShadowMatrix(luz);
       Loop(o.steps, ({ i }: any) => {
         const a: Node = float(i).add(jit).add(0.35).div(o.steps);
         const t: Node = dist.mul(mix(a, a.mul(a), 0.55)).toVar();
         const p: Node = camP.add(dir.mul(t)).toVar();
-        const h: Node = sm.mul(vec4(p, 1)).toVar();
-        const sc: Node = h.xyz.div(h.w).toVar();
-        const uvS: Node = vec2(sc.x, sc.y.oneMinus());
-        const cmp: Node = texture(map.depthTexture, uvS).compare(sc.z).r;
-        const inside: Node = sc.x.greaterThan(0).and(sc.x.lessThan(1)).and(sc.y.greaterThan(0)).and(sc.y.lessThan(1)).and(sc.z.greaterThan(0)).and(sc.z.lessThan(1));
-        const lit: Node = select(inside, cmp, float(0.7));
-        // El polvo no es parejo: manchas grandes que derivan con la brisa.
-        const w: Node = p.mul(vec3(0.55, 0.8, 0.42)).add(vec3(time.mul(0.11), time.mul(-0.03), time.mul(0.07)));
-        const dust: Node = sin(w.x.add(sin(w.z.mul(1.7)))).mul(sin(w.y.mul(1.9).add(w.z))).mul(0.28).add(1);
-        const dens: Node = exp(p.y.max(0).mul(-0.11)).mul(dust);
-        acc.addAssign(lit.mul(dens).mul(t.sub(prev)));
+        acc.addAssign(conLuz(map, sm, p, 0.7).mul(polvo(p)).mul(t.sub(prev)));
         prev.assign(t);
       });
     }
@@ -203,7 +292,7 @@ export function sunVolume(
     const L: Node = acc.mul(air.betaM).mul(air.phaseM(mu)).mul(air.shafts);
     return vec4(L, full.min(900), 0, 1);
   })();
-  const raw: Node = rtt(march, null, null, { resolutionScale: o.scale, type: THREE.HalfFloatType, depthBuffer: false } as any);
+  const raw: Node = rtt(deFarol ? marchFarol : marchSol, null, null, { resolutionScale: o.scale, type: THREE.HalfFloatType, depthBuffer: false } as any);
   raw.name = 'rayos';
 
   // Borrado que respeta los bordes de profundidad.
@@ -241,7 +330,7 @@ export function sunVolume(
       sum.addAssign(s.r.mul(w));
       ws.addAssign(w);
     }
-    return sum.div(ws).mul(air.sunE);
+    return sum.div(ws).mul(deFarol ? air.farolE : air.sunE);
   };
   return { tex, at };
 }

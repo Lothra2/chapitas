@@ -42,7 +42,7 @@ import type { Tier } from '../core/settings';
 import { menor } from '../core/motor';
 import { camaraCorto, trackCamera } from './motion';
 import { Paso } from '../core/paso';
-import { Air, sunVolume, lensBlur, lensAt, motionTiles, motionResolve } from './air';
+import { Air, volumen, lensBlur, lensAt, motionTiles, motionResolve } from './air';
 
 type Node = any;
 
@@ -133,6 +133,8 @@ export interface PostControls {
   /** 0..1: efecto de concentracion del bateador. */
   focusFx: { value: number };
   saturation: { value: number };
+  /** Cuanto se marca la curva en S: la tarde nublada pide poco y el sol de las cuatro, bastante. */
+  contraste: { value: number };
   bloomStrength: { value: number };
   /** Destello blanco de pantalla (contacto, jonron). */
   flash: { value: number };
@@ -155,13 +157,16 @@ export class Gfx {
     vignette: uniform(0.32) as any,
     focusFx: uniform(0) as any,
     saturation: uniform(1.06) as any,
+    contraste: uniform(0.16) as any,
     bloomStrength: uniform(0.32) as any,
     flash: uniform(0) as any,
     shutter: uniform(0.8) as any,
   };
-  /** Aire y sol del escenario; los pone el cargador de la calle. */
+  /** Aire y luz que manda en el escenario, sol o farol. Los pone el cargador de la calle. */
   air: Air | null = null;
-  sun: THREE.DirectionalLight | null = null;
+  clave: THREE.DirectionalLight | THREE.SpotLight | null = null;
+  /** Se paso del dia a la noche o al reves: hay que volver a montar los efectos. */
+  otraClave = false;
   private w = 1280;
   private h = 720;
   /** Escala dinamica de resolucion, 0.55..1. */
@@ -178,6 +183,8 @@ export class Gfx {
   sol: THREE.Vector3 | null = null;
   /** Lo que pide la toma encima de eso, en pasos. */
   luz = 0;
+  /** Cuanto del desenfoque del fondo se queda mientras se juega: cada lugar tiene algo atras que mostrar. */
+  fondo = 1;
   private pasos = 0;
   private mira = new THREE.Vector3();
 
@@ -235,6 +242,13 @@ export class Gfx {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.scene.add(this.camera);
+  }
+
+  /** Como se ve este lugar: el mismo lente, otra copia. */
+  copia(o: { contraste?: number; color?: number; fondo?: number } = {}): void {
+    this.post.contraste.value = o.contraste ?? 0.16;
+    this.post.saturation.value = o.color ?? 1.06;
+    this.fondo = o.fondo ?? 1;
   }
 
   setExposure(e: number): void {
@@ -315,7 +329,8 @@ export class Gfx {
     const projInv: Node = uniform(camera.projectionMatrixInverse);
     const distAt = (uvn: Node): Node => length(getViewPosition(uvn, depth.sample(uvn).r, projInv));
 
-    const vol = this.air && this.sun && t.volSteps > 0 ? sunVolume(depth, camera, this.sun, this.air, { steps: t.volSteps, scale: t.volScale }) : null;
+    const vol = this.air && this.clave && t.volSteps > 0 ? volumen(depth, camera, this.clave, this.air, { steps: t.volSteps, scale: t.volScale }) : null;
+    this.otraClave = false;
     const lens = t.dof ? lensBlur(src, distAt, { focus: post.focus, range: post.focusRange, bokeh: post.bokeh, far: post.farBlur }, t.traa ? 40 : 26) : null;
     const tiles = t.motion && vel ? motionTiles(vel, 24) : null;
 
@@ -352,11 +367,13 @@ export class Gfx {
    * la camara todo le pega de frente y hay que cerrar; a contraluz se abre un pelo.
    */
   private pupila(dt: number): void {
-    if (!this.sol) return;
-    this.camera.getWorldDirection(this.mira);
-    const h = Math.hypot(this.mira.x, this.mira.z) || 1;
-    const s = Math.hypot(this.sol.x, this.sol.z) || 1;
-    const c = (this.mira.x * this.sol.x + this.mira.z * this.sol.z) / (h * s);
+    let c = 0;
+    if (this.sol) {
+      this.camera.getWorldDirection(this.mira);
+      const h = Math.hypot(this.mira.x, this.mira.z) || 1;
+      const s = Math.hypot(this.sol.x, this.sol.z) || 1;
+      c = (this.mira.x * this.sol.x + this.mira.z * this.sol.z) / (h * s);
+    }
     const quiere = (c > 0 ? 0.14 * c : 0.46 * c) + this.luz;
     this.pasos += (quiere - this.pasos) * (camaraCorto() ? 1 : 1 - Math.exp(-dt * 1.8));
     this.renderer.toneMappingExposure = this.exposure * Math.pow(2, this.pasos);
@@ -406,7 +423,7 @@ function grade(c: Node, post: PostControls, grain: boolean): Node {
   // Saturacion.
   rgb = mix(vec3(lum), rgb, post.saturation as Node);
   // Contraste suave en S alrededor del gris medio.
-  rgb = mix(rgb, rgb.mul(rgb).mul(float(3).sub(rgb.mul(2))), 0.16);
+  rgb = mix(rgb, rgb.mul(rgb).mul(float(3).sub(rgb.mul(2))), post.contraste as Node);
   // Concentracion del bateador: los bordes pierden color y se cierran.
   const d = screenUV.sub(vec2(0.5)).mul(vec2(1.0, 0.72)).length();
   const fx = post.focusFx as Node;

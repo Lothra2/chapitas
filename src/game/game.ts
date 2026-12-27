@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import type { Gfx } from '../gfx/renderer';
 import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
+import { Atajada } from './atajada';
 import { World, TeamDef, Control } from './world';
 import { LUGARES, LugarId, abiertos, lugarValido } from './lugares';
 import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
@@ -120,10 +121,20 @@ export class Game {
   private rtt = 0.35;
   /** Cuando salio el ultimo pitcheo mio hacia el otro, en el reloj de verdad. */
   private netSalio = 0;
+  /** Lo de agarrarla viva. En linea, hasta que paso se sabe lo que hizo la mano del otro. */
+  private ata!: Atajada;
+  private manoHasta = Infinity;
+  /** En linea lo escoge quien abre la sala, y vale para los dos. */
+  private netMano = false;
+  /** Cuantas seguidas dejo pasar sin mover el dedo. */
+  private sinMover = 0;
+  private manoVa = 0;
+  private manoT = 0;
   private keys = new Set<string>();
   // la repeticion
   private ultima: { sim: PlaySim; envio: Envio } | null = null;
-  private repe: { tc: number; parte: 0 | 1 | 2; luego: () => void } | null = null;
+  /** `tc` es el instante del golpe y `tp` el del premio, si le dio a algo. */
+  private repe: { tc: number; tp: number; pozo: boolean; parte: 0 | 1 | 2 | 3; luego: () => void } | null = null;
   // el sonido de la calle
   private dicho = new Map<string, number>();
   private charlaEn = 0;
@@ -183,6 +194,7 @@ export class Game {
   /** El juego escucha lo que pasa en la calle: pasos, palos, guacamayas. */
   private montaMundo(world: World): void {
     this.world = world;
+    this.ata = new Atajada(world, this.vp);
     world.alPasarGuacamayas = () => this.audio.sfx('guacamayas', { gain: 0.55, pan: Math.random() * 0.8 - 0.4, wet: 0.2, delay: 0.4 + Math.random() });
     world.onPaso = (p, f) => {
       const d = this.gfx.camera.position.distanceTo(p);
@@ -485,6 +497,7 @@ export class Game {
     this.mode = mode;
     this.net = opts.net ?? null;
     this.netPending = null;
+    this.netMano = s.atajar === 'mano';
     this.netListo = 0;
     this.rtt = 0.35;
     this.teams = teamsFor(mode, opts.localHome ?? true, this.world.lugar);
@@ -733,7 +746,7 @@ export class Game {
       },
       onPadUp: (r) => this.padUp(r),
     });
-    if (this.tipsPitch < 2) this.ui.tip('Escoge la carta, arrastra para apuntar, hala LANZA y suéltalo cuando el aro cierre', true);
+    if (this.tipsPitch < 2) this.ui.tip(`Escoge la carta, arrastra para apuntar, ${this.ui.alReves ? 'empuja LANZA hacia arriba' : 'hala LANZA'} y suéltalo cuando el aro cierre`, true);
     this.tipsPitch++;
   }
 
@@ -890,6 +903,9 @@ export class Game {
     const pc = this.teams[this.fldTeam].control;
     const humanBat = this.isLocalHuman(bc) || bc === 'remote';
     const d = this.diff;
+    // Las que se pueden agarrar vivas las decide la mano de quien fildea, si asi lo escogio.
+    // Con un solo telefono lo tiene el que batea: ahi van solos.
+    const aMano = !demo && (this.mode === 'online' ? this.netMano : this.mode === 'cpu' && pc === 'human' && this.settings.atajar === 'mano');
     const fieldSkill = pc === 'cpu' && this.mode === 'cpu' ? d.cpuFieldSkill : this.mode === 'cpu' ? d.myFieldSkill : 0.8;
     const sim = new PlaySim({
       stage: w.stage.geom,
@@ -899,17 +915,21 @@ export class Game {
       timingAssist: humanBat ? d.timingAssist : 0,
       tRelease,
       release,
+      mano: aMano ? d.mano : null,
       estilo: estiloDe(this.teams[this.batTeam].roster[m.order[this.batTeam] % this.teams[this.batTeam].roster.length].char),
     });
     this.sim = sim;
     this.ultima = { sim, envio };
+    this.ata.termina();
+    this.manoHasta = Infinity;
     this.evIdx = 0;
     this.acc = 0;
     this.phase = demo ? 'menu' : 'vivo';
     this.swung = false;
     if (bc === 'cpu') {
       this.lee = lectura(this.memoria, sim.launch, d);
-      const sw = cpuSwing(sim.launch, m, d, this.rng, sim.tRelease, this.memoria);
+      const bate = aMano ? { ...d, cpuTimingErr: d.cpuTimingErr * d.mano.bate, cpuAimErr: d.cpuAimErr * d.mano.bate } : d;
+      const sw = cpuSwing(sim.launch, m, bate, this.rng, sim.tRelease, this.memoria);
       if (sw) sim.queueSwing(sw);
       this.memoria = recuerda(this.memoria, sim.launch);
     }
@@ -994,11 +1014,14 @@ export class Game {
             const ms = c.timing * 1000;
             this.ui.timing(Math.abs(ms) < 9 ? '¡Perfecto!' : ms < -28 ? 'Adelantado' : ms > 28 ? 'Atrasado' : ms < 0 ? 'Un pelo adelantado' : 'Un pelo atrasado', 1100);
           }
-          // La camara se despega y sigue la chapa.
-          const follow = this.view === 'batter' ? new THREE.Vector3(0.9, 2.5, 4.2) : new THREE.Vector3(2.6, 3.3, -5.5);
-          w.cam.track(w.chapa.pos, follow, 34);
           this.ui.controlsHide();
           w.reticles.group.visible = false;
+          if (sim.chance) this.alguienLlega(sim);
+          else {
+            // La camara se despega y sigue la chapa.
+            const follow = this.view === 'batter' ? new THREE.Vector3(0.9, 2.5, 4.2) : new THREE.Vector3(2.6, 3.3, -5.5);
+            w.cam.track(w.chapa.pos, follow, 34);
+          }
           this.gfx.post.focusFx.value = 0;
         }
         w.pitcher?.lookAt(w.chapa.pos, 1);
@@ -1041,9 +1064,15 @@ export class Game {
       case 'atrapada':
         this.audio.sfx('atrapada', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         if (!demo) this.shout(['atrapada', 'mio'], this.fldTeam);
+        if (sim.outcome?.viva) this.laAgarro(sim, e.fielder!);
         break;
       case 'se_cayo':
+        if (this.ata.viva) this.seLeFue('Se te salió de la mano');
         if (!demo) this.shout(['error', 'casi', 'guille'], this.batTeam);
+        break;
+      case 'se_fue':
+        this.seLeFue(this.ata.porQue(sim));
+        this.shout(['casi', 'error', 'guille'], this.batTeam);
         break;
       case 'fildeada':
         this.audio.sfx('fildeada', { gain: g * 0.6, pan: this.lado(e.p ?? sim.chapa.p) });
@@ -1052,13 +1081,122 @@ export class Game {
         this.audio.sfx('alarma_carro', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         this.at(4.1, () => this.audio.sfx('alarma_off', { gain: g }));
         break;
-      case 'premio':
-        w.vida.golpea(e.name ?? '', sim.chapa.v);
-        this.audio.sfx(e.name === 'zapatos_cable' ? 'zapatos' : this.audio.has('premio_' + e.name) ? 'premio_' + e.name : 'chapa_carro', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
+      case 'premio': {
+        this.audio.sfx(this.sonidoPremio(e.name), { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
+        const pozo = w.vida.golpea(e.name ?? '', sim.chapa.v);
+        if (pozo) this.revienta(pozo, demo);
         break;
+      }
       default:
         break;
     }
+  }
+
+  private sonidoPremio(name = ''): string {
+    return name === 'zapatos_cable' ? 'zapatos' : this.audio.has('premio_' + name) ? 'premio_' + name : 'chapa_carro';
+  }
+
+  /** Le dieron al balancin: el pozo revienta y la camara se va corriendo a verlo. */
+  private revienta(p: THREE.Vector3, demo: boolean): void {
+    const w = this.world;
+    w.fx.chorro(p);
+    if (demo) return;
+    w.cam.impact(0.8);
+    for (let i = 0; i < 10; i++) this.at(0.26 + i * 0.3, () => w.cam.impact(0.32 - i * 0.026));
+    this.at(0.18, () => {
+      w.cam.stopTrack();
+      w.cam.go(SHOTS.pozo, 0);
+      w.cam.go(SHOTS.pozo2, 3.6);
+    });
+  }
+
+  // -------------------------------------------------- agarrarla con la mano
+
+  /** El que tiene este aparato es el que fildea. */
+  private get atajoYo(): boolean {
+    return this.isLocalHuman(this.teams[this.fldTeam].control);
+  }
+
+  /** Alguien le llega viva: la camara se va con el antes de que el tiempo se frene. */
+  private alguienLlega(sim: PlaySim): void {
+    const yo = this.atajoYo;
+    this.ata.empieza(sim, !yo);
+    this.manoVa = 0;
+    this.manoT = 0;
+    this.manoHasta = this.mode === 'online' && !yo ? sim.chance!.desde : Infinity;
+    if (!yo) return;
+    // El dedo puede ir cayendo en la pantalla desde ya.
+    this.ui.atajaUI({
+      onMove: (dx, dy) => this.sim && this.ata.mueve(this.sim, dx, dy),
+      onHover: (x, y) => this.sim && this.ata.apunta(this.sim, x, y),
+    });
+  }
+
+  /** A que paso va el tiempo mientras la chapa llega a la mano. */
+  private ritmoAtajada(sim: PlaySim, dt: number): number {
+    const k = sim.chance!;
+    const yo = this.atajoYo;
+    if (this.ata.llevo === 0) {
+      this.audio.sfx('swing_fuerte', { rate: 0.42, gain: 0.75, wet: 0.5 });
+      this.audio.tension(0.85);
+      if (yo) {
+        const nuevo = this.settings.atajadas < 3;
+        this.ui.agarrala(true, nuevo ? 'arrastra el dedo y lleva la mano al aro antes de que se cierre' : '');
+        this.settings.atajadas++;
+        saveSettings(this.settings);
+      }
+    }
+    const lento = ((k.tick - k.desde) * DT) / this.diff.mano.dura;
+    if (!yo && this.manoHasta < Infinity) {
+      // La mano es del otro: se va pisandole los talones, sin pasarlo.
+      const falta = (this.manoHasta - sim.tick) * DT;
+      this.manoT = falta > 0 ? 0 : this.manoT + dt;
+      if (this.manoT > 8) this.manoHasta = Infinity;
+      return lento * Math.max(0.03, Math.min(1.12, falta / 0.03));
+    }
+    // Las dos primeras veces la calle espera a que muevas el dedo.
+    if (yo && this.mode !== 'online' && this.settings.atajadas < 3 && !this.ata.movio && this.ata.llevo < 2.6) return 0.03;
+    return lento;
+  }
+
+  /** Lo que hizo la mano viaja en pedacitos, para que el otro la vea moverse. */
+  private cuentaMano(sim: PlaySim, dt: number, fin = false): void {
+    if (this.mode !== 'online' || !this.atajoYo) return;
+    this.manoT += dt;
+    if (!fin && this.manoT < 0.07) return;
+    this.manoT = 0;
+    this.net?.send({ t: 'mano', n: this.pitchNo, hasta: fin ? 1e6 : sim.tick, pasos: sim.pasosMano.slice(this.manoVa) });
+    this.manoVa = sim.pasosMano.length;
+  }
+
+  private laAgarro(sim: PlaySim, quien: number): void {
+    const w = this.world;
+    this.cuentaMano(sim, 0, true);
+    this.ata.termina();
+    this.ui.agarrala(false);
+    this.hitStop = 0.14;
+    w.cam.impact(0.55);
+    this.gfx.post.flash.value = 0.28;
+    this.gfx.post.focusFx.value = 0;
+    const a = quien === 0 ? w.pitcher : w.fielders[quien - 1];
+    a?.face.set('festejo', 3);
+  }
+
+  private seLeFue(txt: string): void {
+    const sim = this.sim!;
+    this.cuentaMano(sim, 0, true);
+    if (this.atajoYo) {
+      this.ui.timing(txt, 1300);
+      this.sinMover = this.ata.movio ? 0 : this.sinMover + 1;
+      // Dos sin tocarla: capaz lo que quiere es batear y pitchear nada mas.
+      if (this.sinMover === 2 && this.mode === 'cpu') this.at(1.5, () => this.ui.tip('¿Prefieres que atajen solos? Está en Pausa, Ajustes, Atajar'));
+    }
+    this.ui.agarrala(false);
+    this.ui.controlsHide();
+    this.gfx.post.focusFx.value = 0;
+    this.audio.tension(0);
+    this.ata.vaTras(sim);
+    this.ata.termina();
   }
 
   // --------------------------------------------------------- el resultado
@@ -1142,6 +1280,7 @@ export class Game {
     };
     const fieldDo = (clip: string, face: 'bien' | 'mal') => {
       w.fielders.forEach((a, i) => {
+        if (o.viva && o.fielder === i + 1) return;
         this.at(0.1 + i * 0.13, () => {
           w.fieldReact(i, clip);
           a.face.set(caras[face](), 2 + Math.random());
@@ -1232,17 +1371,30 @@ export class Game {
       case 'out_fly':
       case 'out_rolin':
       case 'out_techo': {
-        const sub = o.type === 'out_fly' ? 'atrapada de aire' : o.type === 'out_rolin' ? (o.corta ? 'no pasó la raya' : 'rolin recogido') : 'se embarcó en el techo';
-        this.ui.banner('¡Out!', { kind: goodFor(fld), sub, ms: 1500 });
+        const sub = o.viva ? (o.robo ? '¡jonrón robado!' : o.type === 'out_fly' ? 'agarrada de aire' : 'agarrada viva') : o.type === 'out_fly' ? 'atrapada de aire' : o.type === 'out_rolin' ? (o.corta ? 'no pasó la raya' : 'rolin recogido') : (o.where?.y ?? 9) < 1 ? LUGARES[w.lugar].perdida : 'se embarcó en el techo';
+        this.ui.banner('¡Out!', { kind: goodFor(fld), size: o.robo ? 'grande' : undefined, sub, ms: o.viva ? 1900 : 1500 });
         this.voice('out', 'narrador');
-        if (o.type === 'out_rolin' && !o.corta) this.at(0.75, () => this.shout(['rolin'], fld));
+        if (o.viva) {
+          // El que la agarro la celebra primero que nadie, y de frente.
+          const f = o.fielder ?? 0;
+          const a = f === 0 ? w.pitcher : w.fielders[f - 1];
+          if (f > 0) w.fieldReact(f - 1, 'cheer', 3);
+          if (a) {
+            const t = this.ata.retrato(a);
+            w.cam.go(t, 0);
+            t.pos.lerp(t.look, 0.16);
+            w.cam.go(t, 3);
+          }
+          this.palmas(o.robo ? 9 : 5, 0.35);
+        }
+        if (o.type === 'out_rolin' && !o.corta && !o.viva) this.at(0.75, () => this.shout(['rolin'], fld));
         else if (o.type === 'out_techo') this.at(0.75, () => this.shout(['gasbarri', 'chupalo', 'burla_bate', 'casi'], fld));
         this.audio.sting('sting_out', 0.8);
         pitcherDo('celebra', una<Gesto>('sonrisa', 'risa'), null, 'cheer');
         batterDo('react_ponche_bat', 'rabia');
         fieldDo('cheer', 'bien');
         benchDo('lament', 'mal');
-        hold = 2.1;
+        hold = o.viva ? 2.7 : 2.1;
         break;
       }
       case 'hit': {
@@ -1319,6 +1471,7 @@ export class Game {
     const rehacer = (): PlaySim => {
       const s = new PlaySim(u!.sim.cfg);
       if (u!.sim.input) s.queueSwing(u!.sim.input);
+      s.sigueMano(u!.sim.pasosMano);
       return s;
     };
     if (!u?.sim.contact || this.phase !== 'muestra') return luego();
@@ -1332,8 +1485,9 @@ export class Game {
     this.acc = 0;
     this.hitStop = 0;
     this.simScale = 0.35;
-    this.repe = { tc, parte: 0, luego };
-    w.fx.limpia();
+    const ep = u.sim.events.find((e) => e.type === 'premio');
+    this.repe = { tc, tp: ep ? ep.tick * DT : 0, pozo: ep?.name === 'balancin', parte: 0, luego };
+    w.despeja();
     w.fx.barrido = 0;
     w.fx.estela = 0.22;
     w.cam.stopTrack();
@@ -1372,6 +1526,12 @@ export class Game {
       w.cam.impact(0.5);
       this.audio.sfx('hit_clean', { rate: 0.52, gain: 1, wet: 0.9 });
     } else if (e.type === 'impacto' && e.impact!.speed > 3) w.fx.puff(e.impact!.p, [0.85, 0.8, 0.74], 0.7);
+    else if (e.type === 'premio') {
+      this.audio.sfx(this.sonidoPremio(e.name), { rate: 0.62, gain: 1, wet: 0.7 });
+      w.cam.impact(0.9);
+      const pozo = w.vida.golpea(e.name ?? '', sim.chapa.v, 0.12);
+      if (pozo) w.fx.chorro(pozo, 0.12);
+    }
   }
 
   private stepRepe(dt: number): void {
@@ -1380,7 +1540,9 @@ export class Game {
     const w = this.world;
     const t = sim.time - R.tc;
     // Corre hasta que arranca el palo, casi se detiene en el golpe y suelta la chapa.
-    const v = R.parte === 0 ? (t < -0.17 ? 0.34 : t < 0.03 ? 0.13 : 0.24) : 0.6;
+    // Si le dio a algo con premio, vuela hasta alla y se vuelve a detener.
+    const falta = R.tp ? R.tp - sim.time : 9;
+    const v = R.parte === 0 ? (t < -0.17 ? 0.34 : t < 0.03 ? 0.13 : 0.24) : !R.tp ? 0.6 : falta > 0.3 ? 1.05 : falta > -0.06 ? 0.14 : 0.85;
     this.simScale += (v - this.simScale) * Math.min(1, dt * 9);
     this.acc += dt * this.simScale;
     while (this.acc >= DT) {
@@ -1396,7 +1558,11 @@ export class Game {
     } else if (R.parte === 1 && t > 0.3) {
       R.parte = 2;
       w.cam.track(w.chapa.pos, null, 27);
-    } else if (t > 1.7 || sim.phase === 'listo') this.finRepe();
+    } else if (R.parte === 2 && R.pozo && falta < 0.34) {
+      R.parte = 3;
+      w.cam.stopTrack();
+      w.cam.go(SHOTS.repePozo, 0);
+    } else if ((R.tp ? falta < -1.5 : t > 1.7) || sim.phase === 'listo') this.finRepe();
   }
 
   /** Se fue al menu o empezo otro juego a mitad de la repeticion. */
@@ -1445,7 +1611,7 @@ export class Game {
     this.at(perdi ? 5.2 : 8.6, () => this.phase === 'final' && this.rocola.carro());
     // Corte a la calle: los que ganaron la agarran para ellos.
     w.cam.stopTrack();
-    w.fx.limpia();
+    w.despeja();
     w.fiesta(this.teams, gana, perdi ? (my as 0 | 1) : gana).forEach(({ a, gano }) => {
       const cara = (): void => {
         if (this.phase !== 'final') return;
@@ -1578,6 +1744,10 @@ export class Game {
         if (sim.tick <= msg.input.tick) sim.queueSwing(msg.input);
         else this.rewindWithSwing(msg.input);
       }
+    } else if (msg.t === 'mano' && msg.pasos) {
+      if (msg.n !== this.pitchNo || !this.sim) return;
+      this.sim.sigueMano(msg.pasos);
+      this.manoHasta = (msg.hasta ?? 0) >= 1e5 ? Infinity : (msg.hasta ?? 0);
     } else if (msg.t === 'result') {
       if (msg.n !== this.pitchNo) return;
       this.netResult = msg;
@@ -1637,6 +1807,7 @@ export class Game {
       else this.pause();
       return;
     }
+    if (down && k === 'f' && !e.metaKey && !e.ctrlKey) this.ui.pidePantalla();
     if (down && k === 'f3') {
       this.debug = !this.debug;
       if (!this.debug) this.ui.debug(null);
@@ -1674,6 +1845,7 @@ export class Game {
     if (!dx && !dy) return;
     const px = this.ui.u * 30 * dt;
     if (this.phase === 'apunta' || this.phase === 'impulso') this.moveAim(dx * px, dy * px);
+    else if (this.ata.viva && this.atajoYo) this.sim && this.ata.mueve(this.sim, dx * px * 2.6, dy * px * 2.6);
     else if (this.view === 'batter') this.movePci(dx * px * 2.2, dy * px * 2.2);
   }
 
@@ -1728,7 +1900,7 @@ export class Game {
       this.ring = 0;
       this.ringDir = 1;
     }
-    this.ui.padState(this.ring * 100, this.ring > 0.9 ? '¡ya!' : this.pull < 0.15 ? 'hala hacia abajo' : this.pull > 0.85 ? 'a fondo' : 'suelta cuando cierre');
+    this.ui.padState(this.ring * 100, this.ring > 0.9 ? '¡ya!' : this.pull < 0.15 ? (this.ui.alReves ? 'empuja hacia arriba' : 'hala hacia abajo') : this.pull > 0.85 ? 'a fondo' : 'suelta cuando cierre');
     this.world.cam.setPush(this.pull * 0.6);
   }
 
@@ -1752,6 +1924,8 @@ export class Game {
     }
     const mando = this.mode === 'online' && this.phase === 'vivo' && this.view === 'pitcher';
     if (mando && sim.time < sim.tRelease) scale = this.ritmoRed(sim);
+    const juega = !!this.ata.viva && sim.atajando;
+    if (juega) scale = this.ritmoAtajada(sim, dt);
     if (this.hitStop > 0) {
       this.hitStop -= dt;
       scale = 0.03;
@@ -1761,12 +1935,17 @@ export class Game {
       this.acc += dt * this.simScale;
       let guard = 0;
       while (this.acc >= DT && guard++ < 60) {
+        if (sim.tick >= this.manoHasta) {
+          this.acc = DT * 0.5;
+          break;
+        }
         sim.step();
         this.acc -= DT;
         if (simDone(sim)) break;
       }
       if (guard >= 60) this.acc = 0;
     }
+    if (juega) this.cuentaMano(sim, dt);
     while (this.evIdx < sim.events.length) this.onSimEvent(sim.events[this.evIdx++], demo);
     w.syncPlay(sim, this.acc / DT, dt);
 
@@ -1792,8 +1971,12 @@ export class Game {
       w.reticles.setPci(this.pci.x, this.pci.y, false, this.pciPulse);
       this.gfx.post.focusFx.value += ((prog > 0.3 && prog < 1.1 ? 1 - this.simScale : 0) * 1.6 - this.gfx.post.focusFx.value) * Math.min(1, dt * 8);
     }
+    if (this.ata.viva) {
+      this.ata.cuadro(sim, dt, this.atajoYo);
+      if (sim.atajando) this.gfx.post.focusFx.value += (0.9 - this.gfx.post.focusFx.value) * Math.min(1, dt * 7);
+    }
     // Donde va a caer: aro en el piso para el que fildea o mira.
-    if (sim.phase === 'en_juego' && sim.chapa.mode === 'air' && !demo) {
+    if (sim.phase === 'en_juego' && sim.chapa.mode === 'air' && !demo && !this.ata.viva) {
       const c = sim.chapa;
       const vy = c.v.y;
       const disc = vy * vy + 2 * GRAVITY * Math.max(0, c.p.y);

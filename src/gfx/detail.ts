@@ -27,9 +27,11 @@ import {
   varying,
 } from 'three/tsl';
 import { Rng } from '../sim/rng';
-import { FIELD, CHAPA_R, CHAPA_H } from '../sim/field';
+import { FIELD, CHAPA_R, CHAPA_H, sueloEn } from '../sim/field';
 import type { StageInfo } from './stage';
 import { ProbeLight, dynamicMaterial } from './lighting';
+import { Balancin } from './balancin';
+import { Pozo } from './chorro';
 import type { TierSpec } from './renderer';
 
 type Node = any;
@@ -612,8 +614,8 @@ function brisa(root: THREE.Object3D, t: Node): number {
     if (!ropa && !mata) return;
     if (mata && !/follaje|hoja|planta/.test(String((mesh.material as THREE.Material).name).toLowerCase())) return;
     pesos(mesh.geometry, ropa);
-    mesh.castShadow = true;
-    if (!ropa) mesh.castShadow = false;
+    // Las copas de los arboles hacen sombra moteada en la calle; una mata en su pote no hace falta.
+    mesh.castShadow = ropa || (/follaje/.test(name) && !/mata|planta/.test(name));
     const mat: any = (mesh.material as THREE.Material).clone();
     if (hechos.has(mat)) return;
     hechos.add(mat);
@@ -673,6 +675,10 @@ export class Detalle {
   private guaca: Guacamayas | null = null;
   private zamuros: Zamuros | null = null;
   private zapatos: Zapatos | null = null;
+  private balancines: Map<string, Balancin>;
+  /** El del premio: el que queda en la direccion de la calle. */
+  private premiado: Balancin | null = null;
+  private pozo: Pozo | null = null;
 
   constructor(stage: StageInfo, tier: TierSpec, probe: ProbeLight, canto: () => void) {
     const bajo = tier.id === 'bajo';
@@ -699,17 +705,46 @@ export class Detalle {
     if (!bajo) brisa(stage.group, this.t);
     const z = stage.group.getObjectByName('zapatos_tela');
     if (z) this.zapatos = new Zapatos(z);
+    this.balancines = Balancin.busca(stage.animados, stage.group);
+    const b = stage.landmarks.balancin;
+    if (b) {
+      let cerca = 6;
+      for (const o of this.balancines.values()) {
+        const d = Math.hypot(o.pozo.x - b.x, o.pozo.z - b.z);
+        if (d < cerca) {
+          cerca = d;
+          this.premiado = o;
+        }
+      }
+    }
+    if (this.premiado) {
+      const p = this.premiado.pozo;
+      this.pozo = new Pozo(p, sueloEn(stage.geom, p.x, p.z), stage, tier);
+      this.group.add(this.pozo.group);
+    }
   }
 
-  /** La chapa le dio a algo con premio: que se note. */
-  golpea(name: string, v: { x: number; z: number }): void {
+  /** La chapa le dio a algo con premio: que se note. Si era un pozo, devuelve por donde revienta. */
+  golpea(name: string, v: { x: number; z: number }, espera?: number): THREE.Vector3 | null {
     if (name === 'zapatos_cable') this.zapatos?.golpe(v);
+    if (name !== 'balancin' || !this.premiado) return null;
+    this.premiado.golpe();
+    this.pozo?.revienta(espera);
+    return this.premiado.pozo;
   }
 
-  update(dt: number): void {
+  /** Corte de escena: el pozo se cierra. */
+  limpia(): void {
+    this.pozo?.limpia();
+  }
+
+  /** `sdt` es el tiempo de la jugada: lo que se golpea va en camara lenta con ella. */
+  update(dt: number, sdt = dt): void {
     this.t.value += dt;
     this.guaca?.update(dt);
     this.zamuros?.update(dt);
-    this.zapatos?.update(dt);
+    this.zapatos?.update(sdt);
+    for (const b of this.balancines.values()) b.update(sdt);
+    this.pozo?.update(sdt);
   }
 }

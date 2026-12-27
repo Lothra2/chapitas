@@ -36,9 +36,20 @@ def write_glb(path, mb, lmuv, keys, meta=None):
         m = matlib.resolve(grp.mat)
         unlit = bool(m.get("unlit"))
         N = None if unlit else compute_normals(P, T)
+        Nc = (getattr(grp, "extras", None) or {}).get("N")
+        if Nc and not unlit:                        # authored shading normals (foliage cards): one array per added piece
+            Nc = np.concatenate(Nc)
+            if len(Nc) == len(P):
+                N = Nc / np.maximum(np.linalg.norm(Nc, axis=1, keepdims=True), 1e-20)
         mi = g.material(grp.mat, m)
+        pp = (getattr(meta, "parent_pivots", None) or {}).get(grp.node)
         if grp.node not in parents:
-            parents[grp.node] = g.add_empty(grp.node)
+            # a node that the game moves as a whole: the parent empty sits at the pivot and the meshes are relative to it.
+            # The extra must not be called `pivot`: three.js (GLTFLoader, r188) reads userData.pivot of every node that has
+            # children as an [x, y, z] array and subtracts it from the position, so `pivot: true` gives NaN.
+            parents[grp.node] = g.add_empty(grp.node) if pp is None else g.add_empty(grp.node, extras=dict(articulado=True), translation=np.asarray(pp, float))
+        if pp is not None:
+            P = P - np.asarray(pp, float)[None, :]
         extras = {}
         uv1 = None
         if grp.lm >= 0 and lmuv is not None and key in lmuv:
@@ -57,7 +68,7 @@ def write_glb(path, mb, lmuv, keys, meta=None):
         if piv is not None and tr is None:
             tr = np.asarray(g2b(piv), float)        # mesh origin = its pivot (e.g. the knot of the sneakers on the cable)
             P = P - tr[None, :]
-            extras["pivot"] = True
+            extras["pivot"] = True                  # on a mesh node without children: three.js leaves it alone (see above)
         name = grp.mat if grp.mat.startswith(grp.node + "_") else f"{grp.node}_{grp.mat}"
         name += f"_lm{grp.lm}" if grp.lm >= 0 else ""
         has_col = not np.allclose(COL, 1.0)

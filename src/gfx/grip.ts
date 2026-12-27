@@ -83,8 +83,11 @@ export interface Hand {
   pinchC: THREE.Vector3;
   pinchN: THREE.Vector3;
   palm: THREE.Vector3;
-  /** Hacia donde sale el codo, visto desde la clavicula: ahora, en el cuadro anterior, y cuanto puede girar en este. */
-  codo: { v: THREE.Vector3; antes: THREE.Vector3; tope: number };
+  /**
+   * Hacia donde sale el codo, visto desde la clavicula: ahora, en el cuadro anterior, y
+   * cuanto puede girar en este. `comodo`, en mundo, es para donde dobla sin forzarse.
+   */
+  codo: { v: THREE.Vector3; antes: THREE.Vector3; tope: number; comodo: THREE.Vector3 };
   /** Medidas del ultimo agarre, para revisar: grados y metros. */
   diag: { ext: number; dev: number; slope: number; open: number; miss: number };
 }
@@ -281,7 +284,7 @@ export function measureHand(bones: Record<string, THREE.Bone>, side: 'Left' | 'R
     pinchC: f.clone().multiplyScalar(palmLen + 0.05),
     pinchN: p.clone(),
     palm: f.clone().multiplyScalar(palmLen * 0.85),
-    codo: { v: V(), antes: V(), tope: Infinity },
+    codo: { v: V(), antes: V(), tope: Infinity, comodo: V() },
     diag: { ext: 0, dev: 0, slope: 0, open: 0, miss: 0 },
   };
   h.lay = SLOPES.map((t) => ({ c: h.gripC.clone(), d: a.clone().multiplyScalar(-Math.cos(t)).addScaledVector(f, Math.sin(t)), toPinky: 0.045, toIndex: 0.045 }));
@@ -766,10 +769,14 @@ export function elbowAt(h: Hand, S: THREE.Vector3, W: THREE.Vector3, pole: THREE
   return D0 - d;
 }
 
-/** Arranca un cuadro: cuantos radianes puede girar el codo alrededor del brazo. Infinito despues de un corte. */
-export function abreCodo(h: Hand, tope: number): void {
+/**
+ * Arranca un cuadro: cuantos radianes puede girar el codo alrededor del brazo (infinito
+ * despues de un corte) y hacia donde le queda comodo: atras, abajo y afuera.
+ */
+export function abreCodo(h: Hand, tope: number, comodo: THREE.Vector3): void {
   h.codo.antes.copy(h.codo.v);
   h.codo.tope = tope;
+  h.codo.comodo.copy(comodo);
 }
 
 /**
@@ -792,7 +799,17 @@ export function sigueCodo(h: Hand, W: THREE.Vector3, pole: THREE.Vector3): void 
     const x = o.angleTo(n);
     // Si le piden que apunte a lo largo del brazo no hay lado bueno: que casi ni se mueva.
     const paso = h.codo.tope * clamp(l / 0.35, 0.12, 1);
-    if (x > paso) n.copy(o).applyAxisAngle(d, Math.sign(V().crossVectors(o, n).dot(d) || 1) * paso);
+    if (x > paso) {
+      let hacia = Math.sign(V().crossVectors(o, n).dot(d) || 1);
+      // Un codo no pasa por delante ni por encima de la mano: si por lo mas corto le toca
+      // eso, da la vuelta por atras.
+      const c = h.codo.comodo.clone().addScaledVector(d, -h.codo.comodo.dot(d));
+      if (x > 1.1 && c.lengthSq() > 0.04) {
+        const de = (v: THREE.Vector3): number => Math.atan2(V().crossVectors(c, v).dot(d), c.dot(v));
+        hacia = Math.sign(de(n) - de(o)) || hacia;
+      }
+      n.copy(o).applyAxisAngle(d, hacia * paso);
+    }
   }
   if (n.lengthSq() < 1e-6) return;
   pole.copy(n.normalize());

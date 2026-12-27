@@ -12,11 +12,11 @@ import { Fx } from '../gfx/fx';
 import { Rod } from '../gfx/rod';
 import { Detalle } from '../gfx/detail';
 import { bota } from '../gfx/memoria';
-import type { LugarId } from './lugares';
+import { LUGARES, type LugarId } from './lugares';
 import { buildCorotos, Corotos } from '../gfx/corotos';
 import { ASIENTO, cargaGente, tieneGesto } from '../gfx/gente';
 import { Fildeador, estorbos } from './fildeo';
-import { DT, FIELD, PALO_LEN, PALO_R, altoPiso, makeBox } from '../sim/field';
+import { DT, FIELD, PALO_LEN, PALO_R, altoPiso, makeBox, sueloEn } from '../sim/field';
 import { batPose, swingOver, swingTau } from '../sim/swing';
 import { estiloDe } from '../sim/bateo';
 import { Envio, estiloPDe, planear } from '../sim/pitcheo';
@@ -99,6 +99,8 @@ export class World {
   spinVis = 0;
   /** Quien manda en el palo: la postura de bateo, una sola mano o la gravedad. */
   private stickMode: 'cuerpo' | 'mano' | 'suelto' = 'cuerpo';
+  /** Lo que va a hacer el bateador apenas termine su swing. */
+  private pendiente: (() => void) | null = null;
   private rod = new Rod(PALO_LEN, PALO_R);
   private soltado = false;
   private plan: SwingPlan | null = null;
@@ -125,7 +127,9 @@ export class World {
     fx: Fx | null,
   ) {
     this.cam = new CameraDirector(gfx);
-    this.fx = fx ?? new Fx(gfx.tier.particles, gfx.air!, gfx.sun!);
+    this.fx = fx ?? new Fx(gfx.tier.particles, gfx.air!, gfx.clave!);
+    this.fx.gpu.cambiaClave(gfx.clave!);
+    this.fx.suelo = (x, z) => sueloEn(stage.geom, x, z);
     this.rod.onHit = (v, at) => {
       this.onStick?.('piso', Math.min(1, v / 5));
       if (v > 1.5) this.fx.dust(at, Math.min(0.5, v / 9));
@@ -141,6 +145,7 @@ export class World {
     onProgress(0.05, 'Barriendo la calle');
     const tope = antes ? 0.78 : 0.45;
     const stage = await loadStage(gfx, lugar, base, (f) => onProgress(0.05 + f * tope, 'Barriendo la calle'));
+    gfx.copia(LUGARES[lugar].imagen);
     if (!antes) onProgress(0.52, 'Buscando a los panas');
     const db = antes ? antes.db : (await Promise.all([loadAnims(base), cargaGente()]))[0];
     const w = new World(gfx, lugar, stage, db, antes?.fx ?? null);
@@ -194,6 +199,12 @@ export class World {
     for (const g of [this.gavera.group, this.chapa.group, this.palo.group, this.reticles.group, this.tiza, this.corotos?.group, this.vida.group]) if (g) bota(g);
     this.fx.group.removeFromParent();
     this.stage.dispose();
+  }
+
+  /** Corte de escena: no queda nada en el aire de lo anterior. */
+  despeja(): void {
+    this.fx.limpia();
+    this.vida.limpia();
   }
 
   get hasRealChars(): boolean {
@@ -310,7 +321,7 @@ export class World {
     this.deFiesta = false;
     this.rod.active = false;
     this.stickMode = 'cuerpo';
-    this.plan = null;
+    this.plan = this.pendiente = null;
     const fdef = teams[fieldTeam];
     const bdef = teams[batTeam];
     this.pitcher = this.actorFor(fieldTeam, pitcherIdx % fdef.roster.length, fdef);
@@ -390,7 +401,7 @@ export class World {
       a.gente.planta(name);
     } else {
       a.tomar();
-      a.gente.pide(name, { cruce: o.fade, vel: o.speed });
+      a.gente.pide(name, { cruce: o.fade, vel: o.speed, aqui: o.aqui });
     }
     return name;
   }
@@ -476,7 +487,7 @@ export class World {
     if (b) {
       const br = FIELD.batterRoot;
       b.place(br.x, br.y, br.z, Math.PI / 2);
-      this.plan = null;
+      this.plan = this.pendiente = null;
       this.rod.active = false;
       this.stickMode = 'cuerpo';
       this.nuevo = false;
@@ -513,7 +524,7 @@ export class World {
   batterIdle(): void {
     const b = this.batter;
     if (!b) return;
-    this.plan = null;
+    this.plan = this.pendiente = null;
     this.watchPitcher();
     b.face.set('neutro');
     const how = this.nuevo ? 'piso' : 'hombro';
@@ -534,6 +545,7 @@ export class World {
     const b = this.batter;
     if (!b || this.stickMode !== 'cuerpo') return;
     this.nuevo = false;
+    this.pendiente = null;
     b.rig.on();
     b.rig.ready(0.6);
     b.face.set('concentrado');
@@ -570,16 +582,21 @@ export class World {
       b.rig.rest(0.9);
       return false;
     }
-    this.play(b, clip, { fade: 0.4 });
-    this.plan = null;
-    this.stickMode = 'mano';
-    b.cargaPalo();
-    if (stick !== 'mano')
-      b.tiraPalo(stick === 'lanza', (knob, dir, v, w) => {
-        this.stickMode = 'suelto';
-        this.rod.drop(knob, dir, v, w);
-        this.soltado = true;
-      });
+    const va = (): void => {
+      this.play(b, clip, { fade: 0.4, aqui: true });
+      this.plan = null;
+      this.stickMode = 'mano';
+      b.cargaPalo();
+      if (stick !== 'mano')
+        b.tiraPalo(stick === 'lanza', (knob, dir, v, w) => {
+          this.stickMode = 'suelto';
+          this.rod.drop(knob, dir, v, w);
+          this.soltado = true;
+        });
+    };
+    // Nadie se pone a reclamar con el swing a medio terminar.
+    if (this.stickMode === 'cuerpo' && !b.rig.parado) this.pendiente = va;
+    else va();
     return true;
   }
 
@@ -610,6 +627,10 @@ export class World {
 
   private driveBatter(b: Actor, sdt: number): void {
     const rig = b.rig;
+    if (this.pendiente && rig.parado) {
+      this.pendiente();
+      this.pendiente = null;
+    }
     let sw: { pose: ReturnType<typeof batPose>; tau: number; phi: number } | null = null;
     const plan = this.plan;
     if (plan) {
@@ -666,7 +687,7 @@ export class World {
       }
       this.chapa.set(this.capPos, this.capN, 0);
       this.chapaProbe.update(this.stage.probes, this.capPos.x, Math.max(0.3, this.capPos.y), this.capPos.z, dt);
-      this.chapa.present(this.gfx.camera, this.stage.sunDir, 0.9, 0, dt);
+      this.chapa.present(this.gfx.camera, this.stage.luzEn(this.capPos), 0.9, 0, dt);
     }
   }
 
@@ -682,8 +703,9 @@ export class World {
       // La carga y el paso los marca el reloj del pitcheo: el pie de adelante cae
       // justo antes de que haya que decidir.
       const tf = sim!.time - sim!.tRelease;
-      if (sim!.phase === 'impulso' && tf > -0.7 && (b.rig.state === 'descanso' || b.rig.state === 'fin' || b.rig.state === 'recoge')) this.batterReady();
-      if (sim!.phase === 'impulso' || sim!.phase === 'vuelo') b.rig.track(sim!.launch.tToPlate - tf - alpha * DT);
+      if (sim!.phase === 'impulso' && tf > -0.7 && (b.rig.state === 'descanso' || b.rig.state === 'recoge')) this.batterReady();
+      // El que ya le tiro a esta no se vuelve a armar para la misma chapa.
+      if (sim!.phase === 'impulso' || (sim!.phase === 'vuelo' && !sim!.swing)) b.rig.track(sim!.launch.tToPlate - tf - alpha * DT);
     }
     if (b && this.stickMode === 'cuerpo') {
       if (c && c.mode !== 'held' && live) b.lookAt(this.chapa.pos, 1);
@@ -713,7 +735,7 @@ export class World {
         this.fx.trailPoint(p, Math.hypot(c.v.x, c.v.y, c.v.z));
       }
       this.chapaProbe.update(this.stage.probes, this.chapa.pos.x, Math.max(0.3, this.chapa.pos.y), this.chapa.pos.z, dt);
-      this.chapa.present(cam, this.stage.sunDir, c.mode === 'air' ? 1.25 : 0.9, c.mode === 'air' ? 1 : 0.3, dt);
+      this.chapa.present(cam, this.stage.luzEn(this.chapa.pos), c.mode === 'air' ? 1.25 : 0.9, c.mode === 'air' ? 1 : 0.3, dt);
     } else if (!this.heldBy) this.chapa.visible = false;
 
     this.jugada = sim;
@@ -728,7 +750,7 @@ export class World {
     if (p) {
       const f = sim?.fielders.find((x) => x.isPitcher) ?? null;
       // Mientras no le toque la chapa, manda su envio.
-      if (f && !this.pFildea && (f.state === 'corre' || f.state === 'la_tiene' || f.state === 'falla')) {
+      if (f && !this.pFildea && (f.state === 'corre' || f.state === 'ataja' || f.state === 'la_tiene' || f.state === 'falla')) {
         this.pFildea = true;
         p.tomar();
         this.filP!.lee();
@@ -834,7 +856,12 @@ export class World {
     }
     this.attach(sdt, dt);
     this.gavera.update(dt);
-    this.vida.update(dt);
+    const farol = this.stage.farol;
+    if (farol) {
+      farol.update(dt);
+      farol.aplica(this.gfx.clave as THREE.SpotLight, this.gfx.air!);
+    }
+    this.vida.update(dt, sdt);
     this.cam.update(dt);
     this.fx.update(sdt, dt, this.gfx.camera);
   }

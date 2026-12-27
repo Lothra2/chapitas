@@ -456,4 +456,459 @@ Y volvemos a caer
 
 [Outro]
 La última y nos vamos"""),
+    # -------------------------------------------------------------- reggae
+    "la_casita_del_arbol": dict(
+        titulo="La casita del árbol", quien="Los Panas", genero="Reggae", emisora="playa",
+        seg=108, bpm=84, tono="G major",
+        pide="sunny feel-good roots reggae with pop hooks, offbeat skank guitar, warm round bass, bubbling organ, one "
+             "drop drums, acoustic guitar, melodica melody, friendly male lead singer with a choir of friends in the "
+             "chorus, whistled hook, nostalgic childhood summer afternoon, very catchy sing-along chorus, early 2000s, " + COMUN,
+        letra="""[Intro]
+Oh, oh, oh
+Sube, sube
+
+[Verse 1]
+Con tres tablas y un mecate hicimos un palacio
+Arriba de la mata, donde el tiempo va despacio
+La clave pa' subir era un silbido y una seña
+Y el que traía galletas era el dueño de la peña
+
+[Pre-Chorus]
+Y si llamaban a comer
+Nadie quería bajar
+
+[Chorus]
+En la casita del árbol
+Nadie nos puede encontrar
+En la casita del árbol
+Nos vamos a quedar
+Una chapa es un tesoro
+Y la rama es un balcón
+En la casita del árbol
+Cabe todo el corazón
+
+[Verse 2]
+Pasaron muchos años y la mata sigue en pie
+La tabla que se mueve es la misma de ayer
+Subimos con cuidado, que ya pesa la edad
+Pero arriba con los panas nadie tiene que bajar
+
+[Chorus]
+En la casita del árbol
+Nadie nos puede encontrar
+En la casita del árbol
+Nos vamos a quedar
+Una chapa es un tesoro
+Y la rama es un balcón
+En la casita del árbol
+Cabe todo el corazón
+
+[Outro]
+Oh, oh, oh
+Sube, sube"""),
+    # -------------------------------------------------------------- cumbia
+    "el_mea_tortugas": dict(
+        titulo="El mea tortugas", quien="Los Panas", genero="Cumbia", emisora="rumba",
+        seg=100, bpm=98, tono="A minor",
+        pide="funny tropical cumbia party song, catchy accordion hook, gaita flutes, güira and tambora, congas, "
+             "bouncing bass, bright brass hits, comedic storytelling male singer with a smile in his voice, loud "
+             "friends answering in the chorus, beach bonfire party, very catchy silly chorus, mid 2000s, " + COMUN,
+        letra="""[Intro]
+¡Ay, ay, ay!
+¿Y esa piedra se movió?
+
+[Verse 1]
+Noche de luna en la playa, la fogata y la guitarra
+El más alegre del grupo se perdió por unas matas
+Se arrimó a una piedra grande, suspiró y se alivió
+Y la piedra abrió los ojos, lo miró y caminó
+
+[Chorus]
+¡El mea tortugas! (¡Qué pena me da!)
+¡El mea tortugas! (¡La mandó a bañar!)
+Pobrecita la tortuga
+Que salía a pasear
+¡El mea tortugas! (¡Qué pena me da!)
+Y se tuvo que mudar
+
+[Verse 2]
+Ahora llega a la playa y se esconde hasta el cangrejo
+La gaviota da la vuelta y el pelícano va lejos
+Él les jura que era oscuro, que en verdad no la miró
+Y del fondo de la arena una voz le contestó
+
+[Chorus]
+¡El mea tortugas! (¡Qué pena me da!)
+¡El mea tortugas! (¡La mandó a bañar!)
+Pobrecita la tortuga
+Que salía a pasear
+¡El mea tortugas! (¡Qué pena me da!)
+Y se tuvo que mudar
+
+[Outro]
+¡Esa piedra se movió!
+¡El mea tortugas!"""),
+    # -------------------------------------------------------------- regueton de entrada
+    "ahi_viene_ainury": dict(
+        titulo="Ahí viene Ainury", quien="El Catire de la Cuadra", genero="Reguetón", emisora="regueton",
+        pronuncia={"Ainury": "Ainuri"},
+        seg=100, bpm=97, tono="D minor",
+        pide="2006 feel-good reggaeton dance anthem, bright brass stabs and plucky synth hook, hard dembow drums, hand "
+             "claps, deep sub bass, party whistles, charismatic male reggaeton singer, crowd shouting a name in the "
+             "chorus, joyful entrance of the queen of the party, irresistible chant chorus, " + COMUN,
+        letra="""[Intro]
+¡Abran paso!
+¡Abran paso!
+
+[Verse 1]
+Se escucha una risa bajando la escalera
+Se enderezan los panas, se acomoda la acera
+El que estaba sentado ya se puso de pie
+Y el que no sabe bailar se agarró de la pared
+Trae la luna prendida, trae la noche en la mano
+Y hasta el señor del kiosco la saluda bailando
+
+[Chorus]
+¡Ahí viene Ainury! (¡Ainury!)
+Que se prenda la calle
+¡Ahí viene Ainury! (¡Ainury!)
+Que no se siente nadie
+Súbelo, súbelo, súbelo al parlante
+Que si llega Ainury, la fiesta es pa' adelante
+
+[Verse 2]
+Le ponen un merengue, le ponen un tambor
+Le ponen lo que sea y lo baila mejor
+Dos pasos y una vuelta, la cuadra la copió
+Y hasta el palo de escoba con ella se paró
+
+[Chorus]
+¡Ahí viene Ainury! (¡Ainury!)
+Que se prenda la calle
+¡Ahí viene Ainury! (¡Ainury!)
+Que no se siente nadie
+Súbelo, súbelo, súbelo al parlante
+Que si llega Ainury, la fiesta es pa' adelante
+
+[Outro]
+¡Abran paso!
+¡Que ahí viene Ainury!"""),
+    # -------------------------------------------------------------- soca de kiosco
+    "batido_de_nispero": dict(
+        titulo="Dame un batido de níspero, Lolo", quien="Los Panas", genero="Soca", emisora="playa",
+        seg=100, bpm=132, tono="F major",
+        pide="joyful beach soca merengue, bright steel drums and brass, fast shakers and tambora, bouncing bass, funky "
+             "clean guitar, playful male singer ordering at a juice stand, friends choir answering, super catchy "
+             "summer chorus, sunny major key, early 2000s, " + COMUN,
+        letra="""[Intro]
+¡Lolo!
+¿Qué hay pa' tomar?
+
+[Verse 1]
+Treinta y pico a la sombra, se derrite la acera
+Vengo de jugar chapitas con la lengua por fuera
+El kiosco de Lolo tiene cola hasta el mar
+Y él con la licuadora no para de bailar
+Me ofrece de lechosa, me ofrece de melón
+Yo le digo: mira, Lolo, ponme mucha atención
+
+[Chorus]
+¡Dame un batido de níspero, Lolo!
+Con hielo y con sabor
+¡Dame un batido de níspero, Lolo!
+Que me mata el calor
+Ni parchita, ni guayaba
+Ni patilla, ni limón
+¡Dame un batido de níspero, Lolo!
+Grandote, por favor
+
+[Verse 2]
+Le echa leche, le echa hielo, un toquito de canela
+La licuadora canta y la cola se menea
+Me lo tomo de un trago, se me enfría el corazón
+Y le digo: mira, Lolo, sírveme otro, por favor
+
+[Chorus]
+¡Dame un batido de níspero, Lolo!
+Con hielo y con sabor
+¡Dame un batido de níspero, Lolo!
+Que me mata el calor
+Ni parchita, ni guayaba
+Ni patilla, ni limón
+¡Dame un batido de níspero, Lolo!
+Grandote, por favor
+
+[Outro]
+¡Lolo!
+¡Dame otro!"""),
+    # -------------------------------------------------------------- regueton de parcial
+    "any_prestame_tus_copias": dict(
+        titulo="Any, préstame tus copias", quien="Los Repitentes", genero="Reguetón", emisora="regueton",
+        pronuncia={"Any": "Ani"},
+        seg=108, bpm=93, tono="B minor",
+        pide="funny and charming 2005 reggaeton, playful pizzicato synth melody, bouncy dembow, finger snaps, deep "
+             "bass, male singer begging with humor, female singer answering with attitude in the second verse, friends "
+             "choir in the chorus, very catchy sing-along hook, university campus party, " + COMUN,
+        letra="""[Intro]
+Any, Any
+Contéstame, por favor
+
+[Verse 1]
+Son las once de la noche y el parcial es a las siete
+Tengo el cuaderno en blanco y me duele hasta el copete
+Tú tienes la guía completa, subrayada en tres colores
+Y yo una chapa en el bolsillo y quinientas distracciones
+Te juro por la gavera que esta es la última vez
+Que yo paso la materia aunque sea con un diez
+
+[Chorus]
+Any, préstame tus copias
+Que mañana te las doy
+Any, préstame tus copias
+Que perdido es como estoy
+Tú que siempre sacas veinte
+Yo que siempre llego tarde
+Any, préstame tus copias
+Y te brindo un con leche grande
+
+[Verse 2]
+Eso mismo me dijiste el semestre pasado
+Me devolviste la guía con un vaso derramado
+Le faltaba la portada, le sobraba papelón
+Y en la página nueve dibujaste un corazón
+
+[Chorus]
+Any, préstame tus copias
+Que mañana te las doy
+Any, préstame tus copias
+Que perdido es como estoy
+Tú que siempre sacas veinte
+Yo que siempre llego tarde
+Any, préstame tus copias
+Y te brindo un con leche grande
+
+[Outro]
+Any, Any
+¡Aunque sea la primera hoja!"""),
+    # -------------------------------------------------------------- gaita
+    "dieciseis_de_diciembre": dict(
+        titulo="16 de diciembre", quien="Los del Dieciséis", genero="Gaita", emisora="rumba",
+        pronuncia={"Any": "Ani"},
+        seg=108, bpm=118, tono="G minor", compas="6",
+        pide="festive Venezuelan gaita zuliana Christmas party song in 6/8, furruco friction drum, cuatro strumming, "
+             "charrasca and maracas, tambora drums, bright piano and brass, emotional male lead singer, big family "
+             "choir in the chorus, nostalgic and joyful December night, modern early 2000s production, " + COMUN,
+        letra="""[Intro]
+¡Diciembre!
+¡Que suene la gaita!
+
+[Verse 1]
+La ciudad olía a pino, a hallaca y pan de jamón
+Un cohete en la esquina, la gaita en el corazón
+Íbamos los tres riendo por la calle del farol
+Y lo que pasó esa noche no lo sabe sino Dios
+
+[Chorus]
+Dieciséis de diciembre
+Jamás se nos va a olvidar
+A Leo y a mí, Any
+Nadie nos lo va a quitar
+Dieciséis de diciembre
+Que lo vuelvan a cantar
+Si preguntan qué pasó
+Nos miramos y a gozar
+
+[Verse 2]
+Cada año por la fecha suena el mismo timbrazo
+Leo llega con el cuatro, tú le abres con un abrazo
+Levantamos la copita, nadie dice la razón
+Que hay noches que se guardan dobladitas en el corazón
+
+[Chorus]
+Dieciséis de diciembre
+Jamás se nos va a olvidar
+A Leo y a mí, Any
+Nadie nos lo va a quitar
+Dieciséis de diciembre
+Que lo vuelvan a cantar
+Si preguntan qué pasó
+Nos miramos y a gozar
+
+[Outro]
+¡Dieciséis de diciembre!
+¡Que suene la gaita!"""),
+    # -------------------------------------------------------------- rap de telefono
+    "gasbarri_no_contesta": dict(
+        titulo="Gasbarri no contesta", quien="Los Panas", genero="Hip hop", emisora="esquina",
+        pronuncia={"Gasbarri": "Gasbárri"},
+        seg=100, bpm=94, tono="E minor",
+        pide="funny early 2000s Latin hip hop party track, vintage cell phone ringtone melody, boom bap drums with "
+             "congas, funky bass line, scratch hooks, two male rappers trading lines with humor, big crowd shouting "
+             "the chorus, comedic neighborhood story, head nodding groove, " + COMUN,
+        letra="""[Intro]
+Tu, tu, tu
+¡No contesta!
+
+[Verse 1]
+Se nos acabó el hielo, se nos fue la luz
+El carro no prende y el que empuja eres tú
+Nos falta un jugador, se partió la escoba
+Se cayó la gavera y la chapa está rota
+La cuadra está en silencio, nadie sabe qué hacer
+Y una sola voz grita: hay que llamarlo a él
+
+[Chorus]
+¡Llamen a Gasbarri! (¡Gasbarri!)
+Gasbarri no contesta
+¡Llamen a Gasbarri! (¡Gasbarri!)
+Que se acaba la fiesta
+Suena, suena, suena
+Y el hombre no contesta
+¡Llamen a Gasbarri!
+Que él sabe la respuesta
+
+[Verse 2]
+Le mandé un mensajito, le dejé una perdida
+Le grité por la ventana, le toqué la bocina
+Mi tía lo vio en Baruta, mi prima en el mercado
+Uno dice está durmiendo y otro está enamorado
+Y a las tres de la mañana, cuando todo se arregló
+Suena el teléfono y dice: ¿quién fue el que me llamó?
+
+[Chorus]
+¡Llamen a Gasbarri! (¡Gasbarri!)
+Gasbarri no contesta
+¡Llamen a Gasbarri! (¡Gasbarri!)
+Que se acaba la fiesta
+Suena, suena, suena
+Y el hombre no contesta
+¡Llamen a Gasbarri!
+Que él sabe la respuesta
+
+[Outro]
+¿Aló?
+¡Llegó Gasbarri!"""),
+    # -------------------------------------------------------------- pop rock
+    "el_ultimo_metrobus": dict(
+        titulo="El último Metrobús", quien="Los Repitentes", genero="Pop rock", emisora="esquina",
+        pronuncia={"Metrobús": "metro bús"},
+        seg=108, bpm=124, tono="A major",
+        pide="early 2000s Latin pop rock radio hit, jangly electric guitars, driving drums, warm bass, hammond organ, "
+             "emotional young male singer, soaring anthemic chorus with friends choir, city at night, romantic and "
+             "nostalgic, " + COMUN,
+        letra="""[Intro]
+
+[Verse 1]
+Plaza Venezuela, las once menos tres
+Corriendo la escalera con el mundo al revés
+El bulto en una mano, en la otra un palo viejo
+Y tú junto a la puerta, mirándote al espejo
+
+[Pre-Chorus]
+Se cerraron las puertas
+Y se me abrió a mí el cielo
+
+[Chorus]
+En el último Metrobús
+Me enamoré de ti
+Dos asientos y una luz
+Y una noche sin fin
+Que no llegue la parada
+Que no cambie la luz
+Que me lleve hasta mañana
+El último Metrobús
+
+[Verse 2]
+Hablamos de la lluvia, hablamos de Baruta
+Del precio de la empanada, de mi mala conducta
+Te di mi chapa de suerte, me diste tu papel
+Con seis números borrosos que no pude leer
+
+[Chorus]
+En el último Metrobús
+Me enamoré de ti
+Dos asientos y una luz
+Y una noche sin fin
+Que no llegue la parada
+Que no cambie la luz
+Que me lleve hasta mañana
+El último Metrobús
+
+[Outro]
+Que me lleve hasta mañana"""),
+    # -------------------------------------------------------------- changa del balancin
+    "le_di_al_balancin": dict(
+        titulo="Le di al balancín", quien="DJ Gavera", genero="Changa", emisora="changa",
+        seg=92, bpm=140, tono="G minor",
+        pide="Venezuelan raptor house, changa tuki, Caracas street rave 2005, 140 bpm, pounding tribal house drums, "
+             "metallic clanking percussion, rising siren synth, distorted acid bass, short shouted crowd chants, huge "
+             "drop, hypnotic energetic dance track, professional club mix, wide stereo",
+        letra="""[Intro]
+
+[Build]
+Viene la chapa
+Viene la chapa
+
+[Drop]
+¡Le di al balancín!
+¡Le di al balancín!
+
+[Break]
+Petróleo, petróleo
+Que llueva petróleo
+
+[Build]
+Sube, sube, sube
+
+[Drop]
+¡Que reviente el pozo!
+¡Que reviente el pozo!
+
+[Outro]"""),
+    # -------------------------------------------------------------- bachata
+    "viernes_en_la_parroquia": dict(
+        titulo="Viernes en la Parroquia", quien="Los de la Maleta", genero="Bachata", emisora="rumba",
+        seg=108, bpm=126, tono="A minor",
+        pide="romantic modern bachata from the mid 2000s, bright requinto guitar arpeggios, bongos and güira, smooth "
+             "bass, tender male tenor voice with soft female answers, nostalgic Friday night street party with car "
+             "stereos, heartfelt catchy chorus, " + COMUN,
+        letra="""[Intro]
+Ay, amor
+Es viernes
+
+[Verse 1]
+Veinte carros en fila con la maleta abierta
+Veinte canciones juntas y ninguna concuerda
+Pero tú vas pasando con tu vaso en la mano
+Y los veinte parlantes se me quedan callados
+
+[Chorus]
+Viernes en la Parroquia
+Baila conmigo una más
+Que la luz de los faros
+No nos va a delatar
+Viernes en la Parroquia
+No te vayas todavía
+Que la noche es prestada
+Y yo te presto la mía
+
+[Verse 2]
+El señor de los perros ya nos sabe los nombres
+Dos con todo, me dice, que el amor no se esconde
+Se empañó la ventana, se acabó la gasolina
+Y yo rezando bajito que no llegue tu amiga
+
+[Chorus]
+Viernes en la Parroquia
+Baila conmigo una más
+Que la luz de los faros
+No nos va a delatar
+Viernes en la Parroquia
+No te vayas todavía
+Que la noche es prestada
+Y yo te presto la mía
+
+[Outro]
+No te vayas todavía
+Es viernes"""),
 }

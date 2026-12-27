@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "balancin_cruje",
+ "entry": {
+  "file": "balancin_cruje_1.mp3",
+  "duration": 1.363,
+  "gain": 0.3,
+  "variants": [
+   "balancin_cruje_1.mp3",
+   "balancin_cruje_2.mp3"
+  ],
+  "durations": [
+   1.363,
+   1.4624
+  ]
+ }
+}

@@ -1,6 +1,7 @@
 """Saca de una captura de Carnegie Mellon (toma 124_07, swing de beisbol) lo que
-pasa despues del swing: el cuerpo que se devuelve, la mano de arriba que suelta, el
-palo que baja por delante en una sola mano y la otra que lo vuelve a agarrar.
+pasa del contacto en adelante: el peso que se va a la pierna de adelante, el cuerpo que
+termina derecho y se devuelve, la mano de arriba que suelta, el palo que baja por
+delante en una sola mano y la otra que lo vuelve a agarrar.
 
 Los BVH no van en este repositorio. Uso:
     python3 recoge.py CARPETA_DE_CMU_MOCAP salida.ts
@@ -20,8 +21,8 @@ from bvh import huesos  # noqa: E402
 TOMA = '124_07'
 Q = 8192
 FPS = 40
-# nombre, desde el final del swing, hasta que vuelve a estar armado
-TRAMOS = [('a', 3.30, 5.90), ('b', 9.02, 10.72)]
+# nombre, desde el contacto, hasta que vuelve a estar armado
+TRAMOS = [('a', 2.86, 5.90), ('b', 8.50, 10.72)]
 # Cuando esta en guardia: de ahi salen el rumbo, el sitio y como lleva el palo.
 GUARDIA = (6.7, 7.8)
 HANDS = 0.0475  # del centro de la mano izquierda al medio de las dos
@@ -91,6 +92,16 @@ for nombre, t0, t1 in TRAMOS:
     o[1] = 0
     for k in ('hip', 'mid', 'pieL', 'pieR'):
         tab[k] = tab[k] - o
+    # Con la pierna casi estirada no se sabe hacia donde dobla la rodilla y el dato brinca:
+    # ahi se sigue derecho del ultimo bueno al proximo.
+    for k in ('rodL', 'rodR'):
+        x, y, z, w = tab['pel'].T
+        frente = np.stack([2 * (x * z + w * y), np.zeros(len(x)), 1 - 2 * (x * x + y * y)], 1)
+        bueno = (tab[k] * unit(frente)).sum(1) > 0.35
+        if not bueno.all():
+            i = np.arange(len(bueno))
+            tab[k] = unit(np.stack([np.interp(i, i[bueno], tab[k][bueno, c]) for c in range(3)], 1))
+            print(nombre, k, 'rodilla sin rumbo en', int((~bueno).sum()), 'cuadros')
     # El palo, en los mismos instantes.
     tt = t0 + keys
     en = lambda v: np.stack([np.interp(tt, t, v[:, i]) for i in range(v.shape[1])], 1)

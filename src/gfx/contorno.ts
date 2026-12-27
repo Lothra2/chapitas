@@ -376,6 +376,8 @@ export class Contorno {
       q[1] = x * e1.x + y * e1.y + z * e1.z;
       q[2] = x * e2.x + y * e2.y + z * e2.z;
     });
+    // Se mide con una muestra de los vertices: la tela de verdad llega un pelo mas afuera.
+    for (let i = p.n * GIROS; i-- > 0; ) p.r[i] += 0.007;
     p.k = 1;
     p.alto = REBANADA;
     p.medida = true;

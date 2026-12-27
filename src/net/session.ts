@@ -9,7 +9,7 @@
 
 import type { PitchCall } from '../sim/pitches';
 import type { SwingInput } from '../sim/swing';
-import type { OutcomeType } from '../sim/play';
+import type { OutcomeType, PasoMano } from '../sim/play';
 import type { Innings } from '../sim/rules';
 import type { Settings } from '../core/settings';
 import type { UI } from '../ui/ui';
@@ -21,9 +21,10 @@ import { Lobby, SalaTransport, buscarLobby, cuantosHay, hayPagina, salasAbiertas
 export interface NetMsg {
   /**
    * hola y dale: se conocen y arrancan. listo: quien batea ya puede recibir.
-   * va: le llego el pitcheo, con eso se mide cuanto tarda la senal.
+   * va: le llego el pitcheo, con eso se mide cuanto tarda la senal. mano: por donde
+   * lleva la mano el que la quiere agarrar, y hasta que paso se sabe.
    */
-  t: 'hola' | 'dale' | 'listo' | 'pitch' | 'va' | 'swing' | 'result' | 'bye' | 'lleno' | 'ping';
+  t: 'hola' | 'dale' | 'listo' | 'pitch' | 'va' | 'swing' | 'mano' | 'result' | 'bye' | 'lleno' | 'ping';
   n?: number;
   call?: PitchCall;
   clipAt?: number;
@@ -34,13 +35,17 @@ export interface NetMsg {
   seed?: number;
   innings?: Innings;
   foulPoncha?: boolean;
+  /** Si las que se pueden agarrar vivas las lleva la mano. Lo escoge quien abre la sala. */
+  atajar?: Settings['atajar'];
   /** Donde se juega: lo escoge quien abre la sala. */
   lugar?: LugarId;
   napa?: boolean;
+  hasta?: number;
+  pasos?: PasoMano[];
   v?: number;
 }
 
-const PROTOCOL = 4;
+const PROTOCOL = 5;
 
 export interface Transport {
   send(m: NetMsg): void;
@@ -178,6 +183,7 @@ function relayUrl(): string {
 interface NetCfg {
   innings: Innings;
   foulPoncha: boolean;
+  atajar: Settings['atajar'];
   lugar: LugarId;
 }
 
@@ -296,7 +302,7 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
         status = 'Tu pana tiene otra versión del juego. Que recargue la página.';
         return show();
       }
-      const cfg = { innings: s.innings, foulPoncha: s.foulPoncha, lugar: s.lugar };
+      const cfg = { innings: s.innings, foulPoncha: s.foulPoncha, atajar: s.atajar, lugar: s.lugar };
       tr!.send({ t: 'dale', seed, ...cfg, v: PROTOCOL });
       begin(true, cfg);
     };
@@ -343,7 +349,7 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
       if (m.t !== 'dale') return;
       clearTimeout(knock);
       seed = m.seed ?? 1;
-      begin(false, { innings: m.innings ?? 5, foulPoncha: !!m.foulPoncha, lugar: m.lugar ?? 'lasminas' });
+      begin(false, { innings: m.innings ?? 5, foulPoncha: !!m.foulPoncha, atajar: m.atajar ?? 'mano', lugar: m.lugar ?? 'lasminas' });
     };
     tr.onClose = () => {
       clearTimeout(knock);

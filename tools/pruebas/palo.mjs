@@ -26,8 +26,8 @@ try {
 
 const JUGADAS = ['falla', 'hit', 'out', 'jonron', 'toma', 'pelotazo'];
 const [quienes = 'yo,chamo,goleo,gian', jugadas = JUGADAS.join(',')] = process.argv.slice(2);
-/** Lo que se perdona: el grosor de un pelo, y lo que acelera una mano de verdad. */
-const TOPE = { mete: 0.3, mano: 9, punta: 26 };
+/** Lo que se perdona: que el palo apriete la ropa al recostarse (menos de su propio radio), y lo que acelera una mano de verdad. */
+const TOPE = { mete: 1.1, mano: 9, punta: 20 };
 const SITIOS = process.env.VARIAS ? [[0, 0.7], [-0.2, 1.05], [0.24, 0.36], [0.22, 1.05], [-0.2, 0.36]] : [[0, 0.7]];
 
 let servidor = null;

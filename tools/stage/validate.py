@@ -1,4 +1,4 @@
-"""Step: validate what was published (public/assets/stage/lasminas and public/assets/props).
+"""Step: validate what was published (public/assets/stage/<stage> and, with Las Minas, public/assets/props).
 
  1. Container checks straight from the files: size caps and phone budgets, extensions (no Draco / KTX2 / Meshopt),
     every image is WebP, lightmapped meshes carry TEXCOORD_1 inside 0..1, draw calls, triangle counts.
@@ -7,15 +7,31 @@
  3. Every GLB re-imported into an empty Blender scene (nothing of the build pipeline is reused): meshes, triangles,
     materials, textures, UV sets, `lm` extras, and the prop contracts (sizes, origins, axes).
 
-    python3 validate.py            exit code 0 when nothing is wrong
+    python3 validate.py [stage] [--noblender]      stage: lasminas (default) or ucv; exit code 0 when nothing is wrong
 """
 import os, sys, json, math, struct
+_stage = [a for a in sys.argv[1:] if not a.startswith("--")]
+if _stage:
+    os.environ["CHAPITAS_STAGE"] = _stage[0]            # before lib/common.py is read
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 import numpy as np
 from common import *
 
 CAP = 30e6                                   # hard cap for any single file
-BUDGET = dict(stage_glb=14e6, lightmaps=4e6, draws=150)
+SPECS = dict(
+    lasminas=dict(stage_glb=14e6, lightmaps=4e6, draws=149, tris=None, sky=None, props=True,
+                  nodes=("ropa", "matas", "follaje", "zapatos", "backdrop_valle", "backdrop_fondo"),
+                  landmarks=("zapatos_cable", "carro", "bodega", "escalinata", "poste_luz", "spot_0"),
+                  corridor=(1.2, 3.0, -45.0), road_z=(-50.0, 6.0)),
+    # the phone budgets of the later stages: 75k triangles, 80 draw calls, 8 MB of GLB, 1.2 MB of lightmaps, 2 MB of sky
+    ucv=dict(stage_glb=8e6, lightmaps=1.2e6, draws=80, tris=75000, sky=2e6, props=False,
+             nodes=("escena", "carro", "follaje", "matas", "ropa", "letreros", "balancin", "backdrop_avila", "backdrop_fondo")
+             + tuple("balancin%s_%s" % (j, n) for j in "AB" for n in ("viga", "manivela", "biela", "barra")),
+             landmarks=("balancin", "carro", "mosaico", "pancarta", "letras_escuela") + tuple("spot_%d" % i for i in range(10)),
+             corridor=(2.97, 4.0, -36.0), road_z=(-36.0, 4.0)),
+)
+SPEC = SPECS[STAGE]
+BUDGET = dict(stage_glb=SPEC["stage_glb"], lightmaps=SPEC["lightmaps"], draws=SPEC["draws"])
 BAD_EXT = ("KHR_draco_mesh_compression", "KHR_texture_basisu", "EXT_meshopt_compression")
 TAGS = {"wall", "ground", "car", "roof", "pole", "prop"}
 problems = []
@@ -127,19 +143,23 @@ def stage_checks():
         a = np.asarray(im.convert("RGB"))
         print("  %s %dx%d %d bytes, mean 8-bit value %.1f, clipped texels %.3f %%" % (f, im.size[0], im.size[1], os.path.getsize(p), a.mean(), 100.0 * (a.max(2) >= 255).mean()))
     if lmsizes > BUDGET["lightmaps"]:
-        bad("lightmaps are %.2f MB in total (budget 4 MB)" % (lmsizes / 1e6))
+        bad("lightmaps are %.2f MB in total (budget %.1f MB)" % (lmsizes / 1e6, BUDGET["lightmaps"] / 1e6))
     for k in ("sky", "sky_1k"):
         p = os.path.join(OUT_STAGE, J[k])
         if not os.path.exists(p) or os.path.getsize(p) >= CAP:
             bad("%s missing or too large" % J[k])
         else:
             print("  %s %d bytes" % (J[k], os.path.getsize(p)))
+            if k == "sky" and SPEC["sky"] and os.path.getsize(p) > SPEC["sky"]:
+                bad("%s is %.2f MB (budget %.1f MB)" % (J[k], os.path.getsize(p) / 1e6, SPEC["sky"] / 1e6))
+    cw, cz0, cz1 = SPEC["corridor"]
+    tri_all = []
     nlm = len(J["lightmaps"]["files"])
     corridor = 0
     for f in J["files"]:
         g, size = check_container(os.path.join(OUT_STAGE, f), f)
         if size > BUDGET["stage_glb"]:
-            bad("%s is %.2f MB (budget 14 MB)" % (f, size / 1e6))
+            bad("%s is %.2f MB (budget %.0f MB)" % (f, size / 1e6, BUDGET["stage_glb"] / 1e6))
         draws = 0; tris = 0; lmc = {}
         for name, ex, pr, Pw in g.meshes():
             draws += 1
@@ -164,11 +184,13 @@ def stage_checks():
             # cross the street from 4.17 m up and the sneakers hang at 5.2 m: they are reported, not counted as obstacles.
             T = Pw[idx]
             c = T.mean(1)
-            col = (np.abs(c[:, 0]) < 1.2) & (c[:, 2] < 3.0) & (c[:, 2] > -45.0) & (c[:, 1] > 0.03)
+            if not name.startswith("backdrop"):
+                tri_all.append(T)
+            col = (np.abs(c[:, 0]) < cw) & (c[:, 2] < cz0) & (c[:, 2] > cz1) & (c[:, 1] > 0.03)
             inside = col & (c[:, 1] < 4.0)
-            if inside.any() and not name.startswith("backdrop"):
+            if inside.any() and not name.startswith("backdrop") and not (STAGE != "lasminas" and name.startswith("carro")):
                 corridor += int(inside.sum())
-                bad("%s: %d triangles inside the clear corridor (|x| < 1.2, z +3 .. -45, 0.03 < y < 4.0)" % (name, int(inside.sum())))
+                bad("%s: %d triangles inside the clear corridor (|x| < %.2f, z %+.0f .. %.0f, 0.03 < y < 4.0)" % (name, int(inside.sum()), cw, cz0, cz1))
             over = col & (c[:, 1] >= 4.0) & (c[:, 1] < 12.0)
             if over.any() and not name.startswith("backdrop"):
                 print("  (overhead above the corridor: %s, lowest point %.2f m)" % (name, float(T[over][:, :, 1].min())))
@@ -176,11 +198,15 @@ def stage_checks():
         print("  %s %.2f MB, %d draw calls, %d triangles, %d materials, %d textures, lightmapped meshes per atlas %s, extensions %s"
               % (f, size / 1e6, draws, tris, len(g.J["materials"]), len(g.J.get("images", [])), dict(sorted(lmc.items())), g.J.get("extensionsUsed")))
         names = {n["name"] for n in g.J["nodes"]}
-        for need in ("ropa", "matas", "follaje", "zapatos", "backdrop_valle", "backdrop_fondo"):
+        J["_nodes"] = sorted(names)
+        J["_mesh_nodes"] = sorted(n["name"] for n in g.J["nodes"] if "mesh" in n)
+        for need in SPEC["nodes"]:
             if need not in names:
                 bad("%s: node %s is missing" % (f, need))
-    if total_draws >= BUDGET["draws"]:
-        bad("%d draw calls (budget < 150)" % total_draws)
+    if total_draws > BUDGET["draws"]:
+        bad("%d draw calls (budget %d)" % (total_draws, BUDGET["draws"]))
+    if SPEC["tris"] and total_tris > SPEC["tris"]:
+        bad("%d triangles (budget %d)" % (total_tris, SPEC["tris"]))
     print("== stage.json")
     s = np.array(J["sun"]["dir_to_sun"]); want = sun_dir_game()
     if abs(np.linalg.norm(s) - 1) > 1e-3 or np.abs(s - want).max() > 2e-3 or J["sun"]["intensity"] != 4.0:
@@ -202,20 +228,153 @@ def stage_checks():
             bad("collider %s" % c)
         # nothing tall on the roadway except the car
         cx, cy, cz = c["center"]; sx, sy, sz = c["size"]
-        if c.get("tag") not in ("ground", "car", "roof") and abs(cx) + sx / 2 < 3.0 and cz - sz / 2 > -50 and cz + sz / 2 < 6 and cy + sy / 2 > 0.3 and abs(c.get("rotY", 0)) < 1e-6:
+        if c.get("tag") not in ("ground", "car", "roof") and abs(cx) + sx / 2 < 3.0 and cz - sz / 2 > SPEC["road_z"][0] and cz + sz / 2 < SPEC["road_z"][1] and cy + sy / 2 > 0.3 and abs(c.get("rotY", 0)) < 1e-6:
             bad("collider on the roadway: %s" % c)
     if set(tags) - TAGS:
         bad("collider tags outside the game's set: %s" % (set(tags) - TAGS))
-    for k in ("zapatos_cable", "carro", "bodega", "escalinata", "poste_luz", "spot_0"):
+    for k in SPEC["landmarks"]:
         if k not in J["landmarks"]:
             bad("landmark %s missing" % k)
-    z = J["landmarks"]["zapatos_cable"]["p"]
-    if abs(z[0] - 0.4) > 0.1 or abs(z[1] - 5.2) > 0.05 or abs(z[2] + 36) > 0.3:
-        bad("zapatos_cable landmark is at %s" % z)
+    if STAGE == "lasminas":
+        z = J["landmarks"]["zapatos_cable"]["p"]
+        if abs(z[0] - 0.4) > 0.1 or abs(z[1] - 5.2) > 0.05 or abs(z[2] + 36) > 0.3:
+            bad("zapatos_cable landmark is at %s" % z)
+    if STAGE == "ucv":
+        ucv_checks(J, np.concatenate(tri_all))
     print("  sun %s color %s intensity %s | Lmax %s encoding %s | exposure_hint %s | probes %d | colliders %s | roofs %d | landmarks %d | lights %d (baked: %d)"
           % (J["sun"]["dir_to_sun"], J["sun"]["color"], J["sun"]["intensity"], lm["Lmax"], lm["encoding"], J["exposure_hint"], len(P), dict(sorted(tags.items())), len(J["roofs"]),
              len(J["landmarks"]), len(J.get("lights", [])), len(J.get("lights_baked", []))))
     return J
+
+
+def seg_hit(T, a, b):
+    """First hit of the segment a -> b with the triangles T (n, 3, 3): fraction 0..1 or None (Moller-Trumbore)."""
+    a = np.asarray(a, float); d = np.asarray(b, float) - a
+    e1 = T[:, 1] - T[:, 0]; e2 = T[:, 2] - T[:, 0]
+    pv = np.cross(d[None], e2); det = (e1 * pv).sum(1)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    tv = a[None] - T[:, 0]; u = (tv * pv).sum(1) * inv
+    qv = np.cross(tv, e1); v = (d[None] * qv).sum(1) * inv; t = (e2 * qv).sum(1) * inv
+    m = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6) & (t < 1.0)
+    return float(t[m].min()) if m.any() else None
+
+
+def ucv_checks(J, T):
+    """What the simulation fixes for this stage and what the brief adds to the contract."""
+    C = J["colliders"]
+
+    def boxes_at(x, y, z, tags=None):
+        out = []
+        for c in C:
+            if abs(c.get("rotY", 0)) > 1e-6 or (tags and c.get("tag") not in tags):
+                continue
+            if all(abs(p - cc) <= ss / 2 + 1e-6 for p, cc, ss in zip((x, y, z), c["center"], c["size"])):
+                out.append(c)
+        return out
+    # the roadway is flat and empty, the sidewalks are 0.15 high, something stops a cap at |x| = 3.9, the end wall is at z = -58
+    for z in np.arange(3.5, -35.6, -1.5):
+        for sx in (-1, 1):
+            if not boxes_at(sx * 3.45, 0.10, z, ("ground",)):
+                bad("no sidewalk (ground box up to 0.15) at x %+.2f z %.1f" % (sx * 3.45, z))
+            if boxes_at(sx * 3.45, 0.16, z, ("ground",)):
+                bad("sidewalk higher than 0.15 at x %+.2f z %.1f" % (sx * 3.45, z))
+            if not boxes_at(sx * 4.0, 0.40, z, ("wall", "prop", "pole")):
+                bad("nothing stops a ground cap at x %+.2f z %.1f" % (sx * 4.0, z))
+        for x in (-2.5, 0.0, 2.5):
+            hit = [c for c in boxes_at(x, 0.5, z) if c.get("tag") != "car"]
+            if hit:
+                bad("collider over the roadway at (%.1f, 0.5, %.1f): %s" % (x, z, hit[0].get("name")))
+    if not any(c for c in boxes_at(0.0, 2.0, -58.3, ("wall",))):
+        bad("no end wall behind z = -58")
+    car = [c for c in C if c.get("tag") == "car"]
+    if len(car) != 1 or abs(car[0]["center"][0] + 2.15) > 0.2 or abs(car[0]["center"][2] + 17.0) > 0.5:
+        bad("the parked car is not one box near (-2.15, 0, -17): %s" % car)
+    # geometry check of the same: nothing but the car above the asphalt between the curbs
+    c = T.mean(1)
+    lo = (np.abs(c[:, 0]) < 2.97) & (c[:, 2] < 4.0) & (c[:, 2] > -36.0) & (c[:, 1] < -0.02)
+    if lo.any():
+        bad("%d triangles below the street plane" % int(lo.sum()))
+    # spots, seats, prize landmark, moving parts, birds
+    L = J["landmarks"]
+    sits = 0
+    for i in range(10):
+        sp = L.get("spot_%d" % i)
+        if not sp:
+            continue
+        x, y, z = sp["p"]
+        if not (3.0 < abs(x) < 3.9 and abs(y - 0.15) < 0.01 and -8.01 <= z <= 2.41):
+            bad("spot_%d is not on a sidewalk between z 2.4 and -8: %s" % (i, sp["p"]))
+        if sp.get("sit"):
+            sits += 1
+            if sp.get("asiento") != "propio":
+                bad("spot_%d: sit without asiento propio" % i)
+            f = sp.get("facing", 0.0)
+            sx_, sz_ = x - 0.232 * math.sin(f), z - 0.232 * math.cos(f)                     # where the game puts the hips
+            top = seg_hit(T, (sx_, y + 1.2, sz_), (sx_, y - 0.05, sz_))
+            h = None if top is None else 1.2 - top * 1.25
+            if h is None or abs(h - 0.385) > 0.012:
+                bad("spot_%d: the seat surface under it is at %s m above the sidewalk (0.385 wanted)" % (i, None if h is None else round(h, 3)))
+    b = L.get("balancin", {})
+    if b.get("premio") != "jonron" or abs(b.get("r", 0) - 0.9) > 1e-6 or len([k for k, v in L.items() if isinstance(v, dict) and "premio" in v]) != 1:
+        bad("landmarks.balancin must be the only prize landmark: %s" % b)
+    A = J.get("animados") or {}
+    for jk in ("balancinA", "balancinB"):
+        a = A.get(jk)
+        if not a:
+            bad("animados.%s missing" % jk); continue
+        for k in ("eje", "pivote_viga", "centro_manivela", "radio_manivela", "cola", "largo_biela", "barra", "nodos"):
+            if k not in a:
+                bad("animados.%s.%s missing" % (jk, k))
+        if not all(k in (a.get("barra") or {}) for k in ("x", "z")):
+            bad("animados.%s.barra needs x and z" % jk)
+        if all(k in a for k in ("pivote_viga", "centro_manivela", "radio_manivela", "cola", "largo_biela")):
+            # the linkage must close at rest and stay solvable through a whole turn of the crank
+            pv, cc, tail = (np.array(a[k], float) for k in ("pivote_viga", "centro_manivela", "cola"))
+            ax = np.array(a["eje"], float); r, lb = a["radio_manivela"], a["largo_biela"]
+            u = np.array(a["u"], float); up = np.array(a["arriba"], float)                 # the plane of the mechanism
+            lt = np.linalg.norm(tail - pv)
+            if np.abs(np.cross(u, up) - ax).max() > 1e-3:
+                bad("animados.%s: eje is not u x arriba" % jk)
+            rest = np.array(a["pasador_reposo"], float)
+            if np.abs(cc + r * (math.cos(a["angulo_manivela_reposo"]) * u + math.sin(a["angulo_manivela_reposo"]) * up) - rest).max() > 2e-3 or abs(np.linalg.norm(tail - rest) - lb) > 2e-3:
+                bad("animados.%s: the rest pose does not agree with the crank radius / pitman length" % jk)
+            worst = -9.0
+            for th in np.linspace(0, 2 * math.pi, 145):
+                dist = np.linalg.norm(cc + r * (math.cos(th) * u + math.sin(th) * up) - pv)
+                worst = max(worst, dist - (lt + lb), abs(lt - lb) - dist)
+            if worst > -1e-3:
+                bad("animados.%s: the four bar linkage does not close for every crank angle (margin %.4f m)" % (jk, -worst))
+            for nk, nn in a.get("nodos", {}).items():
+                if nn not in J.get("_nodes", ()):
+                    bad("animados.%s: node %s is not in the GLB" % (jk, nn))
+                elif nn in J.get("_mesh_nodes", ()):
+                    bad("animados.%s: node %s carries a mesh (the game freezes mesh matrices, it has to move a parent)" % (jk, nn))
+    if J.get("vida") != dict(guacamayas=True, papagayos=False, zamuros=True):
+        bad("vida block: %s" % J.get("vida"))
+    if J.get("lights") != []:
+        bad("lights must stay empty")
+    # the cameras of the game need clear air: nothing near the lens, nothing between the lens and what it looks at
+    marks = dict(plate=(0.0, 0.6, 0.0), mound=(0.0, 1.2, -10.0), crate=(0.0, 0.3, 1.25))
+    for name, cam in J["cameras"].items():
+        p = np.array(cam["pos"], float); look = np.array(cam["look"], float)
+        near = np.sqrt((((T - p[None, None]) ** 2).sum(2)).min()) if len(T) else 9.0
+        dc = np.linalg.norm(T.mean(1) - p[None], axis=1).min()
+        fwd = (look - p) / np.linalg.norm(look - p)
+        msg = []
+        if min(near, dc) < 0.35:
+            msg.append("geometry %.2f m from the lens" % min(near, dc))
+        h = seg_hit(T, p, p + (look - p) * 0.97)
+        if h is not None:
+            msg.append("the line to its target is cut after %.1f m" % (h * 0.97 * np.linalg.norm(look - p)))
+        for mk, q in marks.items():
+            q = np.array(q)
+            if np.dot(q - p, fwd) > 1.0 and seg_hit(T, p, p + (q - p) * 0.98) is not None:
+                msg.append("%s hidden" % mk)
+        print("  camera %-9s nearest vertex %.2f m %s" % (name, near, "| " + "; ".join(msg) if msg else "clear"))
+        for m in msg:
+            bad("camera %s: %s" % (name, m))
+    print("  ucv: %d sit spots with their own seat, prize landmark balancin at %s, animados %s" % (sits, b.get("p"), sorted(k for k in A if not k.startswith("_"))))
 
 
 def props_checks():
@@ -293,7 +452,7 @@ def blender_reimport(J, PJ):
 
 def main():
     J = stage_checks()
-    PJ = props_checks()
+    PJ = props_checks() if SPEC["props"] else dict(props={})
     if "--noblender" not in sys.argv:
         blender_reimport(J, PJ)
     print("== %d problem(s)" % len(problems))

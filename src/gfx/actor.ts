@@ -48,6 +48,8 @@ interface UnaMano {
   lado: number;
   /** Giro que traia la mano al soltar la otra: se va solo. */
   rueda: number;
+  /** Hacia donde miraba la palma en el cuadro anterior. */
+  mira: THREE.Vector3;
   /** Hacia donde cierra el codo, sin los saltos que da cuando el brazo se estira. */
   arriba: THREE.Vector3;
   /** Donde iba la mano y a que velocidad: el palo se queda atras. */
@@ -364,6 +366,8 @@ export interface PlayOpts {
   or?: string[];
   /** Quedarse en el ultimo cuadro al terminar. */
   clamp?: boolean;
+  /** Hacerlo donde quedo parado, sin volver a su sitio. */
+  aqui?: boolean;
 }
 
 export interface Outfit {
@@ -438,7 +442,7 @@ export class Actor {
   /** Lo que se tuvo que apartar el palo en el cuadro anterior. */
   private desvio = new THREE.Quaternion();
   private readonly una: UnaMano = {
-    on: false, d: new THREE.Vector3(0, -1, 0), gira: new THREE.Vector3(), agarre: 0.07, lado: 0, rueda: 0, arriba: new THREE.Vector3(0, 1, 0), antes: new THREE.Vector3(), vel: new THREE.Vector3(),
+    on: false, d: new THREE.Vector3(0, -1, 0), gira: new THREE.Vector3(), agarre: 0.07, lado: 0, rueda: 0, mira: new THREE.Vector3(), arriba: new THREE.Vector3(0, 1, 0), antes: new THREE.Vector3(), vel: new THREE.Vector3(),
     fresco: true, cuelga: 0, cuelgaV: 0, tira: null, cola: -1, rel: new THREE.Vector3(), q: new THREE.Quaternion(),
   };
   private breath = Math.random() * 6;
@@ -696,6 +700,7 @@ export class Actor {
     U.fresco = true;
     U.d.copy(this.batDir).normalize();
     U.gira.set(0, 0, 0);
+    U.mira.set(0, 0, 0);
     U.agarre = MANOS - ((h.toIndex + (this.hands.R?.toPinky ?? h.toPinky)) * this.root.scale.x) / 2;
     U.cuelga = U.cuelgaV = 0;
   }
@@ -860,7 +865,10 @@ export class Actor {
 
     this.batIK += (this.batIKGoal - this.batIK) * Math.min(1, dt * 12);
     const tope = this.topeCodo() * sdt;
-    for (const h of [this.hands.L, this.hands.R]) if (h) abreCodo(h, tope);
+    if (this.chest) {
+      const fr = _v5.copy(this.chestF).applyQuaternion(this.chest.getWorldQuaternion(_q4)).setY(0).normalize();
+      for (const [h, s] of [[this.hands.L, 1], [this.hands.R, -1]] as const) if (h) abreCodo(h, tope, _v6.set(-0.55 * fr.x + 0.5 * s * fr.z, -0.6, -0.55 * fr.z - 0.5 * s * fr.x));
+    }
     if (this.batIK > 0.01) this.solveBat(sdt);
     if (this.pitch.w > 0.001) this.solveManos(this.pitch);
     if (this.gente.w > 0.001) {
@@ -886,7 +894,7 @@ export class Actor {
    */
   private topeCodo(): number {
     for (const r of [this.rig, this.pitch, this.gente]) if (r.w > 0.001 && r.corte) return Infinity;
-    if (this.pitch.w > 0.5 || (this.rig.w > 0.5 && this.rig.state === 'swing')) return Infinity;
+    if (this.pitch.w > 0.5 || (this.rig.w > 0.5 && this.rig.suelto)) return Infinity;
     return this.rig.w > 0.5 && this.rig.state === 'descanso' ? 8 : 12;
   }
 
@@ -1174,6 +1182,14 @@ export class Actor {
       }
       mira.crossVectors(a, U.d).normalize().addScaledVector(_v5.copy(palma).addScaledVector(U.d, -palma.dot(U.d)), 0.3 * (1 - U.cuelga)).normalize();
       if (Math.abs(U.rueda) > 0.002) mira.applyAxisAngle(U.d, U.rueda);
+      if (U.mira.lengthSq() > 0) {
+        // Con el palo casi en linea con el antebrazo, el derecho del puno cambia de lado de
+        // golpe. La mano no: da la vuelta alrededor del palo a la prisa de una muneca.
+        const v = _v5.copy(U.mira).addScaledVector(U.d, -U.mira.dot(U.d)).normalize();
+        const x = Math.atan2(_v8.crossVectors(v, mira).dot(U.d), v.dot(mira));
+        const max = dt * 9;
+        if (Math.abs(x) > max) mira.copy(v).applyAxisAngle(U.d, Math.sign(x) * max);
+      }
       gripGoal(h, P, U.d, mira, codo, scale, g);
     };
     /** El sitio del palo que deja la muneca en W. */
@@ -1221,6 +1237,7 @@ export class Actor {
       const contra = U.gira.dot(topo);
       if (contra < 0) U.gira.addScaledVector(topo, -contra);
     }
+    U.mira.copy(mira);
     this.batDir.copy(U.d);
     this.batKnob.copy(P).addScaledVector(U.d, -U.agarre);
 

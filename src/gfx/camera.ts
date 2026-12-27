@@ -49,6 +49,11 @@ export const SHOTS = {
   repeA2: shot(2.2, 1.12, -0.85, -0.26, 0.96, -0.1, 28, 3.1, 3.4, 1.0),
   /** ...y desde la calle, bajita, con la chapa pasando por encima. */
   repeB: shot(1.95, 0.55, -16.8, -0.25, 1.75, 0, 20, 17, 60, 0.4),
+  /** Reventaron el pozo: bajita y de cerca, para que el chorro se vea contra el cielo... */
+  pozo: shot(-3.2, 1.2, -29.2, -0.55, 3.9, -40.3, 50, 12, 70, 0.3, 0.15),
+  pozo2: shot(-2.7, 1.05, -30.4, -0.6, 4.7, -40.3, 52, 11, 70, 0.3, 0.15),
+  /** ...y en la repeticion, desde atras del balancin, con la chapa viniendo de frente. */
+  repePozo: shot(-2.9, 2.75, -44.2, -0.75, 3.55, -39.6, 34, 4.4, 5, 1.0),
   /** Menu: la calle entera desde arriba del plato. */
   menu: shot(1.9, 2.3, 6.2, -0.4, 1.3, -14, 34, 16, 60, 0.6),
   /** El cierre: bajita, frente a los que ganaron, dando la vuelta despacio. */
@@ -79,6 +84,10 @@ export class CameraDirector {
   private followPos: THREE.Vector3 | null = null;
   private followLook = new THREE.Vector3();
   private followFov = 30;
+  /** El destino se sigue moviendo despues de llegar. */
+  private viva = false;
+  /** Media vuelta: se reparte por angulo, que si no la mirada pasa por encima de la camara. */
+  private vuelta = false;
   private time = 0;
   private kick = 0;
   private kickDir = new THREE.Vector3();
@@ -94,15 +103,17 @@ export class CameraDirector {
     this.cur = cloneShot(SHOTS.menu);
   }
 
-  /** Va a una toma. dur = 0 es corte. */
-  go(s: Shot, dur = 0.9): void {
+  /** Va a una toma. dur = 0 es corte. Con `viva` se queda pegada a ella aunque despues cambie. */
+  go(s: Shot, dur = 0.9, viva = false): void {
     this.follow = null;
     this.followPos = null;
     this.enfoca = null;
     this.from = cloneShot(this.cur);
-    this.to = cloneShot(s);
+    this.to = viva ? s : cloneShot(s);
+    this.viva = viva;
     this.dur = Math.max(0.0001, dur);
     this.t = dur <= 0 ? 1 : 0;
+    this.vuelta = Math.abs(gira(rumbo(this.from), rumbo(this.to))) > 1.1;
     if (dur <= 0) {
       this.cur = cloneShot(s);
       cutCamera();
@@ -157,11 +168,17 @@ export class CameraDirector {
       this.cur.bokeh = 0.5;
       this.cur.lejos = 0.7;
       this.cur.luz = 0;
-    } else if (this.t < 1) {
+    } else if (this.t < 1 || this.viva) {
       this.t = Math.min(1, this.t + dt / this.dur);
       const e = ease(this.t);
       this.cur.pos.lerpVectors(this.from.pos, this.to.pos, e);
-      this.cur.look.lerpVectors(this.from.look, this.to.look, e);
+      if (this.vuelta) {
+        const a = rumbo(this.from);
+        const ang = a + gira(a, rumbo(this.to)) * e;
+        const sube = cabeceo(this.from) + (cabeceo(this.to) - cabeceo(this.from)) * e;
+        const l = lejos(this.from) + (lejos(this.to) - lejos(this.from)) * e;
+        this.cur.look.set(Math.sin(ang) * Math.cos(sube), Math.sin(sube), Math.cos(ang) * Math.cos(sube)).multiplyScalar(l).add(this.cur.pos);
+      } else this.cur.look.lerpVectors(this.from.look, this.to.look, e);
       this.cur.fov = this.from.fov + (this.to.fov - this.from.fov) * e;
       this.cur.focus = mixOpt(this.from.focus, this.to.focus, e, 12);
       this.cur.range = mixOpt(this.from.range, this.to.range, e, 30);
@@ -202,11 +219,20 @@ export class CameraDirector {
     if (this.enfoca && !this.follow) this.cur.focus = cam.position.distanceTo(this.enfoca);
     post.focus.value = this.cur.focus ?? 12;
     post.focusRange.value = this.cur.range ?? 30;
-    post.bokeh.value = this.cur.bokeh ?? 0.8;
-    post.farBlur.value = this.cur.lejos ?? 1;
+    const bokeh = this.cur.bokeh ?? 0.8;
+    post.bokeh.value = bokeh;
+    // En las tomas de juego el fondo se lee como pida el lugar; los retratos siguen con el suyo.
+    const juego = Math.max(0, Math.min(1, (1.2 - bokeh) / 0.4));
+    post.farBlur.value = (this.cur.lejos ?? 1) * (1 + (this.gfx.fondo - 1) * juego);
     this.gfx.luz = this.cur.luz ?? 0;
   }
 }
+
+const lejos = (s: Shot): number => Math.max(0.01, s.pos.distanceTo(s.look));
+const rumbo = (s: Shot): number => Math.atan2(s.look.x - s.pos.x, s.look.z - s.pos.z);
+const cabeceo = (s: Shot): number => Math.asin(Math.max(-1, Math.min(1, (s.look.y - s.pos.y) / lejos(s))));
+/** De un rumbo a otro por el lado corto. */
+const gira = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 function mixOpt(a: number | undefined, b: number | undefined, t: number, def: number): number {
   const x = a ?? def;

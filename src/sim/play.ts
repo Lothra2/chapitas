@@ -2,7 +2,7 @@
 // resuelta (strike, bola, foul, out o hit). Corre a paso fijo y no depende
 // del dibujo: con las mismas entradas da siempre el mismo resultado.
 
-import { V3, v3, add, addScaled, dist, distXZ, len, mul, norm, sub, clamp, clamp01 } from './vec';
+import { V3, v3, add, addScaled, dist, distXZ, len, mul, norm, sub, clamp, clamp01, smoothstep } from './vec';
 import {
   DT,
   FIELD,
@@ -51,6 +51,10 @@ export interface Outcome {
   pared?: boolean;
   /** Se quedo corta: no paso la primera raya. */
   corta?: boolean;
+  /** La agarro quien juega, llevando la mano: viva es out aunque ya haya picado. */
+  viva?: boolean;
+  /** Y de no agarrarla era jonron. */
+  robo?: boolean;
   /** Metros desde el plato. */
   metros?: number;
   tick: number;
@@ -65,6 +69,7 @@ export type SimEventType =
   | 'impacto'
   | 'atrapada'
   | 'se_cayo'
+  | 'se_fue'
   | 'fildeada'
   | 'resultado'
   | 'alarma'
@@ -83,7 +88,50 @@ export interface SimEvent {
   speed?: number;
 }
 
-export type FielderState = 'listo' | 'reacciona' | 'corre' | 'atrapa' | 'la_tiene' | 'falla' | 'apoya';
+export type FielderState = 'listo' | 'reacciona' | 'corre' | 'ataja' | 'la_tiene' | 'falla' | 'apoya';
+
+/** Quien juega lleva la mano del que la va a buscar. */
+export interface AMano {
+  /** Metros entre la mano y la chapa que se perdonan. */
+  radio: number;
+  /** Metros que se equivoca al principio la pista de por donde viene. */
+  baila: number;
+}
+
+/** Una chapa viva a la que alguien llega. Se resuelve cuando cruza el plano `z`. */
+export interface Chance {
+  fielder: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Metros por segundo que trae al llegar. */
+  v: V3;
+  /** Desde cuando se lleva la mano y cuando llega la chapa, en pasos. */
+  desde: number;
+  tick: number;
+  /** Todavia no ha tocado nada. */
+  aire: boolean;
+  /** Donde se para el que fildea si nadie lo mueve. */
+  base: number;
+  /** Hacia donde se equivoca la pista. */
+  ex: number;
+  ey: number;
+  /** El mal bote: cuando le falta `bote` (de 1 a 0) cambia de golpe. */
+  bote: number;
+  bx: number;
+  by: number;
+  /** Sola era jonron. */
+  robo: boolean;
+  /** Ya paso, y a cuantos metros de la mano. Negativo mientras no pase. */
+  lejos: number;
+}
+
+/** Un movimiento del dedo: a donde quiere la mano desde ese paso. */
+export interface PasoMano {
+  tick: number;
+  x: number;
+  y: number;
+}
 
 export interface Fielder {
   id: number;
@@ -138,13 +186,18 @@ export interface PlayConfig {
   batterRoot?: V3;
   /** De quien es el swing: cambia el recorrido del palo. */
   estilo?: Estilo;
+  /** Si esta, las que se pueden agarrar vivas las decide la mano de quien juega. */
+  mano?: AMano | null;
 }
 
 interface PathSample {
   t: number;
   p: V3;
+  v: V3;
   air: boolean;
   touched: boolean;
+  /** De aqui en adelante la jugada ya esta cantada. */
+  fin: boolean;
 }
 
 const T_ROLIN_OUT = 2.0; // un rolin recogido antes de esto y antes de la raya de doble es out
@@ -157,6 +210,13 @@ const PERDIDA_X = FIELD.facadeX + 1.4;
 const PARED_X = FIELD.facadeX - 0.4;
 /** Mas alto que esto no se recoge nada, aunque este quieta. */
 const ALCANCE_Y = 2.15;
+/** Segundos antes de que llegue en que la mano pasa a manos de quien juega. */
+const VENTANA = 0.62;
+/** El que ataja se para un poco detras de donde la espera la mano. */
+const ATRAS = 0.36;
+/** Lo que da el brazo de lado con el cuerpo estirado. */
+export const BRAZADA = 0.95;
+const MANO_V = 9.5;
 const enCalle = (x: number): number => Math.max(-PARED_X, Math.min(PARED_X, x));
 
 export class PlaySim {
@@ -194,6 +254,14 @@ export class PlaySim {
   private pathOk = false;
   private fumbleUntil = -1;
   private batterRoot: V3;
+  /** La que se puede agarrar viva en esta jugada. */
+  chance: Chance | null = null;
+  /** Donde va la mano y donde la quiere el dedo. */
+  readonly mano = { x: 0, y: 1.1 };
+  private readonly quiere = { x: 0, y: 1.1 };
+  /** Todo lo que dijo el dedo: con esto se rehace la jugada identica. */
+  readonly pasosMano: PasoMano[] = [];
+  private iMano = 0;
 
   constructor(cfg: PlayConfig) {
     this.cfg = cfg;
@@ -374,27 +442,38 @@ export class PlaySim {
 
   // ---------------------------------------------------------- en juego
 
-  private planFielding(): void {
+  private preveCamino(): void {
     // La trayectoria se puede predecir exacta porque los rebotes usan un
     // generador propio que aqui se clona.
     const ghost = cloneChapa(this.chapa);
     const rng = new Rng(this.rngBounce.state);
     const path: PathSample[] = [];
     let touched = false;
+    let fin = false;
     const h = DT / 4;
     const steps = Math.ceil(7.5 / h);
     for (let i = 0; i < steps; i++) {
+      const z = ghost.p.z;
       const imp = stepWorld(ghost, h, this.cfg.stage, rng, null);
-      if (imp) touched = true;
-      if (i % 16 === 0) path.push({ t: (i + 1) * h, p: { ...ghost.p }, air: ghost.mode === 'air', touched });
+      if (imp) {
+        // Lo mismo que decide onImpact, para saber hasta donde sigue viva.
+        if (!touched && (!isFair(imp.p) || imp.kind === 'carro')) fin = true;
+        if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > PERDIDA_X)) fin = true;
+        touched = true;
+      } else if (!touched && ((z > FIELD.lines.jonron && ghost.p.z <= FIELD.lines.jonron) || this.cfg.stage.landmarks.some((l) => dist(ghost.p, l.p) < l.r))) fin = true;
+      if (i % 16 === 0) path.push({ t: (i + 1) * h, p: { ...ghost.p }, v: { ...ghost.v }, air: ghost.mode === 'air', touched, fin });
       if (ghost.mode === 'rest') {
-        path.push({ t: (i + 1) * h, p: { ...ghost.p }, air: false, touched: true });
+        path.push({ t: (i + 1) * h, p: { ...ghost.p }, v: v3(), air: false, touched: true, fin });
         break;
       }
     }
     this.path = path;
     this.pathOk = true;
+  }
 
+  private planFielding(): void {
+    if (!this.pathOk) this.preveCamino();
+    const path = this.path;
     let bestI = Infinity;
     let best = -1;
     for (const f of this.fielders) {
@@ -423,11 +502,16 @@ export class PlaySim {
       }
       bestI = path.length - 1;
     }
+    if (this.cfg.mano) this.chance = this.buscaChance();
+    if (this.chance) best = this.chance.fielder;
     this.chaser = best;
     for (const f of this.fielders) {
       f.state = 'reacciona';
       f.stateT = 0;
-      if (f.id === best) {
+      if (this.chance && f.id === best) {
+        f.target = v3(this.chance.base, 0, this.chance.z - ATRAS);
+        f.catchY = this.chance.y;
+      } else if (f.id === best) {
         const s = path[Math.min(bestI, path.length - 1)];
         f.target = v3(enCalle(s.p.x), 0, s.p.z);
         f.catchY = s.p.y;
@@ -441,6 +525,223 @@ export class PlaySim {
     }
   }
 
+  // ------------------------------------------------- agarrarla con la mano
+
+  /** Que pasaria si los que fildean fueran solos: la misma jugada desde aqui, aparte. */
+  private solos(): Outcome {
+    const s = Object.create(PlaySim.prototype) as PlaySim;
+    Object.assign(s, this, {
+      cfg: { ...this.cfg, mano: null },
+      chapa: cloneChapa(this.chapa),
+      rngBounce: new Rng(this.rngBounce.state),
+      rngField: new Rng(this.rngField.state),
+      fielders: this.fielders.map((f) => ({ ...f, p: { ...f.p }, vel: { ...f.vel }, target: { ...f.target } })),
+      events: [],
+      trail: [],
+    });
+    s.planFielding();
+    s.tick++;
+    return s.runToEnd();
+  }
+
+  /**
+   * De todas las veces que alguien llega a la chapa viva, la mejor para jugarla: de aire
+   * antes que picando, comoda antes que incomoda y rapida antes que muerta. Lo que ya es
+   * out sin ayuda no se juega.
+   */
+  private buscaChance(): Chance | null {
+    const solo = this.solos().type;
+    if (solo !== 'hit' && solo !== 'jonron' && solo !== 'out_fly') return null;
+    let mejor: { f: Fielder; s: PathSample; sobra: number } | null = null;
+    let nota = -Infinity;
+    for (const f of this.fielders) {
+      for (const s of this.path) {
+        if (s.fin) break;
+        const vz = -s.v.z;
+        const rapida = len(s.v);
+        if (s.t < 0.34 || s.p.z > -5 || s.p.y > 2.1 || Math.abs(s.p.x) > PARED_X || vz < 2 || Math.abs(s.v.x) > vz * 1.1) continue;
+        if (s.touched && rapida < 3.4) continue;
+        // Corriendo a donde la alcanza estirado, y a donde la espera comodo.
+        const va = (brazo: number): number => {
+          const dx = Math.max(0, Math.abs(f.p.x - s.p.x) - brazo);
+          return f.react + 0.16 + Math.hypot(dx, f.p.z - (s.p.z - ATRAS)) / (f.speed * 0.92);
+        };
+        // Cuando el tiempo se frene ya tiene que estar parado donde la espera.
+        if (va(BRAZADA * 0.86) > s.t - 0.36) continue;
+        const sobra = s.t - 0.36 - va(0.45);
+        const q = s.touched
+          ? 0.7 * Math.min(0.2, sobra) - 0.13 * Math.max(0, 8 - rapida) - 0.03 * Math.max(0, rapida - 14) - 0.6 * Math.max(0, 0.75 - s.t)
+          : 1.3 - 0.55 * Math.abs(s.p.y - 1.25) + 0.9 * Math.min(0.45, sobra) - 0.025 * Math.max(0, rapida - 11) - 0.6 * Math.max(0, 0.75 - s.t);
+        if (q > nota) {
+          nota = q;
+          mejor = { f, s, sobra };
+        }
+      }
+    }
+    if (!mejor) return null;
+    const { f, s, sobra } = mejor;
+    const rng = new Rng(mixSeed(this.cfg.call.seed, 53));
+    const { baila } = this.cfg.mano!;
+    // Queda del lado por donde viene corriendo. Mientras mas apurado, mas lejos.
+    let lado = Math.abs(f.p.x - s.p.x) > 0.25 ? Math.sign(f.p.x - s.p.x) : rng.chance(0.5) ? 1 : -1;
+    const falta = clamp(sobra > 0 ? rng.range(0.55, 0.8) : BRAZADA * 0.86, 0.5, BRAZADA * 0.86);
+    if (Math.abs(s.p.x + lado * falta) > PARED_X - 0.05) lado = -lado;
+    const base = enCalle(s.p.x + lado * falta);
+    const tick = this.tick + Math.round(s.t / DT);
+    const ang = rng.range(0, Math.PI * 2);
+    const err = baila * rng.range(0.7, 1.2);
+    const alto = s.p.y > 0.5;
+    // Picando, el bote la cambia de rumbo; de aire, la agarra el viento de lado.
+    const salto = baila * rng.range(0.55, 1.15) * (rng.chance(0.5) ? 1 : -1);
+    this.mano.x = this.quiere.x = base;
+    this.mano.y = this.quiere.y = alto ? 1.15 : 0.62;
+    return {
+      fielder: f.id,
+      x: s.p.x,
+      y: s.p.y,
+      z: s.p.z,
+      v: { ...s.v },
+      tick,
+      desde: tick - Math.round(Math.min(VENTANA, s.t - f.react - 0.1) / DT),
+      aire: !s.touched,
+      base,
+      ex: Math.cos(ang) * err,
+      // La que viene por el piso no engana tanto de alto.
+      ey: Math.sin(ang) * err * (alto ? 0.75 : 0.25),
+      bote: rng.range(0.3, 0.5),
+      bx: salto,
+      by: alto ? Math.abs(salto) * rng.range(-0.5, 0.5) : Math.abs(salto) * rng.range(0, 0.5),
+      robo: solo === 'jonron',
+      lejos: -1,
+    };
+  }
+
+  /** Se esta jugando una con la mano. */
+  get atajando(): boolean {
+    const k = this.chance;
+    return !!k && k.lejos < 0 && !this.outcome && this.phase === 'en_juego' && this.tick >= k.desde;
+  }
+
+  /** De 1 a 0: lo que le queda a la chapa para llegar a la mano. */
+  get porLlegar(): number {
+    const k = this.chance;
+    return k ? clamp01((k.tick - this.tick) / Math.max(1, k.tick - k.desde)) : 0;
+  }
+
+  /** Por donde parece que viene: la chapa baila, y la pista se afina mientras se acerca. */
+  pista(out: { x: number; y: number } = { x: 0, y: 0 }): { x: number; y: number } {
+    const k = this.chance!;
+    const u = this.porLlegar;
+    const f = this.tick * DT;
+    // Antes del bote apunta a otro lado; el cambio no es un corte, son tres o cuatro cuadros.
+    const b = smoothstep(k.bote - 0.05, k.bote + 0.02, u);
+    out.x = enCalle(k.x + k.ex * u + k.bx * b + Math.sin(f * 23 + k.ex * 40) * 0.05 * u);
+    out.y = Math.max(0.05, k.y + k.ey * u + k.by * b + Math.sin(f * 17 + k.ey * 40) * 0.05 * u);
+    return out;
+  }
+
+  /** El dedo quiere la mano aqui, desde ya. Devuelve lo que hay que contarle al otro lado. */
+  lleva(x: number, y: number): PasoMano | null {
+    if (!this.atajando) return null;
+    const m = { tick: this.tick, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
+    const u = this.pasosMano[this.pasosMano.length - 1];
+    if (u && u.x === m.x && u.y === m.y) return null;
+    if (u && u.tick === m.tick) this.pasosMano[this.pasosMano.length - 1] = m;
+    else this.pasosMano.push(m);
+    this.iMano = Math.min(this.iMano, this.pasosMano.length - 1);
+    return m;
+  }
+
+  /** Lo que ya dijo el dedo: para la repeticion y para el que esta del otro lado de la red. */
+  sigueMano(l: readonly PasoMano[]): void {
+    for (const m of l) this.pasosMano.push({ ...m });
+  }
+
+  /** Hasta donde se puede llevar la mano ahora mismo. */
+  tope(m: { x: number; y: number }): { x: number; y: number } {
+    const k = this.chance;
+    const bx = k ? this.fielders[k.fielder].p.x : 0;
+    m.x = clamp(m.x, Math.max(-PARED_X, bx - BRAZADA - 0.5), Math.min(PARED_X, bx + BRAZADA + 0.5));
+    m.y = clamp(m.y, 0.03, 2.25);
+    return m;
+  }
+
+  private stepMano(f: Fielder): void {
+    const L = this.pasosMano;
+    while (this.iMano < L.length && L[this.iMano].tick <= this.tick) {
+      this.quiere.x = L[this.iMano].x;
+      this.quiere.y = L[this.iMano].y;
+      this.iMano++;
+    }
+    const m = this.mano;
+    const q = this.tope({ ...this.quiere });
+    // La mano va a velocidad de mano: llegar tarde tambien es fallar.
+    const dx = q.x - m.x;
+    const dy = q.y - m.y;
+    const d = Math.hypot(dx, dy);
+    const k = d > MANO_V * DT ? (MANO_V * DT) / d : 1;
+    m.x += dx * k;
+    m.y += dy * k;
+    m.x = clamp(m.x, f.p.x - BRAZADA, f.p.x + BRAZADA);
+    // El cuerpo se arrima cuando el brazo ya va estirado.
+    const lejos = m.x - f.p.x;
+    f.target.x = enCalle(Math.abs(lejos) > 0.5 ? m.x - Math.sign(lejos) * 0.42 : f.p.x + f.vel.x * 0.1);
+    f.catchY = m.y;
+  }
+
+  /** La chapa llego al plano de la mano: o estaba ahi, o no. */
+  private cruza(): void {
+    const k = this.chance!;
+    const f = this.fielders[k.fielder];
+    const c = this.chapa;
+    const R = this.cfg.mano!.radio;
+    const d = Math.hypot(this.mano.x - c.p.x, this.mano.y - c.p.y);
+    k.lejos = d;
+    if (d <= R) {
+      const aire = !this.touched;
+      c.p.x = this.mano.x;
+      c.p.y = this.mano.y;
+      c.mode = 'held';
+      c.v = v3();
+      f.state = 'la_tiene';
+      f.vel = v3();
+      f.catchY = this.mano.y;
+      this.events.push({ tick: this.tick, type: 'atrapada', p: { ...c.p }, fielder: f.id });
+      this.finish(aire ? 'out_fly' : 'out_rolin', 0, { contact: this.contact!, where: { ...c.p }, fielder: f.id, viva: true, robo: k.robo }, 0.5);
+      return;
+    }
+    if (d <= R * 1.55) {
+      this.seCae(f);
+      return;
+    }
+    this.events.push({ tick: this.tick, type: 'se_fue', p: { ...c.p }, fielder: f.id });
+    f.state = 'falla';
+    f.stateT = 0;
+    this.releva(f);
+  }
+
+  /** Se le fue: la persigue el que primero llegue. */
+  private releva(fallo: Fielder): void {
+    const i0 = Math.round(((this.tick - this.contactTick) * DT) / (4 * DT));
+    let bt = Infinity;
+    for (const f of this.fielders) {
+      const espera = f === fallo ? 0.8 : f.state === 'reacciona' ? f.react - f.stateT : 0;
+      for (let i = i0; i < this.path.length; i++) {
+        const s = this.path[i];
+        const t = (i - i0) * 4 * DT;
+        if (t >= bt) break;
+        if (i < this.path.length - 1 && (s.p.y > ALCANCE_Y || Math.abs(s.p.x) > PARED_X + 0.6 || len(s.v) > 8)) continue;
+        if (distXZ(f.p, s.p) - f.reach * 0.7 <= Math.max(0, t - espera) * f.speed * 0.9 || i === this.path.length - 1) {
+          bt = i === this.path.length - 1 ? espera + distXZ(f.p, s.p) / f.speed + t : t;
+          this.chaser = f.id;
+          f.target = v3(enCalle(s.p.x), 0, s.p.z);
+          break;
+        }
+      }
+    }
+    for (const f of this.fielders) if (f !== fallo && f.state !== 'reacciona') f.state = f.id === this.chaser ? 'corre' : 'apoya';
+  }
+
   private stepInPlay(): void {
     const c = this.chapa;
     const sub = 4;
@@ -450,6 +751,9 @@ export class PlaySim {
       const prevZ = c.p.z;
       const imp = stepWorld(c, h, this.cfg.stage, this.rngBounce, null);
       if (imp) this.onImpact(imp);
+      const k = this.chance;
+      if (k && k.lejos < 0 && !this.outcome && prevZ > k.z && c.p.z <= k.z + 1e-7) this.cruza();
+      if (c.mode === 'held') break;
       if (wasAir && !this.touched && !this.premiado) this.buscaPremio();
       if (this.outcome) continue;
       // Jonron de aire: cruza la raya sin haber tocado nada, por la calle o por
@@ -522,6 +826,12 @@ export class PlaySim {
     const f = this.fielders[id];
     const c = this.chapa;
     if (!f || id !== this.chaser || this.phase !== 'en_juego' || c.mode === 'held' || f.state === 'la_tiene') return null;
+    const k = this.chance;
+    if (k && k.lejos < 0 && id === k.fielder) {
+      // Esta la lleva quien juega: el brazo va a donde el dedo diga.
+      const t = Math.max(0, (k.tick - this.tick) * DT);
+      return this.atajando ? { p: v3(this.mano.x, this.mano.y, k.z), v: { ...k.v }, t, x: f.p.x, z: f.p.z } : null;
+    }
     const paso = 4 * DT;
     const i0 = ((this.tick - this.contactTick) * DT) / paso;
     const at = (t: number, out: V3): boolean => {
@@ -608,14 +918,21 @@ export class PlaySim {
         }
         continue;
       }
+      const aMano = !!this.chance && this.chance.lejos < 0 && f.id === this.chance.fielder && !this.outcome;
+      if (aMano && this.tick >= this.chance!.desde) {
+        f.state = 'ataja';
+        this.stepMano(f);
+      }
       // El que persigue corrige hacia la chapa cuando ya esta cerca o en el piso.
-      if (f.id === this.chaser && (c.mode !== 'air' || distXZ(f.p, c.p) < 2.5)) {
+      if (f.id === this.chaser && !aMano && (c.mode !== 'air' || distXZ(f.p, c.p) < 2.5)) {
         f.target = v3(enCalle(c.p.x), 0, c.p.z);
       }
       const to = v3(f.target.x - f.p.x, 0, f.target.z - f.p.z);
       const d = len(to);
       const maxV = f.state === 'apoya' ? f.speed * 0.55 : f.speed;
-      const want = d > 0.05 ? mul(to, Math.min(maxV, d / 0.12) / d) : v3();
+      // El que la va a agarrar con calma frena a tiempo; el que persigue sigue de largo.
+      const llega = aMano ? Math.min(d / 0.1, Math.sqrt(16 * d)) : d / 0.12;
+      const want = d > 0.05 || (aMano && d > 0.004) ? mul(to, Math.min(maxV, llega) / d) : v3();
       // Aceleracion limitada: no arranca ni frena de golpe.
       const dv = sub(want, f.vel);
       const dvl = len(dv);
@@ -626,7 +943,7 @@ export class PlaySim {
       const sp = len(f.vel);
       if (sp > 0.4) f.facing = Math.atan2(f.vel.x, f.vel.z);
 
-      if (f.id !== this.chaser || this.tick < this.fumbleUntil) continue;
+      if (f.id !== this.chaser || aMano || this.tick < this.fumbleUntil) continue;
       if (c.mode === 'held') continue;
       const dxz = distXZ(f.p, c.p);
       if (c.mode === 'air') {
@@ -655,23 +972,26 @@ export class PlaySim {
       f.vel = v3();
       this.events.push({ tick: this.tick, type: 'atrapada', p: { ...c.p }, fielder: f.id });
       this.finish('out_fly', 0, { contact: this.contact!, where: { ...c.p }, fielder: f.id }, 1.7);
-    } else {
-      // Se le cayo: rebota en la mano y sigue viva.
-      this.events.push({ tick: this.tick, type: 'se_cayo', p: { ...c.p }, fielder: f.id });
-      const away = norm(v3(c.v.x, 0, c.v.z));
-      c.v = v3(away.x * sp * 0.18 + this.rngField.gauss() * 0.8, 1.2 + this.rngField.next(), away.z * sp * 0.18 + this.rngField.gauss() * 0.8);
-      c.w *= 0.2;
-      this.touched = true;
-      this.pathOk = false;
-      if (this.firstTouchFair === null) {
-        this.firstTouchFair = isFair(c.p);
-        this.firstTouchGround = false;
-        this.wallTouched = true; // ya no puede ser rolin de out
-      }
-      f.state = 'falla';
-      f.stateT = 0;
-      this.fumbleUntil = this.tick + Math.round(0.55 / DT);
-    }
+    } else this.seCae(f);
+  }
+
+  /** Se le cayo: rebota en la mano y sigue viva. */
+  private seCae(f: Fielder): void {
+    const c = this.chapa;
+    const sp = len(c.v);
+    this.events.push({ tick: this.tick, type: 'se_cayo', p: { ...c.p }, fielder: f.id });
+    const away = norm(v3(c.v.x, 0, c.v.z));
+    c.v = v3(away.x * sp * 0.18 + this.rngField.gauss() * 0.8, 1.2 + this.rngField.next(), away.z * sp * 0.18 + this.rngField.gauss() * 0.8);
+    c.mode = 'air';
+    c.w *= 0.2;
+    this.touched = true;
+    this.pathOk = false;
+    if (this.firstTouchFair === null) this.firstTouchFair = isFair(c.p);
+    this.firstTouchGround = false;
+    this.wallTouched = true; // ya no puede ser rolin de out
+    f.state = 'falla';
+    f.stateT = 0;
+    this.fumbleUntil = this.tick + Math.round(0.55 / DT);
   }
 
   private fieldIt(f: Fielder): void {
