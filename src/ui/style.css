@@ -1476,6 +1476,92 @@ body {
   opacity: 1;
 }
 
+/* --------------------------------------------------- lo que se juega */
+.momento {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 5 + var(--st));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2.2);
+  font-family: 'Bowlby One', Impact, sans-serif;
+  font-size: calc(var(--u) * 4.6);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--tiza);
+  text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 1.2) rgba(0, 0, 0, 0.85);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.momento::before,
+.momento::after {
+  content: '';
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 0.5);
+  background: currentColor;
+  opacity: 0.7;
+}
+.momento.on {
+  opacity: 1;
+}
+.momento.fuerte {
+  color: var(--mango);
+}
+.momento.fuerte.on {
+  animation: corazon 0.8s ease-in-out infinite;
+}
+@keyframes corazon {
+  0%,
+  100% {
+    transform: translateX(-50%) scale(1);
+  }
+  14% {
+    transform: translateX(-50%) scale(1.07);
+  }
+  30% {
+    transform: translateX(-50%) scale(1);
+  }
+  42% {
+    transform: translateX(-50%) scale(1.035);
+  }
+}
+
+/* --------------------------------------------------- franjas de cine */
+.en-cine > * {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.16s;
+}
+.cine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cine i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 10.5%;
+  background: #080706;
+  animation: franja 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition: transform 0.28s ease-in;
+}
+.cine i:last-child {
+  top: auto;
+  bottom: 0;
+  --de: 100%;
+}
+.cine.sale i {
+  animation: none;
+  transform: translateY(-100%);
+}
+.cine.sale i:last-child {
+  transform: translateY(100%);
+}
+
 /* --------------------------------------------------- repeticion */
 .en-repe > * {
   opacity: 0 !important;

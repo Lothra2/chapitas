@@ -98,6 +98,8 @@ export class UI {
   private calloutTimer = 0;
   private elTip!: HTMLElement;
   private elTiming!: HTMLElement;
+  private elMomento!: HTMLElement;
+  private elCine: HTMLElement | null = null;
   private timingTimer = 0;
   private elRepe: HTMLElement | null = null;
   private elToast!: HTMLElement;
@@ -938,7 +940,8 @@ export class UI {
     this.elTiming = h('div', { class: 'tiempo' });
     const pause = tap(h('div', { class: 'pausa', role: 'button', 'aria-label': 'Pausa' }, h('i'), h('i')), () => this.onPause?.());
     this.elDisco = tap(h('div', { class: 'disco', role: 'button', 'aria-label': 'La música' }, h('i')), () => this.abreDisco());
-    this.lHud.append(this.elScore, this.elPower, this.elCallout, this.elTip, this.elTiming);
+    this.elMomento = h('div', { class: 'momento' });
+    this.lHud.append(this.elScore, this.elPower, this.elCallout, this.elTip, this.elTiming, this.elMomento);
     this.lBot.append(this.elDisco, pause);
     this.elToast = h('div', { class: 'aviso' });
     this.elDbg = h('div', { class: 'dbg hidden' });
@@ -1046,6 +1049,31 @@ export class UI {
     if (!on) return;
     this.elRepe = h('div', { class: 'repe' }, h('i'), h('i'), h('b', null, 'Repetición'), h('small', null, 'toca para seguir'));
     this.lTop.append(this.elRepe);
+  }
+
+  /** Franjas de cine: se quita todo lo que no sea la jugada. */
+  cine(on: boolean): void {
+    this.lHud.classList.toggle('en-cine', on);
+    this.lBot.classList.toggle('en-cine', on);
+    this.lCtl.classList.toggle('en-cine', on);
+    if (on === !!this.elCine) return;
+    if (on) {
+      this.cierraDisco();
+      this.elCine = h('div', { class: 'cine' }, h('i'), h('i'));
+      this.lTop.prepend(this.elCine);
+      return;
+    }
+    const el = this.elCine!;
+    this.elCine = null;
+    el.classList.add('sale');
+    setTimeout(() => el.remove(), 320);
+  }
+
+  /** Lo que se juega en este pitcheo, arriba y latiendo. Vacio lo quita. */
+  momento(text: string, fuerte = false): void {
+    this.elMomento.classList.toggle('on', !!text);
+    this.elMomento.classList.toggle('fuerte', fuerte);
+    if (text) this.elMomento.textContent = text;
   }
 
   timing(text: string, ms = 900): void {

@@ -7,12 +7,14 @@ import type { Gfx } from '../gfx/renderer';
 import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
 import { Atajada } from './atajada';
+import { Suspenso } from './suspenso';
 import { World, TeamDef, Control } from './world';
 import { LUGARES, LugarId, abiertos, lugarValido } from './lugares';
 import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
 import { Rocola } from '../audio/rocola';
 import { SHOTS, closeUp, Shot } from '../gfx/camera';
+import type { Actor } from '../gfx/actor';
 import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
 import { MatchState, newMatch, applyOutcome, batting, fielding, spendPower, inningLabel, RuleEvent } from '../sim/rules';
 import { PITCHES, PITCH_BY_ID, PitchCall, strikeWindow } from '../sim/pitches';
@@ -123,6 +125,7 @@ export class Game {
   private netSalio = 0;
   /** Lo de agarrarla viva. En linea, hasta que paso se sabe lo que hizo la mano del otro. */
   private ata!: Atajada;
+  private susp!: Suspenso;
   private manoHasta = Infinity;
   /** En linea lo escoge quien abre la sala, y vale para los dos. */
   private netMano = false;
@@ -134,6 +137,8 @@ export class Game {
   // la repeticion
   private ultima: { sim: PlaySim; envio: Envio } | null = null;
   /** `tc` es el instante del golpe y `tp` el del premio, si le dio a algo. */
+  /** Primer plano de alguien que se mueve: la camara lo acompana, con calma. */
+  private retrato: { a: Actor; toma: Shot; facing: number; lado: number } | null = null;
   private repe: { tc: number; tp: number; pozo: boolean; parte: 0 | 1 | 2 | 3; luego: () => void } | null = null;
   // el sonido de la calle
   private dicho = new Map<string, number>();
@@ -195,6 +200,8 @@ export class Game {
   private montaMundo(world: World): void {
     this.world = world;
     this.ata = new Atajada(world, this.vp);
+    this.susp?.apaga();
+    this.susp = new Suspenso(this.gfx, this.audio, this.ui, world);
     world.alPasarGuacamayas = () => this.audio.sfx('guacamayas', { gain: 0.55, pan: Math.random() * 0.8 - 0.4, wet: 0.2, delay: 0.4 + Math.random() });
     world.onPaso = (p, f) => {
       const d = this.gfx.camera.position.distanceTo(p);
@@ -212,6 +219,7 @@ export class Game {
   private async muda(id: LugarId): Promise<void> {
     if (!this.cargaLugar || this.mudando) return;
     this.mudando = true;
+    this.susp.apaga();
     this.clearTimers();
     this.sim = null;
     this.envio = null;
@@ -237,6 +245,7 @@ export class Game {
 
   private clearTimers(): void {
     this.timers.length = 0;
+    this.retrato = null;
   }
 
   private applyVolumes(): void {
@@ -330,6 +339,7 @@ export class Game {
     this.clearTimers();
     this.sim = null;
     this.cortaRepe();
+    this.susp.apaga();
     this.net?.close();
     this.net = null;
     this.ui.hudShow(false);
@@ -508,6 +518,7 @@ export class Game {
     this.clearTimers();
     this.sim = null;
     this.cortaRepe();
+    this.susp.apaga();
     this.sideKey = '';
     this.pitchNo = 0;
     this.plan = [];
@@ -603,6 +614,7 @@ export class Game {
     if (m.over) return this.finish();
     this.setSides();
     this.sim = null;
+    this.retrato = null;
     this.evIdx = 0;
     this.acc = 0;
     this.simScale = 1;
@@ -621,6 +633,7 @@ export class Game {
     w.cam.setPush(0);
     this.gfx.post.focusFx.value = 0;
     this.audio.tension(0.25);
+    this.susp.nuevo(m);
     if (m.balls === 0 && m.strikes === 0 && this.pitchNo > 0) this.ponerMusica();
     this.charlaEn = this.clock + 6 + Math.random() * 5;
     this.updateHud();
@@ -639,12 +652,18 @@ export class Game {
     } else {
       this.phase = 'espera';
       w.cam.go(SHOTS.bateador, 0.9);
-      if (this.isLocalHuman(bc)) this.enterBat();
+      // En los grandes, primero se miran a los ojos.
+      const duelo = pc === 'cpu' && !this.ui.discoAbierto ? this.susp.duelo(m, Math.max(0.25, vuelta)) : 0;
+      if (duelo) {
+        this.ui.controlsHide();
+        w.reticles.group.visible = false;
+        this.at(duelo, () => this.enterBat());
+      } else if (this.isLocalHuman(bc)) this.enterBat();
       if (pc === 'cpu') {
         const call = cpuPitch(m, this.diff, this.rng, this.lastPitchId);
         // Si estas cambiando el disco, el pitcher te espera.
         const lanza = (): void => (this.ui.discoAbierto && this.mode === 'cpu' ? this.at(0.4, lanza) : this.startPitch(call, 0));
-        this.at(Math.max(vuelta, this.rng.range(1.2, 2.2)), lanza);
+        this.at(Math.max(vuelta, this.rng.range(1.2, 2.2), duelo && duelo + 0.9), lanza);
       } else if (this.netPending) {
         const p = this.netPending;
         this.netPending = null;
@@ -932,6 +951,7 @@ export class Game {
       const sw = cpuSwing(sim.launch, m, bate, this.rng, sim.tRelease, this.memoria);
       if (sw) sim.queueSwing(sw);
       this.memoria = recuerda(this.memoria, sim.launch);
+      if (!demo) this.susp.sabeDesdeYa(sim, sw, m);
     }
     if (this.netSwing && bc === 'remote') sim.queueSwing(this.netSwing);
     // El pitcher arranca o sigue su impulso.
@@ -980,10 +1000,14 @@ export class Game {
       }
       case 'swing': {
         const power = !!sim.swing?.power;
-        // El silbido llega a lo mas fuerte cuando el palo cruza, no cuando arranca.
+        if (!demo && this.mode !== 'online' && this.isLocalHuman(this.teams[this.batTeam].control)) this.susp.sabeAlSwing(sim, this.match);
+        // El silbido llega a lo mas fuerte cuando el palo cruza, no cuando arranca. Con el
+        // tiempo frenado llega mas tarde y mas grave.
         const son = power ? 'swing_fuerte' : 'swing';
-        const falta = (power ? 0.17 : 0.15) + (1 - this.simScale) * 0.058;
-        this.audio.sfx(son, { gain: g, delay: Math.max(0, falta - this.audio.pico(son)) });
+        const extra = demo ? 0 : this.susp.demora;
+        const rate = extra > 0.15 ? 0.6 : 1;
+        const falta = (power ? 0.17 : 0.15) + (1 - this.simScale) * 0.058 + extra;
+        this.audio.sfx(son, { gain: g, rate, delay: Math.max(0, falta - this.audio.pico(son) / rate) });
         if (sim.swing) w.batterSwing(sim.swing, sim.time);
         break;
       }
@@ -1005,7 +1029,6 @@ export class Game {
         w.fx.spark(e.p!, { x: sim.chapa.v.x, y: sim.chapa.v.y, z: sim.chapa.v.z }, c.quality);
         w.fx.trailStart(clean ? 0xfff2c0 : 0xd8d2c4);
         if (!demo) {
-          this.hitStop = clean ? 0.085 : 0.03;
           w.cam.impact(0.35 + c.quality * 0.8);
           this.gfx.post.flash.value = clean ? 0.3 : 0.1;
           this.audio.tension(0);
@@ -1016,12 +1039,13 @@ export class Game {
           }
           this.ui.controlsHide();
           w.reticles.group.visible = false;
+          // La camara se despega y sigue la chapa.
+          const follow = this.view === 'batter' ? new THREE.Vector3(0.9, 2.5, 4.2) : new THREE.Vector3(2.6, 3.3, -5.5);
+          const persigue = (): void => {
+            if (!sim.chance) w.cam.track(w.chapa.pos, follow, 34);
+          };
+          this.hitStop = this.susp.golpe(e.p!, c.quality, this.view, persigue, !sim.chance);
           if (sim.chance) this.alguienLlega(sim);
-          else {
-            // La camara se despega y sigue la chapa.
-            const follow = this.view === 'batter' ? new THREE.Vector3(0.9, 2.5, 4.2) : new THREE.Vector3(2.6, 3.3, -5.5);
-            w.cam.track(w.chapa.pos, follow, 34);
-          }
           this.gfx.post.focusFx.value = 0;
         }
         w.pitcher?.lookAt(w.chapa.pos, 1);
@@ -1101,6 +1125,7 @@ export class Game {
     const w = this.world;
     w.fx.chorro(p);
     if (demo) return;
+    this.susp.quitate();
     w.cam.impact(0.8);
     for (let i = 0; i < 10; i++) this.at(0.26 + i * 0.3, () => w.cam.impact(0.32 - i * 0.026));
     this.at(0.18, () => {
@@ -1235,6 +1260,7 @@ export class Game {
     const canto = o.premio ? LUGARES[w.lugar].premios[o.premio] : undefined;
     const runs = evs.filter((e) => e.type === 'carrera').reduce((s, e) => s + (e.n ?? 1), 0);
     this.phase = 'muestra';
+    const encima = this.susp.canta(has('fin'));
     this.ui.controlsHide();
     w.reticles.group.visible = false;
     this.gfx.post.focusFx.value = 0;
@@ -1291,14 +1317,19 @@ export class Game {
       const a = who === 'pitcher' ? w.pitcher : w.batter;
       if (!a) return;
       this.at(delay, () => {
-        const head = a.headPoint(new THREE.Vector3());
         const facing = a.root.rotation.y;
+        const lado = who === 'pitcher' ? 0.55 : -0.5;
+        const toma = closeUp(a.headPoint(new THREE.Vector3()), facing, lado, 2.3, 19);
         w.cam.stopTrack();
-        w.cam.go(closeUp(head, facing, who === 'pitcher' ? 0.55 : -0.5, 2.3, 19), 0);
+        w.cam.go(toma, 0, true);
         w.cam.setPush(0.6);
         a.lookAt(w.gfx.camera.position, 0.5);
+        this.retrato = { a, toma, facing, lado };
       });
-      this.at(delay + len, () => w.cam.setPush(0));
+      this.at(delay + len, () => {
+        w.cam.setPush(0);
+        this.retrato = null;
+      });
     };
 
     if (this.teams[bat].control === 'cpu') {
@@ -1424,6 +1455,8 @@ export class Game {
         this.at(1.2, () => w.fx.confetti({ x: FIELD.batterRoot.x + 0.4, y: 3.1, z: FIELD.batterRoot.z }, 2.4, 170));
         benchDo('cheer', 'bien');
         fieldDo('lament', 'mal');
+        // De la chapa volando se corta al que la boto.
+        if (encima) w.cam.go(SHOTS.laBoto, 0);
         cutTo('batter', 1.3, 2.0);
         this.gfx.post.flash.value = 0.5;
         hold = 3.6;
@@ -1437,7 +1470,7 @@ export class Game {
         this.voice('carrera', 'narrador');
       });
     }
-    if (wasView === 'batter' && this.mode !== 'demo' && ['strike_cantado', 'strike_abanicado', 'bola', 'golpeado'].includes(o.type) && !has('ponche')) w.cam.go(SHOTS.bateadorCara, 0.55);
+    if (wasView === 'batter' && this.mode !== 'demo' && ['strike_cantado', 'strike_abanicado', 'bola', 'golpeado'].includes(o.type) && !has('ponche')) w.cam.go(SHOTS.bateadorCara, encima ? 0 : 0.55);
     // El que bateaba ve despues que pitcheo era.
     if (wasView === 'batter' && this.mode !== 'demo') this.ui.callout('Era ' + def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 1900, true);
     // Un jonron se vuelve a ver, siempre.
@@ -1475,6 +1508,7 @@ export class Game {
       return s;
     };
     if (!u?.sim.contact || this.phase !== 'muestra') return luego();
+    this.susp.apaga();
     const copia = rehacer();
     while (!copia.contact && copia.phase !== 'listo') copia.step();
     if (!copia.contact) return luego();
@@ -1594,6 +1628,7 @@ export class Game {
     const w = this.world;
     this.phase = 'final';
     this.clearTimers();
+    this.susp.apaga();
     this.sim = null;
     this.ui.controlsHide();
     this.ui.hudShow(false);
@@ -1866,9 +1901,25 @@ export class Game {
       }
       this.keyAim(dt);
       this.charla();
+      this.sigueRetrato(dt);
       this.stepPitchHold(dt);
       if (this.repe) this.stepRepe(dt);
-      else this.stepSim(dt);
+      else {
+        this.susp.update(dt, this.sim, {
+          fase: this.phase,
+          localBat: this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control) && !this.swung,
+          m: this.match,
+          enLinea: this.mode === 'online',
+          swung: () => {
+            // Ya cruzo el plato: darle al boton ahora no cuenta.
+            this.swung = true;
+            this.ui.controlsHide();
+            this.world.reticles.group.visible = false;
+          },
+        });
+        this.stepSim(dt);
+        this.susp.camara(dt, this.sim);
+      }
     }
     const post = this.gfx.post;
     post.flash.value = Math.max(0, post.flash.value - dtReal * 2.6);
@@ -1884,6 +1935,16 @@ export class Game {
         `${this.gfx.info.name}\n${this.gfx.tier.label} x${this.gfx.renderScale.toFixed(2)} ${this.gfx.pixelSize.join('x')}\nfase ${this.phase} sim ${s ? s.phase + ' t' + s.tick : '-'}\nvista ${this.view} escala ${this.simScale.toFixed(2)}`,
       );
     }
+  }
+
+  /** El que celebra brinca y se agacha: que la cara no se salga del cuadro. */
+  private sigueRetrato(dt: number): void {
+    const r = this.retrato;
+    if (!r) return;
+    const s = closeUp(r.a.headPoint(this.tmpV), r.facing, r.lado, 2.3, 19);
+    const k = 1 - Math.exp(-dt * 4.5);
+    r.toma.pos.lerp(s.pos, k);
+    r.toma.look.lerp(s.look, k * 1.25);
   }
 
   private stepPitchHold(dt: number): void {
@@ -1926,6 +1987,7 @@ export class Game {
     if (mando && sim.time < sim.tRelease) scale = this.ritmoRed(sim);
     const juega = !!this.ata.viva && sim.atajando;
     if (juega) scale = this.ritmoAtajada(sim, dt);
+    else if (!demo) scale = this.susp.ritmo(sim, scale, dt);
     if (this.hitStop > 0) {
       this.hitStop -= dt;
       scale = 0.03;
@@ -1976,7 +2038,7 @@ export class Game {
       if (sim.atajando) this.gfx.post.focusFx.value += (0.9 - this.gfx.post.focusFx.value) * Math.min(1, dt * 7);
     }
     // Donde va a caer: aro en el piso para el que fildea o mira.
-    if (sim.phase === 'en_juego' && sim.chapa.mode === 'air' && !demo && !this.ata.viva) {
+    if (sim.phase === 'en_juego' && sim.chapa.mode === 'air' && !demo && !this.ata.viva && !this.susp.encima) {
       const c = sim.chapa;
       const vy = c.v.y;
       const disc = vy * vy + 2 * GRAVITY * Math.max(0, c.p.y);
@@ -1995,6 +2057,12 @@ export class Game {
       } else if (this.phase === 'vivo' && !this.awaitingResult) {
         this.resolve();
       }
+    } else if (this.phase === 'vivo' && !this.awaitingResult && sim.outcome?.type === 'jonron' && !sim.outcome.premio && (sim.tick - sim.outcome.tick) * DT > 1.25) {
+      // Ya se fue y no le dio a nada mas: se canta sin esperar a que caiga.
+      this.resolve();
+    } else if (this.phase === 'vivo' && !this.awaitingResult && sim.outcome && this.susp.yaSeVio && (sim.tick - sim.outcome.tick) * DT > 0.34) {
+      // La camara ya mostro si entro o no: se canta de una vez.
+      this.resolve();
     }
   }
 

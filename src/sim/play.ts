@@ -219,6 +219,65 @@ export const BRAZADA = 0.95;
 const MANO_V = 9.5;
 const enCalle = (x: number): number => Math.max(-PARED_X, Math.min(PARED_X, x));
 
+/** Lo que va a pasar con este swing, sabido antes de tiempo. */
+export interface Presagio {
+  /** Segundo del golpe o, si no hay, de cuando la chapa pasa por el plato. */
+  t: number;
+  contact: Contact | null;
+  /** Se va por encima de todo, o le da a algo con premio. */
+  sale: boolean;
+  /** Metros que vuela antes de tocar algo. */
+  vuela: number;
+  foul: boolean;
+  /** Que canta el arbitro si no hubo golpe. */
+  type: OutcomeType | null;
+}
+
+/**
+ * Corre la jugada aparte, sin los que fildean, nada mas hasta saber si se va. Con eso el
+ * reloj se puede frenar antes del golpe de los batazos grandes. No decide nada.
+ */
+export function presiente(cfg: PlayConfig, input: SwingInput | null): Presagio {
+  const g = new PlaySim({ ...cfg, fielders: [], mano: null });
+  if (input) g.queueSwing(input);
+  while (!g.contact && !g.outcome && g.tick < 6 / DT) g.step();
+  const k = g.contact;
+  if (!k) return { t: g.tRelease + g.launch.tToPlate, contact: null, sale: false, vuela: 0, foul: false, type: g.outcome?.type ?? null };
+  const out: Presagio = { t: g.time, contact: k, sale: false, vuela: 0, foul: !!g.outcome, type: null };
+  if (out.foul) return out;
+  const c = cloneChapa(g.chapa);
+  const rng = new Rng(mixSeed(cfg.call.seed, 11));
+  const h = DT / 4;
+  let toco = false;
+  for (let i = 0; i < 3 / h; i++) {
+    const z = c.p.z;
+    const imp = stepWorld(c, h, cfg.stage, rng, null);
+    if (!toco) out.vuela = Math.hypot(c.p.x, c.p.z);
+    if (imp) {
+      if (!toco) out.foul = !isFair(imp.p);
+      if (out.foul) break;
+      // Pegar en una pared y embarcarse despues de la raya tambien es botarla.
+      if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > PERDIDA_X)) {
+        out.sale = imp.p.z <= FIELD.lines.jonron;
+        break;
+      }
+      if (imp.kind === 'carro' || (imp.kind === 'piso' && c.p.z > FIELD.lines.triple)) break;
+      toco = true;
+      continue;
+    }
+    if (toco) continue;
+    if (z > FIELD.lines.jonron && c.p.z <= FIELD.lines.jonron && isFair(c.p)) {
+      out.sale = true;
+      break;
+    }
+    if (cfg.stage.landmarks.some((l) => dist(c.p, l.p) < l.r)) {
+      out.sale = true;
+      break;
+    }
+  }
+  return out;
+}
+
 export class PlaySim {
   readonly cfg: PlayConfig;
   readonly launch: Launch;
@@ -437,7 +496,7 @@ export class PlaySim {
       this.finish('foul', 0, { contact: hit }, 1.6);
       return;
     }
-    this.planFielding();
+    if (this.fielders.length) this.planFielding();
   }
 
   // ---------------------------------------------------------- en juego

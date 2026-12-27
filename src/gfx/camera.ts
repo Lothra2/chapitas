@@ -49,6 +49,8 @@ export const SHOTS = {
   repeA2: shot(2.2, 1.12, -0.85, -0.26, 0.96, -0.1, 28, 3.1, 3.4, 1.0),
   /** ...y desde la calle, bajita, con la chapa pasando por encima. */
   repeB: shot(1.95, 0.55, -16.8, -0.25, 1.75, 0, 20, 17, 60, 0.4),
+  /** La boto: de frente al que bateo, entero, con el palo y la calle atras. */
+  laBoto: shot(1.35, 0.95, -4.4, -0.72, 1.1, 0.5, 20.5, 5.3, 3, 0.9, 0.8, -0.3),
   /** Reventaron el pozo: bajita y de cerca, para que el chorro se vea contra el cielo... */
   pozo: shot(-3.2, 1.2, -29.2, -0.55, 3.9, -40.3, 50, 12, 70, 0.3, 0.15),
   pozo2: shot(-2.7, 1.05, -30.4, -0.6, 4.7, -40.3, 52, 11, 70, 0.3, 0.15),
@@ -162,7 +164,8 @@ export class CameraDirector {
       this.cur.look.copy(this.followLook);
       if (this.followPos) this.cur.pos.lerp(this.followPos, Math.min(1, dt * 2.2));
       this.cur.fov += (this.followFov - this.cur.fov) * Math.min(1, dt * 2.5);
-      const d = this.cur.pos.distanceTo(this.followLook);
+      // Mas alla de esto el foco ya no se corre: la calle tiene que seguir leyendose.
+      const d = Math.min(20, this.cur.pos.distanceTo(this.followLook));
       this.cur.focus = (this.cur.focus ?? d) + (d - (this.cur.focus ?? d)) * Math.min(1, dt * 4);
       this.cur.range = 60;
       this.cur.bokeh = 0.5;

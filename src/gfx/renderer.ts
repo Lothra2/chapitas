@@ -42,7 +42,9 @@ import type { Tier } from '../core/settings';
 import { menor } from '../core/motor';
 import { camaraCorto, trackCamera } from './motion';
 import { Paso } from '../core/paso';
-import { Air, volumen, lensBlur, lensAt, motionTiles, motionResolve } from './air';
+import { Air, volumen, lensBlur, lensAt, motionTiles, motionResolve, calima } from './air';
+import { Cine, porElLente, destello, animo } from './cine';
+import type { StageGeom } from '../sim/field';
 
 type Node = any;
 
@@ -162,6 +164,10 @@ export class Gfx {
     flash: uniform(0) as any,
     shutter: uniform(0.8) as any,
   };
+  /** Lo que le pasa al lente en los momentos grandes. */
+  readonly cine = new Cine();
+  /** Las casas de este lugar: saben si tapan el sol. */
+  geom: StageGeom | null = null;
   /** Aire y luz que manda en el escenario, sol o farol. Los pone el cargador de la calle. */
   air: Air | null = null;
   clave: THREE.DirectionalLight | THREE.SpotLight | null = null;
@@ -335,9 +341,12 @@ export class Gfx {
     const tiles = t.motion && vel ? motionTiles(vel, 24) : null;
 
     // Una sola pasada a resolucion completa junta movimiento, lente y rayos de sol.
+    const cine = this.cine;
+    const camW: Node = uniform(camera.matrixWorld);
     const joined: Node = Fn(() => {
-      const uvn: Node = uv();
-      const c: Node = (tiles ? motionResolve(src, vel, tiles, distAt, post.shutter as Node, t.traa ? 15 : 11) : src.sample(uvn)).toVar();
+      // El asfalto caliente dobla la luz de lo que se ve a ras de piso, lejos.
+      const uvn: Node = t.dof ? uv().add(calima(uv(), depth, projInv, camW, cine.calor)).toVar() : uv();
+      const c: Node = (tiles ? motionResolve(src, vel, tiles, distAt, post.shutter as Node, t.traa ? 15 : 11, uvn) : src.sample(uvn)).toVar();
       const rgb: Node = c.rgb.toVar();
       if (lens) {
         const l: Node = lensAt(lens, uvn).toVar();
@@ -351,12 +360,13 @@ export class Gfx {
       full.name = 'junta';
       const b: Node = bloom(full, 0.32, 0.6, 1.0);
       b.strength = post.bloomStrength;
-      hdr = full.add(b);
+      hdr = porElLente(full, cine, t.traa ? 14 : 9).add(b.rgb).add(destello(cine));
+      hdr = vec4(hdr, 1);
     } else hdr = joined;
 
     // Del rango alto al de pantalla: curva de tono y sRGB.
     let ldr: Node = renderOutput(hdr);
-    ldr = grade(ldr, post, t.grain);
+    ldr = grade(ldr, post, cine, t.grain);
     if (!t.traa && t.msaa === 0) ldr = fxaa(ldr);
     pipeline.outputNode = ldr;
     this.pipeline = pipeline;
@@ -396,6 +406,8 @@ export class Gfx {
       if (this.paso.ahogado) this.ahogado = true;
     }
     this.pupila(Math.min(0.1, frameMs / 1000));
+    if (camaraCorto()) this.cine.corta();
+    this.cine.update(Math.min(0.05, frameMs / 1000), this.camera, this.sol, this.geom);
     trackCamera(this.camera);
     if (this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
@@ -413,7 +425,7 @@ export class Gfx {
 }
 
 /** Paso 12: el color final. Sombras frias, luces calidas, vineta, grano. */
-function grade(c: Node, post: PostControls, grain: boolean): Node {
+function grade(c: Node, post: PostControls, cine: Cine, grain: boolean): Node {
   let rgb: Node = c.rgb;
   const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   // Tinte partido: azul verdoso abajo, mango arriba.
@@ -430,6 +442,7 @@ function grade(c: Node, post: PostControls, grain: boolean): Node {
   const edge = smoothstep(0.22, 0.62, d);
   const l2 = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   rgb = mix(rgb, vec3(l2), edge.mul(fx).mul(0.75));
+  rgb = animo(rgb, cine, d);
   // Vineta.
   const vig = smoothstep(0.3, 0.95, d).mul((post.vignette as Node).add(fx.mul(0.4)));
   rgb = rgb.mul(float(1).sub(vig));

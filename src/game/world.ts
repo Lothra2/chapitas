@@ -71,6 +71,8 @@ export class World {
   private propProbe = new ProbeLight();
   private chapaProbe = new ProbeLight();
   private paloProbe = new ProbeLight();
+  /** La camara va pegada a la chapa, 0 a 1: ahi se ve sola, sin el brillo que la marca de lejos. */
+  cerca = 0;
   /** La chapa descansando dentro de la gavera despues de un strike. */
   private rattle = 0;
   private rattleFrom = new THREE.Vector3();
@@ -147,6 +149,8 @@ export class World {
     const tope = antes ? 0.78 : 0.45;
     const stage = await loadStage(gfx, lugar, base, (f) => onProgress(0.05 + f * tope, 'Barriendo la calle'));
     gfx.copia(LUGARES[lugar].imagen);
+    gfx.geom = stage.geom;
+    gfx.cine.solColor.value.set(stage.sunColor.r, stage.sunColor.g, stage.sunColor.b);
     if (!antes) onProgress(0.52, 'Buscando a los panas');
     const db = antes ? antes.db : (await Promise.all([loadAnims(base), cargaGente()]))[0];
     const w = new World(gfx, lugar, stage, db, antes?.fx ?? null);
@@ -749,7 +753,7 @@ export class World {
         this.fx.trailPoint(p, Math.hypot(c.v.x, c.v.y, c.v.z));
       }
       this.chapaProbe.update(this.stage.probes, this.chapa.pos.x, Math.max(0.3, this.chapa.pos.y), this.chapa.pos.z, dt);
-      this.chapa.present(cam, this.stage.luzEn(this.chapa.pos), c.mode === 'air' ? 1.25 : 0.9, c.mode === 'air' ? 1 : 0.3, dt);
+      this.chapa.present(cam, this.stage.luzEn(this.chapa.pos), (c.mode === 'air' ? 1.25 : 0.9) * (1 - 0.5 * this.cerca), (c.mode === 'air' ? 1 : 0.3) * (1 - 0.9 * this.cerca), dt);
     } else if (!this.heldBy) this.chapa.visible = false;
 
     this.jugada = sim;

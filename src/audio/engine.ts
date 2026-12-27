@@ -94,7 +94,7 @@ interface Sonando {
 const YA_OIDAS = 10;
 
 /** Donde esta el golpe dentro de cada archivo, para que caiga a tiempo. */
-const PICO: Record<string, number> = { swing: 0.11, swing_fuerte: 0.15, lanzamiento: 0.09 };
+const PICO: Record<string, number> = { swing: 0.11, swing_fuerte: 0.15, lanzamiento: 0.09, lento_sale: 0.45, pasa_chapa: 0.5, barrido: 0.35 };
 /** Tramo util de los que empiezan callados. */
 const DESDE: Record<string, number> = { alarma_carro: 0.5 };
 /** Cuanto eco lleva cada familia si nadie dice otra cosa. */
@@ -105,7 +105,10 @@ const ECO: [RegExp, number][] = [
   [/^(atrapada|fildeada)/, 0.26],
   [/^(swing|lanzamiento)/, 0.12],
   [/^poder_/, 0.4],
+  [/^gente_/, 0.3],
 ];
+/** Lo que no pasa en la calle sino en la pelicula: se oye limpio aunque el tiempo este frenado. */
+const DE_CINE = /^(latido|lento_|cine_|barrido|ui_|zumbido|pasa_chapa|chapa_gira)/;
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -127,6 +130,16 @@ export class AudioEngine {
   private enElCarro = false;
   private radioPan: StereoPannerNode | null = null;
   private eco!: GainNode;
+  /** Todo lo que suena en la calle pasa por aqui: con el tiempo frenado se oye como debajo del agua. */
+  private calle!: BiquadFilterNode;
+  /** La musica se hunde con el tiempo. */
+  private musicLento!: GainNode;
+  /** Los sonidos de la pelicula. */
+  private cine!: GainNode;
+  private lentoV = 0;
+  /** Los que suenan en bucle mientras alguien los pida. */
+  private lazos = new Map<string, { src: AudioBufferSourceNode; g: GainNode; p: StereoPannerNode | null }>();
+  private pidiendo = new Map<string, { gain: number; rate: number; pan: number }>();
   private gentePan: StereoPannerNode | null = null;
   private analyser!: AnalyserNode;
   private anaBuf: Uint8Array<ArrayBuffer> = new Uint8Array(256);
@@ -337,19 +350,30 @@ export class AudioEngine {
     this.musicFilter.frequency.value = 20000;
     this.musicFilter.Q.value = 0.6;
     this.frente = gain(this.enElCarro ? 0 : 1);
-    this.musicBus.connect(this.musicFilter).connect(this.musicDuck).connect(this.frente).connect(this.master);
+    this.musicLento = gain();
+    this.musicBus.connect(this.musicFilter).connect(this.musicLento).connect(this.musicDuck).connect(this.frente).connect(this.master);
+    this.calle = ctx.createBiquadFilter();
+    this.calle.type = 'lowpass';
+    this.calle.frequency.value = 20000;
+    this.calle.Q.value = 0.8;
+    this.calle.connect(this.master);
+    this.cine = gain();
+    this.cine.connect(this.master);
+    this.lazos.clear();
+    this.pidiendo.clear();
+    this.lentoV = 0;
 
     // El eco: las dos aceras, la fachada del fondo y la cola corta del callejon.
     const conv = ctx.createConvolver();
     conv.normalize = false;
     conv.buffer = this.callejon(ctx);
     this.eco = gain();
-    this.eco.connect(conv).connect(this.master);
+    this.eco.connect(conv).connect(this.calle);
 
     this.sfxBus = gain();
-    this.sfxBus.connect(this.master);
+    this.sfxBus.connect(this.calle);
     this.ambBus = gain();
-    this.ambBus.connect(this.master);
+    this.ambBus.connect(this.calle);
 
     // La changa del carro: suena por parlante, no por estudio.
     this.radioBus = gain();
@@ -362,7 +386,7 @@ export class AudioEngine {
     lp.frequency.value = f.lowpass;
     this.radioPan = pan();
     const r1 = this.radioBus.connect(hp).connect(lp);
-    (this.radioPan ? r1.connect(this.radioPan) : r1).connect(this.master);
+    (this.radioPan ? r1.connect(this.radioPan) : r1).connect(this.calle);
     const envR = gain(0.3);
     lp.connect(envR).connect(this.eco);
     // La cancion por el carro: cornetas grandes en la maleta, con bajo y sin brillo.
@@ -379,7 +403,7 @@ export class AudioEngine {
     tapa.type = 'lowpass';
     tapa.frequency.value = 2900;
     const c1 = this.musicDuck.connect(this.cornetas).connect(caja).connect(bajo).connect(tapa);
-    (this.radioPan ? c1.connect(this.radioPan) : c1).connect(this.master);
+    (this.radioPan ? c1.connect(this.radioPan) : c1).connect(this.calle);
     const envC = gain(0.4);
     tapa.connect(envC).connect(this.eco);
 
@@ -391,7 +415,7 @@ export class AudioEngine {
     const gb = this.lanes.gente.bus;
     gb.connect(this.analyser);
     this.gentePan = pan();
-    (this.gentePan ? gb.connect(this.gentePan) : gb).connect(this.master);
+    (this.gentePan ? gb.connect(this.gentePan) : gb).connect(this.calle);
     const envG = gain(0.45);
     gb.connect(envG).connect(this.eco);
     this.applyVolumes();
@@ -449,6 +473,7 @@ export class AudioEngine {
     this.musicBus.gain.setTargetAtTime(v.music * 0.62, t, 0.05);
     this.radioBus.gain.setTargetAtTime(v.music * 0.8, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(v.sfx, t, 0.05);
+    this.cine.gain.setTargetAtTime(v.sfx, t, 0.05);
     this.eco.gain.setTargetAtTime(Math.max(v.sfx, v.voices), t, 0.05);
     this.ambBus.gain.setTargetAtTime(v.sfx * 0.55, t, 0.05);
     this.lanes.narrador.bus.gain.setTargetAtTime(v.voices * 1.1, t, 0.05);
@@ -630,14 +655,80 @@ export class AudioEngine {
         p.pan.value = Math.max(-1, Math.min(1, o.pan));
         node = node.connect(p);
       }
-      node.connect(this.sfxBus);
-      if (wet > 0) {
+      const cine = DE_CINE.test(name);
+      node.connect(cine ? this.cine : this.sfxBus);
+      if (wet > 0 && !cine) {
         const s = ctx.createGain();
         s.gain.value = wet;
         node.connect(s).connect(this.eco);
       }
       src.start(Math.max(when, ctx.currentTime), o.offset ?? DESDE[name] ?? 0);
     });
+  }
+
+  /**
+   * Un sonido que se queda mientras lo pidan, como el zumbido de la chapa girando.
+   * En cero se apaga solo.
+   */
+  lazo(name: string, gain: number, rate = 1, pan = 0): void {
+    const ctx = this.ctx;
+    const e = this.man.sfx[name];
+    if (!ctx || !e) return;
+    const l = this.lazos.get(name);
+    const t = ctx.currentTime;
+    if (l) {
+      l.g.gain.setTargetAtTime((e.gain ?? 1) * gain, t, 0.05);
+      l.src.playbackRate.setTargetAtTime(rate, t, 0.05);
+      l.p?.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), t, 0.05);
+      if (gain <= 0) {
+        this.lazos.delete(name);
+        this.parar(l.src, 400);
+      }
+      return;
+    }
+    const ya = this.pidiendo.has(name);
+    if (gain <= 0) {
+      this.pidiendo.delete(name);
+      return;
+    }
+    this.pidiendo.set(name, { gain, rate, pan });
+    if (ya) return;
+    const file = e.file ?? e.variants?.[0];
+    if (!file) return;
+    void this.load(file).then((buf) => {
+      const q = this.pidiendo.get(name);
+      this.pidiendo.delete(name);
+      if (!buf || !q || this.ctx !== ctx) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      if (e.loop) {
+        src.loopStart = e.loop.start;
+        src.loopEnd = e.loop.end;
+      }
+      src.playbackRate.value = q.rate;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.gain.setTargetAtTime((e.gain ?? 1) * q.gain, ctx.currentTime, 0.05);
+      const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (p) p.pan.value = Math.max(-1, Math.min(1, q.pan));
+      const n = src.connect(g);
+      (p ? n.connect(p) : n).connect(DE_CINE.test(name) ? this.cine : this.sfxBus);
+      src.start();
+      this.lazos.set(name, { src, g, p });
+    });
+  }
+
+  /** El tiempo se frena: la calle se oye por debajo del agua y la musica se hunde. 0 es normal, 1 casi parado. */
+  lento(k: number): void {
+    if (!this.ctx || Math.abs(k - this.lentoV) < 0.02) return;
+    const sube = k > this.lentoV;
+    this.lentoV = k < 0.02 ? 0 : k;
+    const t = this.ctx.currentTime;
+    const c = sube ? 0.05 : 0.11;
+    this.calle.frequency.setTargetAtTime(20000 * Math.pow(0.024, this.lentoV), t, c);
+    this.musicLento.gain.setTargetAtTime(1 - 0.72 * this.lentoV, t, c);
+    this.musicFilter.frequency.setTargetAtTime(this.brillo(), t, c);
   }
 
   /** Baja la musica un rato. Si ya estaba mas abajo, manda la mas honda. */
@@ -862,7 +953,7 @@ export class AudioEngine {
   private brillo(): number {
     const cantada = !!this.man.music[this.curMusic?.name ?? this.wantMusic ?? '']?.cancion;
     const v = cantada ? Math.max(0, this.tensionV - 0.25) * 0.85 : this.tensionV;
-    return 20000 * Math.pow(0.03, v);
+    return 20000 * Math.pow(0.03, Math.max(v, this.lentoV * 1.05));
   }
 
   /** 0 = musica abierta, 1 = tapada y baja: el momento antes del lanzamiento. */

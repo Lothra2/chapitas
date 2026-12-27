@@ -335,6 +335,28 @@ export function volumen(
   return { tex, at };
 }
 
+/**
+ * El calor que sube del asfalto: lo que se ve a ras de piso y de lejos se dobla un
+ * pelo, como en una calle a pleno sol. Devuelve cuanto hay que correr la lectura.
+ */
+export function calima(uvn: Node, depth: Node, projInv: Node, camW: Node, fuerza: Node): Node {
+  return Fn(() => {
+    const vp: Node = getViewPosition(uvn, depth.sample(uvn).r, projInv).toVar();
+    const lejos: Node = length(vp).toVar();
+    const alto: Node = camW.mul(vec4(vp, 1)).y.toVar();
+    const k: Node = smoothstep(15, 44, lejos).mul(float(1).sub(smoothstep(70, 130, lejos))).mul(float(1).sub(smoothstep(0.1, 2.6, alto))).mul(fuerza).toVar();
+    const off: Node = vec2(0).toVar();
+    If(k.greaterThan(0.01), () => {
+      const f: Node = uvn.y.mul(210).toVar();
+      const t: Node = time;
+      const a: Node = sin(f.sub(t.mul(5.1)).add(sin(uvn.x.mul(38).add(t.mul(1.3))).mul(1.7)));
+      const b: Node = sin(f.mul(0.57).sub(t.mul(3.7)).add(sin(uvn.x.mul(61).sub(t.mul(0.9))).mul(1.2)));
+      off.assign(vec2(a.add(b.mul(0.8)).mul(0.00062), b.mul(0.00042)).mul(k));
+    });
+    return off;
+  })();
+}
+
 // ------------------------------------------------------ desenfoque de lente
 
 export interface LensUniforms {
@@ -475,9 +497,9 @@ export function motionTiles(vel: Node, tile: number): Node {
 }
 
 /** Color del pixel con su desenfoque de movimiento. `shutter` 1 = todo el recorrido del cuadro. */
-export function motionResolve(color: Node, vel: Node, tiles: Node, distAt: (uvn: Node) => Node, shutter: Node, taps: number): Node {
+export function motionResolve(color: Node, vel: Node, tiles: Node, distAt: (uvn: Node) => Node, shutter: Node, taps: number, donde: Node = uv()): Node {
   return Fn(() => {
-    const uvn: Node = uv();
+    const uvn: Node = donde;
     const size: Node = vec2(textureSize(color, 0)).toVar();
     const c0: Node = color.sample(uvn).toVar();
     // Se corre un poco la lectura del cuadro vecino para que no se vea la cuadricula.

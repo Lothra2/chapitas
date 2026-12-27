@@ -409,7 +409,7 @@ export class Fx {
         const side = tan.cross(view).normalize();
         const f = Math.max(0, 1 - (this.time - t) / dura);
         const d = view.length();
-        const w = (0.006 + 0.016 * f) * Math.max(0.75, d * 0.17);
+        const w = (0.006 + 0.016 * f) * Math.max(0.2, Math.min(0.75, d * 0.24), d * 0.17);
         const L = p.clone().addScaledVector(side, w);
         const R = p.clone().addScaledVector(side, -w);
         const a = f * f * (0.45 + 0.55 * this.estela) * k;
