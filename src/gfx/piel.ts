@@ -58,8 +58,13 @@ function detalle(m: any): void {
   const blanco = smoothstep(float(0.028), float(0.036), iris);
   // Sombra del parpado: lo que mira hacia arriba queda tapado.
   const tapa = smoothstep(float(-0.1), float(0.62), (normalWorld as Node).y).mul(0.62).oneMinus();
-  const tonoOjo = mix(vec3(1.25, 1.2, 1.15), vec3(0.6, 0.56, 0.53), blanco).mul(tapa);
-  const tono = mix(mix(vec3(1), tonoOjo, ojo), vec3(0.5, 0.42, 0.4), boca);
+  // El iris va bastante mas oscuro que el blanco: si se parecen, de lejos el ojo es una mancha clara.
+  const tonoOjo = mix(vec3(0.62, 0.53, 0.47), vec3(0.5, 0.465, 0.44), blanco).mul(tapa);
+  // Al sol el pelo negro sigue siendo negro, igual que la raiz pintada en la piel. La gorra va en
+  // el mismo material y se reconoce porque si tiene color.
+  const c: Node = (materialColor as Node).rgb;
+  const gorra = smoothstep(float(0.05), float(0.12), c.r.max(c.g).max(c.b).sub(c.r.min(c.g).min(c.b)));
+  const tono = mix(mix(mix(vec3(0.5, 0.46, 0.43), vec3(1), gorra), tonoOjo, ojo), vec3(0.5, 0.42, 0.4), boca);
   m.colorNode = (materialColor as Node).mul(vec4(tono, 1));
   especular(m, () => mix(float(1), float(0.4), ojo.add(boca).clamp(0, 1)), null);
 }

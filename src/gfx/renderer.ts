@@ -44,6 +44,7 @@ import { camaraCorto, trackCamera } from './motion';
 import { Paso } from '../core/paso';
 import { Air, volumen, lensBlur, lensAt, motionTiles, motionResolve, calima } from './air';
 import { Cine, porElLente, destello, animo } from './cine';
+import { MARGEN } from './lighting';
 import type { StageGeom } from '../sim/field';
 
 type Node = any;
@@ -456,7 +457,7 @@ export class Gfx {
     };
   }
 
-  private sombraEntera: { l: number; r: number; t: number; b: number; bias: number; normal: number } | null = null;
+  private sombraEntera: { l: number; r: number; t: number; b: number; bias: number; normal: number; gente: [number, number] } | null = null;
 
   /**
    * Junta todo el mapa de sombra del sol alrededor de un punto, para una toma muy de
@@ -473,13 +474,15 @@ export class Gfx {
       Object.assign(c, { left: e.l, right: e.r, top: e.t, bottom: e.b });
       s.bias = e.bias;
       s.normalBias = e.normal;
+      [MARGEN.normal.value, MARGEN.fondo.value] = e.gente;
       this.sombraEntera = null;
     } else {
-      this.sombraEntera ??= { l: c.left, r: c.right, t: c.top, b: c.bottom, bias: s.bias, normal: s.normalBias };
+      this.sombraEntera ??= { l: c.left, r: c.right, t: c.top, b: c.bottom, bias: s.bias, normal: s.normalBias, gente: [MARGEN.normal.value, MARGEN.fondo.value] };
       const q = p.clone().applyMatrix4(c.matrixWorldInverse);
       Object.assign(c, { left: q.x - radio, right: q.x + radio, top: q.y + radio, bottom: q.y - radio });
       s.bias = -0.00002;
       s.normalBias = 0.0012;
+      MARGEN.normal.value = MARGEN.fondo.value = 0;
     }
     c.updateProjectionMatrix();
     s.needsUpdate = true;

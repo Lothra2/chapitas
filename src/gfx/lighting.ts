@@ -17,6 +17,7 @@ import {
   normalWorld,
   normalView,
   positionViewDirection,
+  positionWorld,
   cameraWorldMatrix,
   roughness,
   clearcoatRoughness,
@@ -244,6 +245,13 @@ export class ProbeLight {
  */
 export const RELLENO = uniform(0.62);
 
+/**
+ * Lo que se le descuenta al margen de la sombra del sol cuando cae sobre la gente, en metros.
+ * Un solo mapa cubre la calle entera y el piso pide un margen de varios centimetros. En un
+ * cuerpo eso es demasiado: el sol de atras se cuela por el cuello y los pliegues de la ropa.
+ */
+export const MARGEN = { normal: uniform(0), fondo: uniform(0) };
+
 /** Material de algo que se mueve: luz ambiente de sonda mas reflejo del cielo. */
 export function dynamicMaterial(src: THREE.Material, probe: ProbeLight, L: StageLight, relleno = false): THREE.Material {
   const m: any = (src as any).isNodeMaterial ? src.clone() : toNodeMaterial(src);
@@ -256,6 +264,7 @@ export function dynamicMaterial(src: THREE.Material, probe: ProbeLight, L: Stage
     irr = irr.add(media.mul(vec3(1.12, 1.0, 0.86)).mul(haciaCam.mul(haciaCam).mul(0.75).add(0.25)).mul(alSol).mul(RELLENO));
   }
   m.lightMapNode = irr;
+  if (relleno) m.receivedShadowPositionNode = (positionWorld as any).sub((normalWorld as any).mul(MARGEN.normal)).sub((L.sol as any).mul(MARGEN.fondo));
   if (L.env) m.setupEnvironment = () => new SpecEnvNode(L.env!, probe.occ, L.envIntensity);
   return m;
 }

@@ -7,7 +7,7 @@ import { vec3, uniform, positionWorld } from 'three/tsl';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Gfx } from './renderer';
 import { Air, AirOpts } from './air';
-import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson, RELLENO } from './lighting';
+import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson, RELLENO, MARGEN } from './lighting';
 import { Farol, FarolJson, luzDeFarol } from './farol';
 import { bota, sueltaCopia } from './memoria';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
@@ -361,6 +361,7 @@ function setupFarol(gfx: Gfx, farol: Farol, group: THREE.Group, j: FarolJson): v
   // Cada farol trae su cono: siempre es una luz nueva.
   const luz = luzDeFarol(farol, Math.min(...gfx.tier.shadow));
   farol.amarra(j.nodo ? group.getObjectByName(j.nodo) : null);
+  MARGEN.normal.value = MARGEN.fondo.value = 0;
   ponClave(gfx, luz);
 }
 
@@ -416,6 +417,10 @@ function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 2.2;
+  // A la gente le basta con lo que mide un punto del mapa.
+  const punto = Math.max((cam.right - cam.left) / sun.shadow.mapSize.x, (cam.top - cam.bottom) / sun.shadow.mapSize.y);
+  MARGEN.normal.value = Math.max(0, sun.shadow.normalBias - punto * 0.6);
+  MARGEN.fondo.value = Math.max(0, -sun.shadow.bias * (cam.far - cam.near) - punto * 0.9);
   sun.shadow.needsUpdate = true;
 }
 

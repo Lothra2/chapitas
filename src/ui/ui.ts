@@ -1344,9 +1344,17 @@ export class UI {
     this.padLabel = label;
     this.cartas = cards;
     this.lCtl.append(zone, cards, pad);
+    const orillas = () => {
+      cards.classList.toggle('al-inicio', cards.scrollLeft < 4);
+      cards.classList.toggle('al-final', cards.scrollLeft > cards.scrollWidth - cards.clientWidth - 4);
+    };
+    cards.addEventListener('scroll', orillas, { passive: true });
     const on = els.get(o.selected);
     // Se centra a mano: scrollIntoView tambien arrastra a los contenedores de afuera.
-    if (on) requestAnimationFrame(() => (cards.scrollLeft = on.offsetLeft - (cards.clientWidth - on.offsetWidth) / 2));
+    requestAnimationFrame(() => {
+      if (on) cards.scrollLeft = on.offsetLeft - (cards.clientWidth - on.offsetWidth) / 2;
+      orillas();
+    });
   }
 
   /** Aro del boton de lanzar: 0..100 y un texto corto. */

@@ -1835,8 +1835,17 @@ body {
   padding: calc(var(--u) * 2) calc(var(--u) * 1) calc(var(--u) * 1.6);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  mask-image: linear-gradient(90deg, transparent 0, #000 3%, #000 94%, transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 3%, #000 94%, transparent 100%);
+  /* La orilla se desvanece solo si por ese lado quedan mas cartas. */
+  --izq: transparent;
+  --der: transparent;
+  mask-image: linear-gradient(90deg, var(--izq) 0, #000 3%, #000 94%, var(--der) 100%);
+  -webkit-mask-image: linear-gradient(90deg, var(--izq) 0, #000 3%, #000 94%, var(--der) 100%);
+}
+.cartas.al-inicio {
+  --izq: #000;
+}
+.cartas.al-final {
+  --der: #000;
 }
 .cartas {
   transition: transform 0.28s cubic-bezier(0.3, 0, 0.6, 1), opacity 0.2s;
