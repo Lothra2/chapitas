@@ -123,6 +123,8 @@ export type Expression =
   | 'concentrado'
   | 'esfuerzo'
   | 'sonrisa'
+  | 'risa'
+  | 'festejo'
   | 'burla'
   | 'grito'
   | 'rabia'
@@ -134,13 +136,22 @@ const EXPRESSIONS: Record<Expression, Record<string, number>> = {
   neutro: {},
   concentrado: { browDown: 0.5, squint: 0.4 },
   esfuerzo: { grit: 0.95, browDown: 0.85, squint: 0.65 },
-  sonrisa: { smile: 0.85, browUp: 0.2, squint: 0.2 },
+  sonrisa: { smile: 1.08, browUp: 0.24, squint: 0.3 },
+  risa: { smile: 1.05, mouthOpen: 0.5, squint: 0.6, browUp: 0.16 },
+  festejo: { mouthWide: 0.72, smile: 0.8, squint: 0.35, browUp: 0.45 },
   burla: { smirkL: 0.95, browUp: 0.45, squint: 0.15 },
   grito: { mouthWide: 1, browUp: 0.5 },
   rabia: { frown: 0.8, browDown: 0.95, grit: 0.45 },
   sorpresa: { mouthOpen: 0.65, browUp: 0.95 },
   chu: { mouthO: 1, browDown: 0.35, squint: 0.2 },
   pena: { frown: 0.7, browUp: 0.55, blinkL: 0.25, blinkR: 0.25 },
+};
+
+/** Lo que late mientras dura el gesto: el ja ja ja, el grito que sube y baja. */
+const LATE: Partial<Record<Expression, { hz: number; rafaga: number; m: Record<string, number> }>> = {
+  risa: { hz: 4.7, rafaga: 0.42, m: { mouthOpen: -0.36, squint: 0.18, browUp: 0.1 } },
+  festejo: { hz: 1.5, rafaga: 0, m: { mouthWide: -0.38, smile: 0.2 } },
+  grito: { hz: 1.9, rafaga: 0, m: { mouthWide: -0.3 } },
 };
 
 const TICS: Record<string, number>[] = [
@@ -165,6 +176,8 @@ class Face {
   private cur = new Map<string, number>();
   private vel = new Map<string, number>();
   private goal: Record<string, number> = {};
+  private cual: Expression = 'neutro';
+  private reloj = Math.random() * 9;
   private blinkT = 1.5 + Math.random() * 3;
   private blink = 0;
   private blinkPhase = 0;
@@ -199,6 +212,7 @@ class Face {
   /** Cambia el gesto. Con `hold`, vuelve a `after` cuando pasa ese tiempo. */
   set(e: Expression, hold = 0, after: Expression = 'neutro'): void {
     this.goal = EXPRESSIONS[e];
+    this.cual = e;
     this.holdT = hold;
     this.after = after;
   }
@@ -211,8 +225,12 @@ class Face {
     if (!this.has) return;
     if (this.holdT > 0) {
       this.holdT -= dt;
-      if (this.holdT <= 0) this.goal = EXPRESSIONS[this.after];
+      if (this.holdT <= 0) this.goal = EXPRESSIONS[(this.cual = this.after)];
     }
+    this.reloj += dt;
+    const L = LATE[this.cual];
+    // La risa viene por rafagas, con su pausa para agarrar aire.
+    const late = L ? (0.5 - 0.5 * Math.cos(this.reloj * L.hz * Math.PI * 2)) * (L.rafaga ? Math.min(1, Math.max(0, 0.5 + 1.6 * Math.sin(this.reloj * L.rafaga * Math.PI * 2))) : 1) : 0;
     // Parpadeo: cierra rapido, abre mas lento. A veces doble.
     this.blinkT -= dt;
     if (this.blinkT <= 0 && this.blinkPhase === 0) {
@@ -248,6 +266,7 @@ class Face {
       this.cur.set(n, x);
       this.vel.set(n, v);
       let out = x;
+      if (L?.m[n]) out += L.m[n] * late * Math.min(1, x / Math.max(0.1, this.goal[n] ?? 0.1));
       if (n === 'blinkL' || n === 'blinkR') out = Math.max(out + this.baja * 0.34 * (1 - out), this.blink);
       const list = this.targets.get(n);
       if (list) for (const t of list) t.mesh.morphTargetInfluences![t.index] = Math.min(1.2, Math.max(0, out));

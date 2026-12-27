@@ -177,6 +177,8 @@ export class Gfx {
   exposure = 1;
   /** Hacia donde queda el sol. La pupila de la camara se adapta segun lo tenga de frente o de espaldas. */
   sol: THREE.Vector3 | null = null;
+  /** Lo que pide la toma encima de eso, en pasos. */
+  luz = 0;
   private pasos = 0;
   private mira = new THREE.Vector3();
 
@@ -356,7 +358,7 @@ export class Gfx {
     const h = Math.hypot(this.mira.x, this.mira.z) || 1;
     const s = Math.hypot(this.sol.x, this.sol.z) || 1;
     const c = (this.mira.x * this.sol.x + this.mira.z * this.sol.z) / (h * s);
-    const quiere = c > 0 ? 0.14 * c : 0.46 * c;
+    const quiere = (c > 0 ? 0.14 * c : 0.46 * c) + this.luz;
     this.pasos += (quiere - this.pasos) * (camaraCorto() ? 1 : 1 - Math.exp(-dt * 1.8));
     this.renderer.toneMappingExposure = this.exposure * Math.pow(2, this.pasos);
   }

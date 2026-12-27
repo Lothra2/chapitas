@@ -647,7 +647,7 @@ export class Game {
       },
       onPadUp: (r) => this.padUp(r),
     });
-    if (this.tipsPitch < 2) this.ui.tip('Escoge la carta, arrastra para apuntar, hala LANZA y suéltalo cuando el aro cierre');
+    if (this.tipsPitch < 2) this.ui.tip('Escoge la carta, arrastra para apuntar, hala LANZA y suéltalo cuando el aro cierre', true);
     this.tipsPitch++;
   }
 
@@ -1043,19 +1043,22 @@ export class Game {
         who?.rig.rest(0.95);
       });
     };
-    const benchDo = (clip: string, face: 'sonrisa' | 'pena' | 'grito') => {
+    // Entre varios, cada quien pone su cara.
+    const una = <T,>(...x: T[]): T => x[Math.floor(Math.random() * x.length)];
+    const caras: Record<'bien' | 'mal', () => Gesto> = { bien: () => una<Gesto>('festejo', 'festejo', 'risa', 'sonrisa'), mal: () => una<Gesto>('pena', 'pena', 'rabia', 'sorpresa') };
+    const benchDo = (clip: string, face: 'bien' | 'mal') => {
       w.bench.forEach((a, i) => {
         this.at(i * 0.1 + Math.random() * 0.35, () => {
           w.benchReact(a, clip);
-          a.face.set(face, 2.2);
+          a.face.set(caras[face](), 2.2 + Math.random());
         });
       });
     };
-    const fieldDo = (clip: string, face: 'sonrisa' | 'pena' | 'grito') => {
+    const fieldDo = (clip: string, face: 'bien' | 'mal') => {
       w.fielders.forEach((a, i) => {
         this.at(0.1 + i * 0.13, () => {
           w.fieldReact(i, clip);
-          a.face.set(face, 2);
+          a.face.set(caras[face](), 2 + Math.random());
         });
       });
     };
@@ -1085,12 +1088,12 @@ export class Game {
           this.ui.banner('¡Ponchao!', { kind: goodFor(fld), size: 'grande', sub: o.type === 'strike_abanicado' ? 'abanicando' : 'se quedó mirando', ms: 1900 });
           this.voice('ponche', 'narrador');
           this.audio.sting('sting_ponche');
-          pitcherDo('celebra', 'burla', null, 'taunt');
+          pitcherDo('celebra', una<Gesto>('burla', 'risa'), null, 'taunt');
           batterDo('react_ponche_bat', 'pena', 'mano', o.type === 'strike_abanicado' ? 0.35 : 0.1);
           this.at(0.9, () => this.shout(['tomate_otra', 'chupalo', 'burla_bate'], fld));
           this.at(1.5, () => this.palmas(5));
-          fieldDo('cheer', 'sonrisa');
-          benchDo('lament', 'pena');
+          fieldDo('cheer', 'bien');
+          benchDo('lament', 'mal');
           cutTo('pitcher', 0.55, 1.7);
           hold = 2.7;
         } else {
@@ -1146,10 +1149,10 @@ export class Game {
         if (o.type === 'out_rolin' && !o.corta) this.at(0.75, () => this.shout(['rolin'], fld));
         else if (o.type === 'out_techo') this.at(0.75, () => this.shout(['chupalo', 'burla_bate', 'casi'], fld));
         this.audio.sting('sting_out', 0.8);
-        pitcherDo('celebra', 'sonrisa', null, 'cheer');
+        pitcherDo('celebra', una<Gesto>('sonrisa', 'risa'), null, 'cheer');
         batterDo('react_ponche_bat', 'rabia');
-        fieldDo('cheer', 'sonrisa');
-        benchDo('lament', 'pena');
+        fieldDo('cheer', 'bien');
+        benchDo('lament', 'mal');
         hold = 2.1;
         break;
       }
@@ -1163,8 +1166,8 @@ export class Game {
         this.palmas(3 + o.bases * 2, 0.5);
         this.audio.sting('sting_hit', 0.8);
         pitcherDo(o.bases > 1 ? 'lamenta' : 'rodillas', 'rabia', 'no', o.bases > 1 ? 'lament' : 'complain');
-        batterDo('react_hit_bat', 'sonrisa');
-        benchDo('cheer', 'grito');
+        batterDo('react_hit_bat', una<Gesto>('sonrisa', 'risa', 'festejo'));
+        benchDo('cheer', 'bien');
         hold = 2.4;
         break;
       }
@@ -1176,10 +1179,10 @@ export class Game {
         this.palmas(12, 0.9);
         this.audio.sting('sting_jonron');
         pitcherDo('lamenta', 'pena', null, 'lament');
-        batterDo('react_jonron', 'grito', 'lanza', 0.2);
+        batterDo('react_jonron', 'festejo', 'lanza', 0.2);
         this.at(1.2, () => w.fx.confetti({ x: FIELD.batterRoot.x + 0.4, y: 3.1, z: FIELD.batterRoot.z }, 2.4, 170));
-        benchDo('cheer', 'grito');
-        fieldDo('lament', 'pena');
+        benchDo('cheer', 'bien');
+        fieldDo('lament', 'mal');
         cutTo('batter', 1.3, 2.0);
         this.gfx.post.flash.value = 0.5;
         hold = 3.6;
@@ -1334,35 +1337,48 @@ export class Game {
 
   private finish(): void {
     const m = this.match;
+    const w = this.world;
     this.phase = 'final';
     this.clearTimers();
+    this.sim = null;
     this.ui.controlsHide();
-    this.world.reticles.group.visible = false;
-    this.world.cam.stopTrack();
-    this.world.cam.go(SHOTS.general, 1.5);
+    this.ui.hudShow(false);
+    w.reticles.group.visible = false;
     const my = this.myTeam;
-    let msg: string;
-    if (m.winner === -1) msg = 'Empate';
-    else if (my === -1) msg = `Ganaron ${this.teams[m.winner].name}`;
-    else msg = m.winner === my ? '¡Ganaste!' : 'Perdiste, pana';
+    const gana = (m.winner === -1 ? 1 : m.winner) as 0 | 1;
+    const perdi = my !== -1 && m.winner !== my && m.winner !== -1;
+    const msg = m.winner === -1 ? 'Empate' : my === -1 ? `Ganaron ${this.teams[gana].name}` : perdi ? 'Perdiste, pana' : '¡Ganaste!';
     void this.audio.music(null, 0.5);
-    this.audio.sting(my !== -1 && m.winner !== my && m.winner !== -1 ? 'sting_derrota' : 'sting_victoria');
+    this.audio.sting(perdi ? 'sting_derrota' : 'sting_victoria');
     this.voice('fin', 'narrador');
     this.palmas(14, 0.6);
-    this.at(1.6, () => this.shout(['epa_chamo', 'chupalo', 'tomate_otra'], m.winner === 0 ? 0 : 1));
+    this.at(1.6, () => this.shout(['epa_chamo', 'chupalo', 'tomate_otra'], gana));
     this.at(6.5, () => this.phase === 'final' && void this.audio.radio(true));
-    this.world.everyone().forEach((a) => {
-      const team = this.teams[0].roster.includes(a.root.userData.player) ? 0 : 1;
-      const won = m.winner === team;
-      if (a === this.world.batter) this.world.batterReact(won ? 'cheer' : 'lament', won ? 'lanza' : 'mano');
-      else this.world.play(a, won ? 'cheer' : 'lament', { fade: 0.3 });
-      a.face.set(won ? 'grito' : 'pena', 6);
+    // Corte a la calle: los que ganaron la agarran para ellos.
+    w.cam.stopTrack();
+    w.fx.limpia();
+    w.fiesta(this.teams, gana, perdi ? (my as 0 | 1) : gana).forEach(({ a, gano }) => {
+      const cara = (): void => {
+        if (this.phase !== 'final') return;
+        const u = Math.random();
+        // El que se esta riendo con el cuerpo se rie con la cara.
+        const rie = a.gente.nombre.startsWith('risa') || a.gente.nombre.startsWith('burla');
+        a.face.set(gano ? (rie || u < 0.3 ? 'risa' : u < 0.8 ? 'festejo' : 'sonrisa') : u < 0.65 ? 'pena' : u < 0.9 ? 'rabia' : 'sorpresa', 3);
+        this.at(1.3 + Math.random() * 1.5, cara);
+      };
+      cara();
     });
-    if (my === -1 || m.winner === my) {
-      for (let i = 0; i < 4; i++) this.at(0.3 + i * 0.7, () => this.world.fx.confetti({ x: (Math.random() - 0.5) * 3, y: 4.2, z: -4 - Math.random() * 5 }, 4, 130));
-    }
+    const [t1, t2, t3] = perdi ? [SHOTS.pena, SHOTS.pena2, SHOTS.penaPizarra] : [SHOTS.fiesta, SHOTS.fiesta2, SHOTS.fiestaPizarra];
+    w.cam.go(t1, 0);
+    w.cam.go(t2, 7);
+    this.gfx.post.flash.value = 0.4;
+    const z = perdi ? -7.4 : -4.7;
+    for (let i = 0; i < 5; i++) this.at(0.15 + i * 0.85, () => w.fx.confetti({ x: (Math.random() - 0.5) * 2.6, y: 3.9, z: z - Math.random() * 1.5 }, 3.2, 130));
+    const [v0, v1] = this.teams;
+    this.ui.banner(msg, { size: 'grande', kind: perdi ? 'malo' : 'bueno', sub: `${v0.name} ${m.score[0]}, ${v1.name} ${m.score[1]}`, ms: 2900 });
     const mode = this.mode;
-    this.at(1.6, () =>
+    this.at(4.4, () => {
+      w.cam.go(t3, 1.6);
       this.ui.final(m, this.views(), msg, {
         onAgain: () => {
           if (mode === 'online' || mode === 'demo') {
@@ -1371,8 +1387,8 @@ export class Game {
           } else this.start(mode, this.settings);
         },
         onExit: () => this.showMenu(),
-      }),
-    );
+      });
+    });
   }
 
   // ------------------------------------------------------------------ pausa

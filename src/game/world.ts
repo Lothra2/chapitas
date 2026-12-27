@@ -122,6 +122,8 @@ export class World {
   private jugada: PlaySim | null = null;
   /** A quien mira cada uno de la banca cuando no pasa nada, y por cuanto rato. */
   private ojos = new WeakMap<Actor, { a: Actor | null; t: number }>();
+  /** Se acabo el partido: nadie juega, unos gozan y otros sufren. */
+  private deFiesta = false;
   /** El que anda con su botella en la acera. */
   private tomador: Actor | null = null;
   private corotos: Corotos | null = null;
@@ -262,6 +264,74 @@ export class World {
     return a;
   }
 
+  /**
+   * El cierre del partido. Los que ganaron en el medio de la calle y los otros atras;
+   * si `desde` es el que perdio, al reves: su pena al frente y la bulla al fondo.
+   * Devuelve quien esta en la calle y si gano.
+   */
+  fiesta(teams: [TeamDef, TeamDef], gana: 0 | 1, desde: 0 | 1): { a: Actor; gano: boolean }[] {
+    const gente: { a: Actor; gano: boolean }[] = [];
+    for (const a of this.actors.values()) {
+      a.root.visible = false;
+      a.stand();
+      a.rig.onTap = null;
+    }
+    this.hold(null);
+    this.clearRattle();
+    this.chapa.visible = false;
+    this.plan = null;
+    this.jugada = null;
+    this.pitcher = this.batter = null;
+    this.fielders = [];
+    this.bench = [];
+    this.fil.clear();
+    this.tomador?.botella(false);
+    this.tomador = null;
+    if (this.corotos?.botella) this.corotos.botella.visible = false;
+    this.deFiesta = true;
+    // El palo ya no hace falta: queda tirado donde cayo.
+    this.stickMode = 'suelto';
+    this.rod.drop(this.knob.set(1.5, 0.5, -2.2), this.dir.set(0.5, -0.25, -0.8).normalize(), this.tmp.set(0.2, 0, -0.3), new THREE.Vector3(0.4, 0.6, 0.2));
+    const gozan = [['cheer', 'dance', 'cheer', 'laugh'], ['macarena', 'cheer', 'dance'], ['cheer', 'clap', 'dance'], ['laugh', 'cheer', 'macarena']];
+    const sufren = [['lament', 'complain'], ['complain', 'lament'], ['lament', 'complain'], ['lament', 'complain']];
+    // [x, z] de cada quien, el primero es la figura del equipo.
+    const frente = [[0.05, -4.25], [-1.2, -4.8], [1.25, -4.7], [0.5, -6.1]];
+    const fondo = [[-2.45, -8.6], [2.2, -9.4], [-1.25, -10.6], [1.0, -11.4]];
+    const frenteP = [[-0.5, -3.05], [1.05, -3.75], [-1.75, -4.4], [2.0, -5.2]];
+    const fondoP = [[0.25, -7.2], [-1.2, -7.7], [1.5, -7.6], [0.1, -8.9]];
+    const mitad = this.gfx.tier.crowd === 0 ? 2 : 4;
+    for (const t of [gana, (1 - gana) as 0 | 1]) {
+      const def = teams[t];
+      const gano = t === gana;
+      const sitios = desde === gana ? (gano ? frente : fondo) : gano ? fondoP : frenteP;
+      const n = t === desde ? 4 : mitad;
+      for (let i = 0; i < Math.min(n, def.roster.length); i++) {
+        const a = this.actorFor(t, i, def);
+        const [x, z] = sitios[i];
+        a.place(x, 0, z, -x * 0.13 + (Math.random() - 0.5) * 0.3);
+        a.releaseBat();
+        this.rutina(a, (gano ? gozan : sufren)[i], 0);
+        this.bench.push(a);
+        gente.push({ a, gano });
+      }
+    }
+    return gente;
+  }
+
+  /** Una cosa detras de otra mientras dure la fiesta. */
+  private rutina(a: Actor, lista: string[], i: number): void {
+    const sigue = (): void => {
+      if (this.deFiesta) this.rutina(a, lista, i + 1);
+    };
+    const gesto = lista[i % lista.length];
+    if (!tieneGesto(gesto)) return void a.play(gesto, { or: FALLBACK[gesto] ?? [] });
+    if (i === 0) {
+      a.rig.idle();
+      a.pitch.idle();
+      a.gente.planta(gesto, sigue);
+    } else a.gente.pide(gesto, { cruce: 0.45, luego: sigue });
+  }
+
   /** Reparte a todo el mundo para un turno al bate. */
   setSides(teams: [TeamDef, TeamDef], batTeam: 0 | 1, batterIdx: number, pitcherIdx: number): void {
     const fieldTeam = (1 - batTeam) as 0 | 1;
@@ -270,6 +340,7 @@ export class World {
       a.stand();
       a.rig.onTap = null;
     }
+    this.deFiesta = false;
     this.rod.active = false;
     this.stickMode = 'cuerpo';
     this.plan = null;
@@ -725,11 +796,13 @@ export class World {
       if (!o) this.ojos.set(a, (o = { a: null, t: 0 }));
       o.t -= dt;
       if (o.t <= 0) {
-        const otros = [this.pitcher, this.batter, this.batter, ...this.bench.filter((x) => x !== a)];
+        // En la fiesta se mira a los panas y, a ratos, a la camara.
+        const otros = this.deFiesta ? [null, null, ...this.bench.slice(0, 4).filter((x) => x !== a)] : [this.pitcher, this.batter, this.batter, ...this.bench.filter((x) => x !== a)];
         o.a = otros[Math.floor(Math.random() * otros.length)];
         o.t = 1.2 + Math.random() * 3.2;
       }
       if (o.a) a.lookAt(o.a.headPoint(this.tmp), 0.85);
+      else if (this.deFiesta) a.lookAt(this.tmp.copy(this.gfx.camera.position), 0.75);
     }
   }
 

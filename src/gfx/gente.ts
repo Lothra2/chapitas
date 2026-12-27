@@ -206,12 +206,12 @@ export class GenteRig extends CuerpoLibre {
   }
 
   /** De golpe, sin transicion: para cortes de camara. */
-  planta(gesto: string): void {
+  planta(gesto: string, luego: (() => void) | null = null): void {
     const lista = GESTOS[gesto];
     if (!lista || !TOMAS.size) return;
     this.ronda = RONDA.has(gesto) ? gesto : null;
     this.sentado = gesto === 'sit_idle';
-    this.luego = null;
+    this.luego = luego;
     const n = lista[Math.floor(Math.random() * lista.length)];
     this.modo = 'toma';
     this.nombre = n;

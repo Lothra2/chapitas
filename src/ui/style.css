@@ -245,6 +245,9 @@ body {
   justify-content: space-between;
   text-align: left;
 }
+.menu .lado .btn.chico {
+  justify-content: center;
+}
 .menu .logo b {
   font-size: calc(var(--u) * 15.5);
 }
@@ -312,6 +315,21 @@ body {
 .papel.ancho {
   width: min(100%, calc(var(--u) * 206));
 }
+/* La pizarra del final va abajo: arriba sigue la celebracion. */
+.hoja.pizarra {
+  align-items: flex-end;
+  background: linear-gradient(180deg, rgba(14, 11, 8, 0) 35%, rgba(14, 11, 8, 0.6) 100%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.hoja.pizarra .papel {
+  animation: sube 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@keyframes sube {
+  from {
+    transform: translateY(110%);
+  }
+}
 .papel h2 {
   margin: 0 0 calc(var(--u) * 2.5);
   font-family: 'Bowlby One', Impact, sans-serif;
@@ -350,6 +368,9 @@ body {
 .tableta .sitios {
   grid-auto-flow: row;
   grid-template-columns: 1fr 1fr;
+}
+.tableta .sitio .foto {
+  aspect-ratio: 27 / 10;
 }
 .sitio {
   pointer-events: auto;
@@ -842,6 +863,13 @@ body {
 }
 .consejo.on {
   opacity: 1;
+}
+/* En la tableta el bateador queda alto: el consejo baja hasta las cartas. */
+.tableta .consejo.abajo {
+  top: auto;
+  bottom: calc(var(--u) * 22 + var(--sb));
+  left: calc(var(--u) * 2.5 + var(--sl));
+  transform: none;
 }
 .tiempo {
   position: absolute;

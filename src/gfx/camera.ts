@@ -17,12 +17,14 @@ export interface Shot {
   bokeh?: number;
   /** Que parte del desenfoque le toca al fondo. 1 si no se dice. */
   lejos?: number;
+  /** Cuanto se abre o se cierra el lente a la luz, en pasos. */
+  luz?: number;
 }
 
 const REF_ASPECT = 16 / 9;
 
-export function shot(px: number, py: number, pz: number, lx: number, ly: number, lz: number, fov: number, focus?: number, range?: number, bokeh?: number, lejos?: number): Shot {
-  return { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz), fov, focus, range, bokeh, lejos };
+export function shot(px: number, py: number, pz: number, lx: number, ly: number, lz: number, fov: number, focus?: number, range?: number, bokeh?: number, lejos?: number, luz?: number): Shot {
+  return { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz), fov, focus, range, bokeh, lejos, luz };
 }
 
 export const SHOTS = {
@@ -46,6 +48,15 @@ export const SHOTS = {
   repeB: shot(1.95, 0.55, -16.8, -0.25, 1.75, 0, 20, 17, 60, 0.4),
   /** Menu: la calle entera desde arriba del plato. */
   menu: shot(1.9, 2.3, 6.2, -0.4, 1.3, -14, 34, 16, 60, 0.6),
+  /** El cierre: bajita, frente a los que ganaron, dando la vuelta despacio. */
+  fiesta: shot(1.5, 0.82, 0.25, 0.0, 1.14, -4.7, 31, 4.9, 3.4, 1.3, 0.8, -0.4),
+  fiesta2: shot(-1.35, 1.2, -0.1, 0.05, 1.1, -4.7, 30, 4.7, 3.4, 1.3, 0.8, -0.4),
+  /** Con la pizarra puesta abajo: la gente sube en el cuadro. */
+  fiestaPizarra: shot(-0.7, 1.3, 0.75, 0.05, 0.42, -4.7, 37, 5.4, 4, 1.1, 0.8, -0.4),
+  /** Perder: los tuyos al frente, y los otros gozando atras, fuera de foco. */
+  pena: shot(1.0, 1.4, 0.35, -0.12, 1.3, -3.1, 27, 3.6, 2.2, 1.6, 1, -0.45),
+  pena2: shot(0.15, 1.52, -0.1, -0.16, 1.3, -3.1, 26, 3.1, 2.2, 1.6, 1, -0.45),
+  penaPizarra: shot(0.3, 1.6, 0.55, -0.05, 0.72, -3.1, 35, 3.7, 2.4, 1.4, 1, -0.45),
   /** Vista general alta para cambios de inning. */
   general: shot(2.6, 4.6, 7.5, 0, 0.8, -12, 36, 18, 80, 0.4),
 };
@@ -142,6 +153,7 @@ export class CameraDirector {
       this.cur.range = 60;
       this.cur.bokeh = 0.5;
       this.cur.lejos = 0.7;
+      this.cur.luz = 0;
     } else if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.dur);
       const e = ease(this.t);
@@ -152,6 +164,7 @@ export class CameraDirector {
       this.cur.range = mixOpt(this.from.range, this.to.range, e, 30);
       this.cur.bokeh = mixOpt(this.from.bokeh, this.to.bokeh, e, 0.8);
       this.cur.lejos = mixOpt(this.from.lejos, this.to.lejos, e, 1);
+      this.cur.luz = mixOpt(this.from.luz, this.to.luz, e, 0);
     }
     this.push += (this.pushGoal - this.push) * Math.min(1, dt * 1.6);
 
@@ -188,6 +201,7 @@ export class CameraDirector {
     post.focusRange.value = this.cur.range ?? 30;
     post.bokeh.value = this.cur.bokeh ?? 0.8;
     post.farBlur.value = this.cur.lejos ?? 1;
+    this.gfx.luz = this.cur.luz ?? 0;
   }
 }
 
@@ -198,7 +212,7 @@ function mixOpt(a: number | undefined, b: number | undefined, t: number, def: nu
 }
 
 export function cloneShot(s: Shot): Shot {
-  return { pos: s.pos.clone(), look: s.look.clone(), fov: s.fov, focus: s.focus, range: s.range, bokeh: s.bokeh, lejos: s.lejos };
+  return { pos: s.pos.clone(), look: s.look.clone(), fov: s.fov, focus: s.focus, range: s.range, bokeh: s.bokeh, lejos: s.lejos, luz: s.luz };
 }
 
 /** Primer plano de alguien: la camara se planta al frente, un poco de lado. */

@@ -507,7 +507,12 @@ export class AudioEngine {
     const e = this.man.music[name];
     if (!e?.file) return;
     const buf = await this.load(e.file);
-    if (!buf || this.wantMusic !== name || this.curMusic) return;
+    if (this.wantMusic !== name || this.curMusic) return;
+    if (!buf) {
+      // No llego: que se pueda volver a pedir.
+      this.wantMusic = null;
+      return;
+    }
     const [src, g] = this.bucle(buf, e, this.musicBus);
     g.gain.setTargetAtTime(e.gain ?? 1, ctx.currentTime, Math.max(0.01, fade / 3));
     this.curMusic = { name, src, gain: g };

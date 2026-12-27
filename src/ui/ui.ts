@@ -449,7 +449,7 @@ export class UI {
         tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Menú'), hd.onExit),
         tap(h('div', { class: 'btn', role: 'button' }, 'Revancha'), hd.onAgain),
       ),
-    );
+    ).parentElement!.classList.add('pizarra');
   }
 
   /** Cartel de pantalla completa: pasar el telefono, esperar al otro, etc. */
@@ -634,12 +634,13 @@ export class UI {
     this.calloutTimer = window.setTimeout(() => this.elCallout.classList.remove('on'), ms);
   }
 
-  tip(text: string | null): void {
+  tip(text: string | null, pitcheando = false): void {
     if (!text) {
       this.elTip.classList.remove('on');
       return;
     }
     this.elTip.textContent = text;
+    this.elTip.classList.toggle('abajo', pitcheando);
     this.elTip.classList.add('on');
   }
 
