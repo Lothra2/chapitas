@@ -155,7 +155,10 @@ export class UI {
       const u = Math.min(s.h / 100, s.w / 178);
       vp.root.style.setProperty('--u', u.toFixed(3) + 'px');
       // Las tabletas son mas altas: hay sitio de sobra arriba y menos a los lados.
-      vp.root.classList.toggle('tableta', s.w / s.h < 1.6);
+      const tableta = s.w / s.h < 1.6;
+      vp.root.classList.toggle('tableta', tableta);
+      // Una tableta dentro del navegador, o una computadora: entre el titulo y los botones no cabe nada.
+      vp.root.classList.toggle('justa', !tableta && s.w / u < 198);
     });
     root.addEventListener(
       'pointerdown',

@@ -255,8 +255,8 @@ body {
 }
 .logo .tapa {
   position: absolute;
-  right: calc(var(--u) * -14);
-  top: calc(var(--u) * -12);
+  right: calc(var(--u) * -17);
+  top: calc(var(--u) * -12.5);
   width: calc(var(--u) * 22);
   height: calc(var(--u) * 22);
   transform: rotate(12deg);
@@ -301,7 +301,18 @@ body {
   margin-top: calc(var(--u) * 5);
 }
 .tableta .menu .logo b {
-  font-size: calc(var(--u) * 21);
+  font-size: calc(var(--u) * 19);
+}
+.justa .menu .logo .tapa {
+  right: calc(var(--u) * 1);
+  top: calc(var(--u) * -21.5);
+}
+/* Arriba a la derecha queda el boton de pantalla completa: la chapa baja al pie de la ese. */
+.tableta .menu .logo .tapa {
+  top: calc(var(--u) * 17.5);
+  right: calc(var(--u) * -9);
+  width: calc(var(--u) * 26);
+  height: calc(var(--u) * 26);
 }
 .tableta .menu .lado {
   align-self: end;
