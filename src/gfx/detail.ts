@@ -680,7 +680,7 @@ export class Detalle {
   private premiado: Balancin | null = null;
   private pozo: Pozo | null = null;
 
-  constructor(stage: StageInfo, tier: TierSpec, probe: ProbeLight, canto: () => void) {
+  constructor(stage: StageInfo, tier: TierSpec, probe: ProbeLight, canto: () => void, cruje: (p: THREE.Vector3) => void) {
     const bajo = tier.id === 'bajo';
     const medio = tier.id === 'medio';
     const hay = stage.vida;
@@ -706,6 +706,7 @@ export class Detalle {
     const z = stage.group.getObjectByName('zapatos_tela');
     if (z) this.zapatos = new Zapatos(z);
     this.balancines = Balancin.busca(stage.animados, stage.group);
+    for (const o of this.balancines.values()) o.alCrujir = cruje;
     const b = stage.landmarks.balancin;
     if (b) {
       let cerca = 6;

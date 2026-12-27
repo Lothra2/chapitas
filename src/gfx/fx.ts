@@ -8,6 +8,7 @@ import { Particles, Kind, tiempoDeCaida } from './particles';
 import type { Air } from './air';
 import { cameraMotionOnly } from './motion';
 import { CHORRO, presion, velocidadPara } from './chorro';
+import { Contacto } from './contacto';
 
 type Node = any;
 
@@ -152,6 +153,8 @@ interface Brote {
 export class Fx {
   readonly group = new THREE.Group();
   readonly gpu: Particles;
+  /** La sombra pegada a los zapatos de todo el mundo. */
+  readonly contacto = new Contacto();
   private ribbon: QuadBatch;
   /** Por donde paso la chapa, cuando y que tan rapido iba. */
   private trail: { p: THREE.Vector3; t: number; k: number }[] = [];
@@ -174,7 +177,7 @@ export class Fx {
   constructor(private amount: number, air: Air, clave: THREE.DirectionalLight | THREE.SpotLight) {
     this.gpu = new Particles(air, clave, amount);
     this.ribbon = new QuadBatch(150, true, perfiles());
-    this.group.add(this.gpu.group, this.ribbon.mesh);
+    this.group.add(this.gpu.group, this.ribbon.mesh, this.contacto.mesh);
     this.group.name = 'fx';
 
     const c = document.createElement('canvas');

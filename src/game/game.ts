@@ -71,6 +71,10 @@ function teamsFor(mode: Mode | 'demo', localHome: boolean, lugar: LugarId): [Tea
 export class Game {
   phase: Phase = 'menu';
   mode: Mode | 'demo' = 'demo';
+  private bateaDemo = 0;
+  private motoEn = 0;
+  /** Los equipos ya cambiaron de puesto y falta decir quien viene. */
+  private porPresentar = false;
   private teams: [TeamDef, TeamDef] = teamsFor('demo', true, 'lasminas');
   match: MatchState = newMatch();
   private diff: Difficulty = DIFFICULTY.normal;
@@ -141,7 +145,7 @@ export class Game {
   /** `tc` es el instante del golpe y `tp` el del premio, si le dio a algo. */
   /** Primer plano de alguien que se mueve: la camara lo acompana, con calma. */
   private retrato: { a: Actor; toma: Shot; facing: number; lado: number } | null = null;
-  private repe: { tc: number; tp: number; pozo: boolean; parte: 0 | 1 | 2 | 3; luego: () => void } | null = null;
+  private repe: { tc: number; tp: number; pozo: boolean; parte: 0 | 1 | 2 | 3; aviso: boolean; sale: boolean; luego: () => void } | null = null;
   // el sonido de la calle
   private dicho = new Map<string, number>();
   private charlaEn = 0;
@@ -205,6 +209,10 @@ export class Game {
     this.susp?.apaga();
     this.susp = new Suspenso(this.gfx, this.audio, this.ui, world);
     world.alPasarGuacamayas = () => this.audio.sfx('guacamayas', { gain: 0.55, pan: Math.random() * 0.8 - 0.4, wet: 0.2, delay: 0.4 + Math.random() });
+    world.alCrujir = (p) => {
+      const k = Math.min(1, 9 / Math.max(6, this.gfx.camera.position.distanceTo(p)));
+      this.audio.sfx('balancin_cruje', { gain: k * (this.phase === 'vivo' ? 0.5 : 0.85), pan: this.lado(p), rate: 0.92 + Math.random() * 0.14, wet: 0.35 });
+    };
     world.onPaso = (p, f) => {
       const d = this.gfx.camera.position.distanceTo(p);
       const k = (0.12 + 0.5 * f) * Math.min(1, 5 / Math.max(2, d));
@@ -248,6 +256,16 @@ export class Game {
   private clearTimers(): void {
     this.timers.length = 0;
     this.retrato = null;
+    this.ui.cortina.olvida();
+  }
+
+  /**
+   * Pasa la cortina de la chapa y hace el cambio cuando no se ve nada. Con `ya` la pantalla
+   * amanece tapada: lo que viene despues de tocar un boton no puede esperar.
+   */
+  private cortina(cambio: (() => void) | null, ya = false): void {
+    this.audio.sfx('barrido', { gain: ya ? 0.3 : 0.5, offset: ya ? 0.3 : 0 });
+    this.ui.cortina.pasa(cambio, ya);
   }
 
   private applyVolumes(): void {
@@ -304,6 +322,11 @@ export class Game {
   /** Si el turno se alarga, la gente se impacienta y suelta lo suyo. */
   private charla(): void {
     if (this.phase !== 'apunta' && this.phase !== 'espera') return;
+    if (this.clock > this.motoEn) {
+      // Por la otra calle pasa una moto.
+      if (this.motoEn) this.audio.sfx('moto_pasa', { gain: 0.32, pan: Math.random() < 0.5 ? -0.5 : 0.5, wet: 0.3, rate: 0.95 + Math.random() * 0.1 });
+      this.motoEn = this.clock + 50 + Math.random() * 60;
+    }
     if (this.clock < this.charlaEn) return;
     this.charlaEn = this.clock + 9 + Math.random() * 8;
     const m = this.match;
@@ -385,6 +408,8 @@ export class Game {
 
   showMenu(): void {
     if (this.mode === 'online' && !this.match.over) this.net?.send({ t: 'bye' });
+    // Del partido al menu cambia todo el mundo de sitio.
+    const corte = this.phase !== 'menu' && this.phase !== 'intro';
     this.phase = 'menu';
     this.mode = 'demo';
     this.clearTimers();
@@ -396,13 +421,16 @@ export class Game {
     this.ui.hudShow(false);
     this.ui.controlsHide();
     this.world.reticles.group.visible = false;
-    this.world.cam.go(SHOTS.menu, 1.4);
+    this.world.cam.stopTrack();
+    this.world.cam.go(SHOTS.menu, corte ? 0 : 1.4);
+    if (corte) this.cortina(null, true);
     this.audio.tension(0);
     this.rocola.menu();
     void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
     // De fondo, un partido de la maquina contra si misma.
     this.teams = teamsFor('demo', true, this.world.lugar);
-    this.match = newMatch({ innings: 9 });
+    this.bateaDemo = Math.floor(Math.random() * this.teams[0].roster.length);
+    this.match = this.partidoDemo();
     this.seed = (Math.random() * 1e9) | 0;
     this.rng = new Rng(this.seed);
     this.diff = DIFFICULTY.normal;
@@ -526,12 +554,16 @@ export class Game {
     );
   }
 
+  /** Batea siempre el mismo hasta que se vuelva al menu: ahi atras nadie cambia de puesto. */
+  private partidoDemo(): MatchState {
+    const m = newMatch({ innings: 9 });
+    m.order[0] = this.bateaDemo;
+    return m;
+  }
+
   private demoPitch(): void {
     if (this.phase !== 'menu') return;
-    if (this.match.over) {
-      this.match = newMatch({ innings: 9 });
-      this.sideKey = '';
-    }
+    this.match = this.partidoDemo();
     this.setSides();
     const call = cpuPitch(this.match, this.diff, this.rng, this.lastPitchId);
     this.startPitch(call, 0, true);
@@ -552,7 +584,7 @@ export class Game {
       return;
     }
     this.audio.preload(
-      ['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga'],
+      ['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga', 'barrido', 'vidrio', 'papelillo', 'corneta', 'cine_reves'],
       ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo', 'champedro', 'guille', 'si_lloras', 'gasbarri'],
       ['sting_playball', 'sting_hit', 'sting_out', 'sting_ponche', 'sting_jonron'],
     );
@@ -580,9 +612,11 @@ export class Game {
     this.ui.closeSheet();
     this.ui.hudShow(true);
     this.phase = 'muestra';
+    this.porPresentar = false;
     this.setSides(true);
     this.view = this.vistaQueToca();
     this.world.cam.go(this.vistaGeneral(), 0);
+    this.cortina(null, true);
     this.updateHud();
     this.audio.tension(0);
     this.dicho.clear();
@@ -628,10 +662,15 @@ export class Game {
     return Math.floor((this.match.inning - 1) / 2) % this.teams[team].roster.length;
   }
 
+  /** Quien le batea a quien: mientras no cambie, cada uno sigue en su puesto. */
+  private get llaveLados(): string {
+    return `${this.match.inning}:${this.match.half}:${this.match.order[this.batTeam]}`;
+  }
+
   private setSides(callado = false): void {
     const m = this.match;
     const bat = this.batTeam;
-    const key = `${m.inning}:${m.half}:${m.order[bat]}`;
+    const key = this.llaveLados;
     if (key === this.sideKey) return;
     const newHalf = key.split(':').slice(0, 2).join(':') !== this.sideKey.split(':').slice(0, 2).join(':');
     this.sideKey = key;
@@ -662,9 +701,14 @@ export class Game {
 
   private nextPitch(): void {
     if (this.phase === 'menu') return;
+    if (this.match.over) return this.finish();
+    // Viene otro bateador: cambian de puesto detras de la cortina.
+    if (this.llaveLados !== this.sideKey && !this.ui.cortina.tapada) return this.cortina(() => this.nextPitch());
     const m = this.match;
-    if (m.over) return this.finish();
+    const nuevo = this.llaveLados !== this.sideKey || this.ui.cortina.tapada;
     this.setSides();
+    if (this.porPresentar) this.presenta(true);
+    this.porPresentar = false;
     this.sim = null;
     this.retrato = null;
     this.evIdx = 0;
@@ -693,6 +737,8 @@ export class Game {
     const pc = this.teams[this.fldTeam].control;
     const bc = this.teams[this.batTeam].control;
     this.view = this.vistaQueToca();
+    // Lo primero que se ve al abrirse es el que viene a batear, y de ahi a la vista de siempre.
+    if (nuevo) w.cam.go(this.view === 'pitcher' ? SHOTS.pitcher : SHOTS.bateadorCara, 0);
     this.pci.x = WIN.cx;
     this.pci.y = WIN.cy;
     if (bc === 'human') this.net?.send({ t: 'listo', n: this.pitchNo + 1 });
@@ -1107,6 +1153,8 @@ export class Game {
       }
       case 'gavera': {
         this.audio.sfx(e.adentro ? 'chapa_gavera' : 'chapa_gavera_borde', { gain: g, pan: this.lado(e.p!) });
+        // En la gavera quedan botellas vacias.
+        if (e.adentro) this.audio.sfx('vidrio', { gain: g * 0.4, delay: 0.035, pan: this.lado(e.p!), rate: 1.05 + Math.random() * 0.12 });
         if (!e.adentro) this.calla = this.clock + 0.26;
         w.gavera.hit(e.adentro ? 0.9 : 0.6);
         w.fx.puff(e.p!, [0.95, 0.85, 0.6], e.adentro ? 1 : 0.6);
@@ -1504,7 +1552,13 @@ export class Game {
         this.audio.sting('sting_jonron');
         pitcherDo('lamenta', 'pena', null, 'lament');
         batterDo('react_jonron', 'festejo', 'lanza', 0.2);
-        this.at(1.2, () => w.fx.confetti({ x: FIELD.batterRoot.x + 0.4, y: 3.1, z: FIELD.batterRoot.z }, 2.4, 170));
+        this.at(1.2, () => {
+          w.fx.confetti({ x: FIELD.batterRoot.x + 0.4, y: 3.1, z: FIELD.batterRoot.z }, 2.4, 170);
+          this.audio.sfx('papelillo', { gain: 0.8 });
+        });
+        // El que iba pasando tambien lo celebra.
+        this.at(1.7, () => this.audio.sfx('corneta', { gain: 0.55, pan: -0.45, wet: 0.35 }));
+        this.at(2.15, () => this.audio.sfx('corneta', { gain: 0.45, pan: -0.45, wet: 0.35, rate: 0.98 }));
         benchDo('cheer', 'bien');
         fieldDo('lament', 'mal');
         // De la chapa volando se corta al que la boto.
@@ -1526,23 +1580,31 @@ export class Game {
     // El que bateaba ve despues que pitcheo era.
     if (wasView === 'batter' && this.mode !== 'demo') this.ui.callout('Era ' + def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 1900, true);
     // Un jonron se vuelve a ver, siempre.
-    const cierre = (fn: () => void) => (o.type === 'jonron' ? () => this.repite(fn) : fn);
+    const cierre = (fn: () => void) => (o.type === 'jonron' ? () => this.cortina(() => this.repite(fn)) : fn);
     if (has('fin')) {
-      this.at(hold + 0.3, cierre(() => this.finish()));
+      this.at(hold + 0.3, cierre(() => (this.ui.cortina.tapada ? this.finish() : this.cortina(() => this.finish()))));
       return;
     }
     if (has('cambio')) {
-      this.at(hold, () => {
+      const cambio = (): void => {
         this.ui.banner('Cambio', { size: 'chico', sub: inningLabel(m), ms: 1700 });
         this.voice('cambio', 'narrador');
         this.audio.sting('sting_inning', 0.7);
         w.cam.stopTrack();
-        w.cam.go(this.vistaGeneral(), 0.9);
+        w.despeja();
+        this.sim = null;
+        this.setSides(true);
+        this.porPresentar = true;
+        this.view = this.vistaQueToca();
+        w.cam.go(this.vistaGeneral(), 0);
         // Entre innings la musica se oye desde el carro.
         this.rocola.carro();
         this.at(1.5, () => this.shout(['parroquia', 'cancha_honor', 'fria', 'tomate_otra'], bat));
-      });
-      hold += 3.4;
+        this.at(2.3, () => this.audio.sfx('destapa', { gain: 0.5, pan: 0.6, wet: 0.2 }));
+        this.at(3.1, () => this.nextPitch());
+      };
+      this.at(hold, () => this.cortina(cambio));
+      return;
     }
     this.at(hold, cierre(() => this.nextPitch()));
   }
@@ -1572,7 +1634,7 @@ export class Game {
     this.hitStop = 0;
     this.simScale = 0.35;
     const ep = u.sim.events.find((e) => e.type === 'premio');
-    this.repe = { tc, tp: ep ? ep.tick * DT : 0, pozo: ep?.name === 'balancin', parte: 0, luego };
+    this.repe = { tc, tp: ep ? ep.tick * DT : 0, pozo: ep?.name === 'balancin', parte: 0, aviso: false, sale: false, luego };
     w.despeja();
     w.fx.barrido = 0;
     w.fx.estela = 0.22;
@@ -1591,7 +1653,6 @@ export class Game {
     w.cam.go(SHOTS.repeA, 0);
     w.cam.go(SHOTS.repeA2, 2.6);
     w.cam.enfoca = this.cabeza;
-    this.gfx.post.flash.value = 0.35;
     this.ui.repite(true);
     this.audio.tension(0.8);
   }
@@ -1636,6 +1697,11 @@ export class Game {
       this.acc -= DT;
     }
     while (this.evIdx < sim.events.length) this.onRepeEvent(sim.events[this.evIdx++]);
+    if (!R.aviso && R.parte === 0 && t > -0.235) {
+      // El plato al reves va creciendo y se corta justo en el batazo.
+      R.aviso = true;
+      this.audio.sfx('cine_reves', { gain: 0.7 });
+    }
     w.syncPlay(sim, this.acc / DT, dt);
     w.batter?.headPoint(this.cabeza);
     if (R.parte === 0 && t > 0.14) {
@@ -1663,16 +1729,21 @@ export class Game {
 
   private finRepe(): void {
     const R = this.repe;
-    if (!R) return;
-    this.repe = null;
-    this.sim = null;
-    this.simScale = 1;
-    this.world.cam.stopTrack();
-    this.world.fx.barrido = 1;
-    this.world.fx.estela = 1;
-    this.gfx.post.flash.value = 0.3;
-    this.ui.repite(false);
-    R.luego();
+    if (!R || R.sale) return;
+    // Sigue pasando hasta que la cortina la tapa.
+    R.sale = true;
+    this.cortina(() => {
+      if (this.repe !== R) return;
+      this.repe = null;
+      this.sim = null;
+      this.simScale = 1;
+      this.world.cam.stopTrack();
+      this.world.despeja();
+      this.world.fx.barrido = 1;
+      this.world.fx.estela = 1;
+      this.ui.repite(false);
+      R.luego();
+    });
   }
 
   private finish(): void {
@@ -1713,9 +1784,16 @@ export class Game {
     const [t1, t2, t3] = perdi ? [SHOTS.pena, SHOTS.pena2, SHOTS.penaPizarra] : [SHOTS.fiesta, SHOTS.fiesta2, SHOTS.fiestaPizarra];
     w.cam.go(t1, 0);
     w.cam.go(t2, 7);
-    this.gfx.post.flash.value = 0.4;
     const z = perdi ? -7.4 : -4.7;
-    for (let i = 0; i < 5; i++) this.at(0.15 + i * 0.85, () => w.fx.confetti({ x: (Math.random() - 0.5) * 2.6, y: 3.9, z: z - Math.random() * 1.5 }, 3.2, 130));
+    for (let i = 0; i < 5; i++) {
+      this.at(0.15 + i * 0.85, () => {
+        w.fx.confetti({ x: (Math.random() - 0.5) * 2.6, y: 3.9, z: z - Math.random() * 1.5 }, 3.2, 130);
+        if (i % 2 === 0) this.audio.sfx('papelillo', { gain: 0.6, pan: Math.random() - 0.5 });
+      });
+    }
+    // Se destapan las frias para el brindis.
+    for (const t of [2.5, 3.05, 3.9]) this.at(t, () => this.phase === 'final' && this.audio.sfx('destapa', { gain: 0.6, pan: Math.random() * 1.2 - 0.6, rate: 0.95 + Math.random() * 0.1, wet: 0.2 }));
+    this.at(5.1, () => this.phase === 'final' && this.audio.sfx('vidrio', { gain: 0.55, pan: 0.2, wet: 0.25 }));
     const [v0, v1] = this.teams;
     this.ui.banner(msg, { size: 'grande', kind: perdi ? 'malo' : 'bueno', sub: `${v0.name} ${m.score[0]}, ${v1.name} ${m.score[1]}`, ms: 2900 });
     const mode = this.mode;
@@ -1946,7 +2024,9 @@ export class Game {
     const w = this.world;
     const dt = this.paused ? 0 : dtReal;
     this.clock += dt;
-    if (!this.paused) {
+    if (this.paused) this.ui.cortina.oculta();
+    else {
+      this.ui.cortina.frame(dt);
       // Temporizadores.
       for (let i = 0; i < this.timers.length; ) {
         if (this.timers[i].t <= this.clock) {

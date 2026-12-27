@@ -55,6 +55,8 @@ export class Balancin {
   private temblor = 0;
   private temblorV = 0;
   private prisa = 0;
+  /** Se queja cuando la viga cambia de direccion, arriba y abajo. */
+  alCrujir: ((p: THREE.Vector3) => void) | null = null;
   private pin = new THREE.Vector3();
   private cola = new THREE.Vector3();
   private d = new THREE.Vector3();
@@ -135,7 +137,9 @@ export class Balancin {
 
   update(dt: number): void {
     this.prisa *= Math.exp(-dt * 0.42);
+    const antes = Math.floor(this.th / Math.PI);
     this.th += this.w * dt * (1 + this.prisa * 4.5);
+    if (Math.floor(this.th / Math.PI) !== antes) this.alCrujir?.(this.pivote);
     if (this.th > this.th0 + Math.PI * 200) this.th -= Math.PI * 200;
     if (this.temblor !== 0 || this.temblorV !== 0) {
       const n = Math.max(1, Math.ceil(dt / 0.008));

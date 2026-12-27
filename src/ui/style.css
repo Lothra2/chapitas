@@ -165,6 +165,19 @@ body {
   opacity: 0;
   pointer-events: none;
 }
+.carga .emblema {
+  width: calc(var(--u) * 38);
+  height: calc(var(--u) * 38);
+  margin: calc(var(--u) * -3) 0 calc(var(--u) * -7);
+  filter: drop-shadow(0 calc(var(--u) * 1.4) calc(var(--u) * 2.4) rgba(0, 0, 0, 0.6));
+  animation: llega-chapa 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes llega-chapa {
+  from {
+    transform: translateY(calc(var(--u) * -30)) rotate(-200deg) scale(0.6);
+    opacity: 0;
+  }
+}
 .carga .barra {
   width: calc(var(--u) * 60);
   height: calc(var(--u) * 2.2);
@@ -242,12 +255,12 @@ body {
 }
 .logo .tapa {
   position: absolute;
-  right: calc(var(--u) * -9);
-  top: calc(var(--u) * -6);
-  width: calc(var(--u) * 15);
-  height: calc(var(--u) * 15);
-  transform: rotate(18deg);
-  filter: drop-shadow(0 calc(var(--u) * 0.8) 0 rgba(0, 0, 0, 0.5));
+  right: calc(var(--u) * -14);
+  top: calc(var(--u) * -12);
+  width: calc(var(--u) * 22);
+  height: calc(var(--u) * 22);
+  transform: rotate(12deg);
+  filter: drop-shadow(0 calc(var(--u) * 0.9) calc(var(--u) * 1) rgba(0, 0, 0, 0.55));
 }
 
 /* ---------------------------------------------------------------- menu */
@@ -2275,4 +2288,51 @@ body {
   .cartel.sale {
     animation-duration: 0.01s;
   }
+}
+
+/* ------------------------------------------------- la cortina de la chapa */
+.cortina {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cortina > i {
+  position: absolute;
+  inset: -2% -25%;
+  will-change: transform;
+}
+.cortina > .mango {
+  background: var(--mango);
+  border-left: calc(var(--u) * 3) solid var(--tiza);
+  border-right: calc(var(--u) * 3) solid var(--tiza);
+}
+.cortina > .rojo {
+  background: var(--rojo);
+}
+.cortina > .noche {
+  background:
+    radial-gradient(48% 62% at 50% 50%, rgba(242, 146, 41, 0.62) 0%, rgba(168, 72, 20, 0.4) 42%, transparent 100%),
+    repeating-linear-gradient(90deg, rgba(244, 239, 228, 0.035) 0 calc(var(--u) * 1.2), transparent 0 calc(var(--u) * 6)),
+    #17100b;
+}
+.cortina .rueda {
+  position: absolute;
+  left: calc(50% - var(--u) * 25);
+  top: calc(50% - var(--u) * 25);
+  width: calc(var(--u) * 50);
+  height: calc(var(--u) * 50);
+  will-change: transform;
+}
+.cortina .rueda i {
+  position: absolute;
+  inset: -9%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(8, 4, 2, 0.75) 56%, transparent 71%);
+}
+.cortina .rueda img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
 }

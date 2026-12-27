@@ -43,6 +43,59 @@ function aprieta(a: number, [comodo, tope]: number[]): number {
   return x <= comodo ? a : Math.sign(a) * (comodo + (tope - comodo) * (1 - Math.exp(-(x - comodo) / (tope - comodo))));
 }
 
+/**
+ * Un giro alrededor de un hueso, con tope. Hasta `tope` pasa igual. De ahi en adelante lo
+ * que le piden ya es para el otro lado, asi que se devuelve poco a poco y a media vuelta
+ * vale cero: por donde se mire, nunca brinca.
+ */
+export function pliega(a: number, tope: number): number {
+  const x = Math.atan2(Math.sin(a), Math.cos(a));
+  const m = Math.abs(x);
+  return m <= tope ? x : (Math.sign(x) * tope * (Math.PI - m)) / (Math.PI - tope);
+}
+
+const esfera = (a: THREE.Vector3, b: THREE.Vector3, k: number, out: THREE.Vector3): THREE.Vector3 => {
+  const t = Math.acos(clamp(a.dot(b), -1, 1));
+  const s = Math.sin(t);
+  if (s < 1e-3) return out.copy(a).lerp(b, k).normalize();
+  const x = Math.sin((1 - k) * t) / s;
+  const y = Math.sin(k * t) / s;
+  return out.set(a.x * x + b.x * y, a.y * x + b.y * y, a.z * x + b.z * y);
+};
+
+const _a = V();
+const _b = V();
+const _m = V();
+const _p = V();
+const _r = V();
+
+/**
+ * La mano de un sitio a otro como la lleva un hombro: en arco. `a` y `b` van desde el
+ * hombro, en el marco del pecho (+Z al frente). `sx` es 1 en la izquierda y -1 en la derecha.
+ */
+export function arco(a: THREE.Vector3, b: THREE.Vector3, k: number, sx: number, out: THREE.Vector3): THREE.Vector3 {
+  const la = a.length();
+  const lb = b.length();
+  if (la < 1e-4 || lb < 1e-4) return out.copy(a).lerp(b, k);
+  const A = _a.copy(a).divideScalar(la);
+  const B = _b.copy(b).divideScalar(lb);
+  const ang = Math.acos(clamp(A.dot(B), -1, 1));
+  // Cuanto mas lejos esta un sitio del otro, mas por fuera y por delante pasa. Y si uno
+  // queda a la espalda y el otro al frente, por el costado.
+  const cruza = A.z * B.z < 0 ? smooth((Math.abs(A.z - B.z) - 0.35) / 0.7) : 0;
+  const w = Math.max(smooth((ang - 0.9) / 1.2), 0.85 * cruza);
+  _m.copy(A).add(B);
+  if (_m.lengthSq() > 1e-6) _m.normalize();
+  _m.multiplyScalar(1 - w);
+  _m.x += w * sx * (0.62 + 0.4 * cruza);
+  _m.y -= w * 0.14;
+  _m.z += w * 0.77 * (1 - cruza);
+  _m.normalize();
+  esfera(A, _m, k, _p);
+  esfera(_m, B, k, _r);
+  return esfera(_p, _r, k, out).multiplyScalar(la + (lb - la) * k);
+}
+
 /** Orientacion de un marco dado por una direccion y una bisagra. */
 export function frameQ(dir: THREE.Vector3, hinge: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   const d = dir.clone().normalize();
@@ -121,7 +174,7 @@ export abstract class Cuerpo {
   protected fromVel: Float64Array;
   protected vel: Float64Array;
   protected sinceFrom = 0;
-  private srcBuf: Float64Array;
+  protected srcBuf: Float64Array;
   /** Cuanto le hace caso la cabeza a lo que mira: 1 = lo sigue, 0 = va como en la captura. */
   atencion = 1;
   /** La de verdad: cambia de una a otra como cambia una persona, no de golpe. */
@@ -249,6 +302,7 @@ export abstract class Cuerpo {
     for (let c = 0; c < src.length; c++) src[c] = f[c] + this.fromVel[c] * slide;
     normalizar(src);
     mezclar(src, to, smooth(t), this.cur);
+    this.enArco(src, to, smooth(t));
     const feetU = [smooth(t / 0.58), smooth((t - 0.42) / 0.58)];
     const L: [number, number] = [CH.pieL, CH.girL];
     const R: [number, number] = [CH.pieR, CH.girR];
@@ -263,6 +317,15 @@ export abstract class Cuerpo {
       this.cur[a + 1] += lift;
       this.cur[g + 1] += lift * 3.2;
     });
+  }
+
+  /** Las manos libres van de una pose a la otra alrededor del hombro: derecho pasarian por dentro del cuerpo. */
+  protected enArco(a: Float64Array, b: Float64Array, k: number): void {
+    if (this.cur.length !== CANALES_LIBRE || k >= 1) return;
+    const A = q4(a, CH.tor).invert();
+    const B = q4(b, CH.tor).invert();
+    const C = q4(this.cur, CH.tor);
+    for (const [c, sx] of [[CH.munL, 1], [CH.munR, -1]]) put3(this.cur, c, arco(v3(a, c).applyQuaternion(A), v3(b, c).applyQuaternion(B), k, sx, V()).applyQuaternion(C));
   }
 
   /** Lee en las columnas de la captura como estan los huesos en este momento, venga de donde venga. */
@@ -442,8 +505,8 @@ export abstract class Cuerpo {
       put('Neck', neckQ, prev);
       put('Head', look.multiply(this.restQ['Head']), neckQ);
     }
-    this.leg(this.legs.L, hipP, hipQ, p, CH.pieL, CH.girL, CH.rodL, w);
-    this.leg(this.legs.R, hipP, hipQ, p, CH.pieR, CH.girR, CH.rodR, w);
+    this.leg(this.legs.L, hipP, hipQ, pelvis, p, CH.pieL, CH.girL, CH.rodL, w);
+    this.leg(this.legs.R, hipP, hipQ, pelvis, p, CH.pieR, CH.girR, CH.rodR, w);
   }
 
   /**
@@ -479,7 +542,7 @@ export abstract class Cuerpo {
     return ladeo === e.z ? look : Q().setFromEuler(e.set(e.x, e.y, ladeo)).premultiply(chest);
   }
 
-  private leg(L: LegRig, hipP: THREE.Vector3, hipQ: THREE.Quaternion, p: Float64Array, a: number, g: number, k: number, w: number): void {
+  private leg(L: LegRig, hipP: THREE.Vector3, hipQ: THREE.Quaternion, pelvis: THREE.Quaternion, p: Float64Array, a: number, g: number, k: number, w: number): void {
     const b = this.r.bones;
     const { ankle, q: footRot, yaw } = this.foot(L, p, a, g);
     const H = L.hip.clone().applyQuaternion(hipQ).add(hipP);
@@ -491,6 +554,13 @@ export abstract class Cuerpo {
     const straight = smooth((d / (L.l1 + L.l2) - 0.95) / 0.05);
     const pole = v3(p, k).lerp(toe, straight * 0.7);
     pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    // Una cadera gira hasta donde gira. Con la pierna casi estirada la captura no sabe para
+    // donde doblaba la rodilla, y sin este tope el muslo daba la vuelta completa.
+    const gira = Q().setFromUnitVectors(V(0, -1, 0).applyQuaternion(pelvis), dir);
+    const al = V(0, 0, 1).applyQuaternion(pelvis).applyQuaternion(gira);
+    const t0 = Math.atan2(V().crossVectors(al, pole).dot(dir), al.dot(pole));
+    const t1 = pliega(t0, 72 * DEG);
+    if (t1 !== t0) pole.applyAxisAngle(dir, t1 - t0);
     const x = (L.l1 * L.l1 - L.l2 * L.l2 + d * d) / (2 * d);
     const h = Math.sqrt(Math.max(0, L.l1 * L.l1 - x * x));
     const K = H.clone().addScaledVector(dir, x).addScaledVector(pole, h);

@@ -102,6 +102,7 @@ async function start(saved: unknown): Promise<void> {
       if (game.mudando) return;
       const t0 = performance.now();
       game.frame(dt);
+      if (frames === 0 || tapado === 3) gfx.calienta();
       gfx.render(loop.frameMs, loop.crudo);
       gfx.medida.cpu += (performance.now() - t0 - gfx.medida.cpu) * 0.03;
       frames++;

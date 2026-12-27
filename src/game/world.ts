@@ -61,6 +61,8 @@ export class World {
   vida!: Detalle;
   /** Pasa una pareja de guacamayas: el juego le pone el grito. */
   alPasarGuacamayas: (() => void) | null = null;
+  /** Un balancin que se queja, y donde queda. */
+  alCrujir: ((p: THREE.Vector3) => void) | null = null;
   private assets = new Map<string, CharAsset>();
   private actors = new Map<string, Actor>();
   private sonda = new Float32Array(27);
@@ -188,7 +190,7 @@ export class World {
     gfx.scene.add(w.gavera.group, w.chapa.group, w.palo.group, w.tiza, w.reticles.group, w.fx.group);
     w.reticles.group.visible = false;
     w.chapa.visible = false;
-    w.vida = new Detalle(stage, gfx.tier, w.propProbe, () => w.alPasarGuacamayas?.());
+    w.vida = new Detalle(stage, gfx.tier, w.propProbe, () => w.alPasarGuacamayas?.(), (p) => w.alCrujir?.(p));
     gfx.scene.add(w.vida.group);
     // La base de la torre tambien para la chapa en la simulacion.
     const gz = FIELD.gavera.c.z + 0.14;
@@ -891,6 +893,10 @@ export class World {
       a.update(dt, this.stage.probes);
     }
     this.attach(sdt, dt);
+    const C = this.fx.contacto;
+    C.empieza();
+    for (const a of this.actors.values()) if (a.root.visible) a.pisa(C);
+    C.termina();
     this.gavera.update(dt);
     const farol = this.stage.farol;
     if (farol) {

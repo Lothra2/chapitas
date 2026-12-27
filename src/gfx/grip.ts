@@ -908,6 +908,20 @@ function setFrame(bone: THREE.Bone, inv: THREE.Matrix4, dir: THREE.Vector3, hing
   bone.updateWorldMatrix(false, true);
 }
 
+/** Cuanto gira la mano sobre el antebrazo desde su descanso, con el codo en `E`. Deja en `u` el eje del antebrazo. */
+export function giroMano(h: Hand, S: THREE.Vector3, E: THREE.Vector3, g: ArmGoal, u: THREE.Vector3): number {
+  const dir = g.w.clone().sub(S).normalize();
+  const out = E.clone().sub(S);
+  out.addScaledVector(dir, -out.dot(dir));
+  const n = out.lengthSq() > 1e-8 ? V().crossVectors(out.normalize(), dir) : V(-1, 0, 0);
+  u.copy(g.w).sub(E).normalize();
+  n.addScaledVector(u, -n.dot(u)).normalize();
+  m1.makeBasis(u, n, V().crossVectors(u, n)).multiply(h.foreInv);
+  const delta = g.q.clone().multiply(q1.setFromRotationMatrix(m1).multiply(h.rest).invert());
+  const tw = 2 * Math.atan2(delta.x * u.x + delta.y * u.y + delta.z * u.z, delta.w);
+  return Math.atan2(Math.sin(tw), Math.cos(tw));
+}
+
 /** Lleva el brazo entero a su sitio: hombro, codo, muneca y el giro del antebrazo. */
 export function moveArm(h: Hand, g: ArmGoal, pole: THREE.Vector3, w: number, scale: number): void {
   const S = h.arm.getWorldPosition(V());

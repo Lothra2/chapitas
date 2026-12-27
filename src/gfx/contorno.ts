@@ -448,6 +448,19 @@ export class Contorno {
     return -pen;
   }
 
+  /** Metros que un punto esta metido en el cuerpo (negativo si queda aire). Deja en `sale`, si se la dan, por donde se sale, en mundo. */
+  dentro(x: THREE.Vector3, zonas: Set<Zona>, sale: THREE.Vector3 | null): number {
+    let pen = -0.5;
+    for (const p of this.partes) {
+      if (!zonas.has(p.P.def.zona) || x.distanceTo(p.c) - p.R > -pen) continue;
+      const e = this.mete(p, x, 0, _n);
+      if (e <= pen) continue;
+      pen = e;
+      sale?.copy(_n);
+    }
+    return pen;
+  }
+
   /** Lo mas metido que esta el palo ahora mismo, en metros. */
   hondo(H: THREE.Vector3, D: THREE.Vector3, o: Tramo): number {
     return this.peor(H, D, o, _n, false)?.pen ?? -1;

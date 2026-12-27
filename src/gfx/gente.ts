@@ -9,7 +9,7 @@
 
 import * as THREE from 'three/webgpu';
 import { CH, CANALES_LIBRE, Tabla, abrir, leer, mezclar } from '../sim/captura';
-import { Cuerpo, CuerpoLibre, Q, RigBones, Tronco, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
+import { arco, Cuerpo, CuerpoLibre, Q, RigBones, Tronco, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
 
 interface Toma {
   T: Tabla;
@@ -528,6 +528,7 @@ export class GenteRig extends CuerpoLibre {
     const src = this.vista;
     for (let c = 0; c < src.length; c++) src[c] = this.from[c] + this.fromVel[c] * slide;
     mezclar(src, to, smooth(k), this.cur);
+    this.enArco(src, to, smooth(k));
   }
 
   private clavar(mx: number, mz: number, da: number): void {
@@ -875,12 +876,8 @@ export class GenteRig extends CuerpoLibre {
     if (side === 'R' && this.boca && this.tronco) this.bebe(rel);
     const c = this.contrapeso(side);
     if (c > 0) {
-      const l = rel.length();
       const sx = side === 'L' ? 1 : -1;
-      const q = V(sx * 0.41, -0.24, 0.07).multiplyScalar(this.s);
-      const largo = l + (q.length() - l) * c;
-      rel.lerp(q, c);
-      if (rel.length() > 0.05) rel.setLength(rel.length() + (largo - rel.length()) * 0.6);
+      arco(rel.clone(), V(sx * 0.41, -0.24, 0.07).multiplyScalar(this.s), c, sx, rel);
     }
     const k = this.peso(side);
     if (k <= 0.001 || !this.tronco) return;
@@ -893,10 +890,9 @@ export class GenteRig extends CuerpoLibre {
     T.addScaledVector(f, -this.palma).addScaledVector(n, -0.02).sub(this.tronco.sh[side]);
     const L = (this.arm[0] + this.arm[1]) * 0.985;
     if (T.length() > L) T.setLength(L);
-    // Por fuera, no atravesando el cuerpo.
-    const largo = rel.length() + (T.length() - rel.length()) * k;
-    rel.lerp(T, k);
-    if (rel.length() > 0.05) rel.setLength(rel.length() + (largo - rel.length()) * 0.6);
+    const pecho = this.tronco.chest;
+    const inv = pecho.clone().invert();
+    arco(rel.clone().applyQuaternion(inv), T.applyQuaternion(inv), k, side === 'L' ? 1 : -1, rel).applyQuaternion(pecho);
   }
 
   mano(side: 'L' | 'R', fingers: THREE.Vector3, palm: THREE.Vector3): void {

@@ -1,14 +1,16 @@
 """El icono del juego en 3D: una chapa de verdad y el palo de escoba que la conecta (Blender + Cycles, todo por codigo).
 
-    nice -n 5 python3 render.py                      todas las capas, con la calidad final
-    nice -n 5 python3 render.py chapa palo --lado 400 --muestras 48     una prueba rapida
+    nice -n 5 python3 render.py                                         todas las capas con la calidad final: de 20 a 40 minutos
+    nice -n 5 python3 render.py chapa palo --lado 400 --muestras 48     una prueba rapida (pide antes esmalte y madera)
+    python3 arma.py                                                     despues: compone y saca los tamanos
 
-Capas: esmalte (texturas de la chapa), madera (texturas del palo), fondo, palo, chispas, chapa, giro.
-Cada capa queda en <trabajo>/<capa>.npy: RGBA lineal, alfa premultiplicado, fila 0 arriba. Despues va arma.py.
+Capas: esmalte (texturas de la chapa), madera (texturas del palo), fondo, chapa, palo, palo_corto (el del emblema suelto),
+chispas, giro (la vuelta en 24 cuadros) y chica (la chapa simplificada para la pestana del navegador).
+Cada capa queda en <trabajo>/<capa>.npy: RGBA lineal, alfa premultiplicado, fila 0 arriba. Con --hilos 2 no pasa de 2.7 GB.
 
 El mundo es la pantalla: X a la derecha, Y arriba, Z hacia la camara. Una unidad = 1 cm; la chapa se mide en mm.
 """
-import os, sys, math, time, argparse
+import os, math, time, argparse
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw, ImageFont
@@ -79,9 +81,9 @@ def dientes(th):
     return 1 - 2 * x
 
 
-def letras(N, k):
+def letras(N, k, escala=1.0):
     """La marca CH como mascara del mapa (N x N, k px por mm)."""
-    alto, ancho_x = 9.9, 0.93                       # alto de la mayuscula en mm y cuanto se angosta la letra
+    alto, ancho_x = 9.9 * escala, 0.93              # alto de la mayuscula en mm y cuanto se angosta la letra
     px = int(round(alto * k / 0.785))
     f = ImageFont.truetype(LETRA, px)
     piezas = []
@@ -91,7 +93,7 @@ def letras(N, k):
         ImageDraw.Draw(g).text((20 - x0, 20 - y0), ch, font=f, fill=255)
         a = np.asarray(g)[20:-20, 20:-20]
         piezas.append(cv2.resize(a, (int(round(a.shape[1] * ancho_x)), a.shape[0]), interpolation=cv2.INTER_CUBIC))
-    hueco = int(round(0.62 * k))
+    hueco = int(round(0.62 * escala * k))
     W = piezas[0].shape[1] + hueco + piezas[1].shape[1]; H = max(p.shape[0] for p in piezas)
     m = np.zeros((N, N), np.uint8)
     x = N // 2 - W // 2 - int(0.05 * k); yc = N // 2
@@ -156,8 +158,9 @@ def rayas(N, k, n, semilla, largo, ancho, r_max, fuerza=(0.3, 1.0)):
     return m.astype(np.float32) / 255
 
 
-def pinta_esmalte(N=3072):
-    """Color, relieve y desgaste de la chapa en un mapa desenrollado: el radio del mapa es el largo de arco desde el centro."""
+def pinta_esmalte(N=3072, chica=False):
+    """Color, relieve y desgaste de la chapa en un mapa desenrollado: el radio del mapa es el largo de arco desde el centro.
+    chica: la version para 16 a 64 px, con la marca mas grande, sin letra menuda y con menos rayas."""
     k = N / (2 * R_MAPA)
     ax = ((np.arange(N) + 0.5) / k - R_MAPA).astype(np.float32)
     X, Y = np.meshgrid(ax, -ax)
@@ -177,7 +180,7 @@ def pinta_esmalte(N=3072):
         col[:] = col * (1 - a) + np.asarray(color, np.float32) * a
         met[:] = met * (1 - a[..., 0]) + m * a[..., 0]
 
-    R_CREMA, R_LINEA, R_CORDON = 9.65, 10.20, 10.85
+    R_CREMA, R_LINEA, R_CORDON = (11.0, 11.45, 12.35) if chica else (9.65, 10.20, 10.85)
     pon(c["amarillo"] * 0.92, borde(R_CORDON - r), 0.55)            # cordon dorado
     pon(c["negro"], borde(R_LINEA - r), 0.0)
     pon(c["crema"], borde(R_CREMA - r), 0.0)
@@ -185,18 +188,21 @@ def pinta_esmalte(N=3072):
     pon(a_lineal(np.array([0xee, 0xc0, 0x7c]) / 255.0), rayos * 0.46, 0.0)     # sol naciente, muy palido
     pon(a_lineal(np.array([0xd9, 0xa8, 0x62]) / 255.0), 0.42 * liso(5.5, R_CREMA + 0.6, r) * borde(R_CREMA - r), 0.0)
     pon(a_lineal(np.array([0x96, 0x1c, 0x14]) / 255.0), 0.62 * liso(11.4, 15.2, r), 0.38)
-    t1 = texto_en_arco(N, r, th, "CARACAS · 2003", 11.88, 1.30, -91, True, 1.15)
-    t2 = np.maximum(texto_en_arco(N, r, th, "*", 11.88, 1.30, -91 - 51, True), texto_en_arco(N, r, th, "*", 11.88, 1.30, -91 + 51, True))
+    nada = np.zeros_like(r)
+    t1 = nada if chica else texto_en_arco(N, r, th, "CARACAS · 2003", 11.88, 1.30, -91, True, 1.15)
+    t2 = nada if chica else np.maximum(texto_en_arco(N, r, th, "*", 11.88, 1.30, -91 - 51, True), texto_en_arco(N, r, th, "*", 11.88, 1.30, -91 + 51, True))
     pon(c["crema"], t1, 0.0); pon(c["amarillo"] * 1.05, t2, 0.3)
+    if not chica: pon(c["amarillo"], 0.92 * borde(0.080 - np.abs(r - 13.05)), 0.45)  # filete dorado donde la tapa empieza a doblar
 
-    L, anc, alt = letras(N, k)
+    L, anc, alt = letras(N, k, 1.20 if chica else 1.0)
     dl = distancia(L) / k                                           # mm hasta el borde de la letra, positivo adentro
     dl = cv2.GaussianBlur(dl, (0, 0), 0.03 * k)
-    CONTORNO = 1.08
+    CONTORNO = 1.45 if chica else 1.08
     # el contorno lleva su espesor hacia abajo, como los letreros
     M = np.float32([[1, 0, 0.10 * k], [0, 1, 0.55 * k]])
     dl2 = cv2.warpAffine(dl, M, (N, N), borderMode=cv2.BORDER_REPLICATE)
     dc = np.maximum(dl, dl2) + CONTORNO
+    dc = np.maximum(dc, distancia((dc > -0.9).astype(np.uint8) * 255) / k - 0.9)     # cierra los recovecos entre las dos letras
     pon(c["negro"], borde(dc), 0.0)
     g = np.clip(Y / alt + 0.5, 0, 1)[..., None]
     am = a_lineal(np.array([0xe9, 0x8f, 0x1c]) / 255.0) * (1 - g) + a_lineal(np.array([0xff, 0xcb, 0x45]) / 255.0) * g
@@ -225,8 +231,10 @@ def pinta_esmalte(N=3072):
     cresta = liso(0.15, 0.95, f) * liso(0.10, 0.75, w)
     golpe = np.exp(-(np.angle(np.exp(1j * (th - math.radians(PEGA)))) / 0.42) ** 2)   # el lado donde pega el palo
     p = 0.010 + 0.05 * liso(s1 - 0.6, s1 + 1.2, r) + 0.62 * cresta * (0.35 + 0.9 * n1) + 0.35 * golpe * liso(s1, s2, r) * n1
-    p *= np.where(r < R_CORDON, 0.35, 1.0)
-    p *= 1 - 0.85 * borde(dc + 0.3)                                 # la marca se respeta
+    p *= liso(R_CREMA - 1.0, R_CORDON, r)                           # la crema queda sana: ahi va la marca
+    p *= 1 - 0.85 * borde(dc + 0.3)                                 # la marca y las letras del aro se respetan
+    p *= 1 - 0.92 * np.clip(cv2.GaussianBlur(np.maximum(t1, t2), (0, 0), 0.45 * k) * 4, 0, 1)
+    if chica: p *= 0.45
     grande = (celdas(N, k, 0.62, 51, 0.55) < p * 0.62).astype(np.float32)
     cerca = cv2.GaussianBlur(grande, (0, 0), 0.35 * k)
     chico = (celdas(N, k, 0.20, 52, 0.18) < p * 0.25 + cerca * 0.55).astype(np.float32)
@@ -236,6 +244,8 @@ def pinta_esmalte(N=3072):
     pelado = liso(0.36, 0.64, pelado)
     fino = rayas(N, k, 230, 61, (0.8, 6.5), (0.010, 0.022), 14.2, (0.15, 0.7))
     medio = rayas(N, k, 26, 62, (1.0, 5.0), (0.03, 0.055), 14.0, (0.35, 1.0))
+    limpia = (1 - 0.45 * borde(dl)) * (0.35 if chica else 1.0)                                   # en las letras, menos rayas: se tienen que leer chiquitas
+    fino *= limpia; medio *= limpia
     rayon = np.clip(fino * 0.55 + medio, 0, 1) * (0.35 + 0.65 * liso(0.25, 0.7, n2))
     lata = np.clip(np.maximum(pelado, 0.62 * medio * liso(0.45, 0.8, n2) * (1 - 0.7 * borde(dc))), 0, 1)
 
@@ -258,22 +268,22 @@ def pinta_esmalte(N=3072):
     pelo = (pelo - pelo.mean()) / (pelo.std() + 1e-6)
     menudo = -0.040 * cv2.GaussianBlur(pelado, (0, 0), 0.018 * k) - 0.010 * fino - 0.026 * medio + 0.0011 * pelo * lata + 0.0016 * (n2 - 0.5)
     aspero = np.clip(0.34 + 0.10 * (n1 - 0.5) + 0.05 * (n2 - 0.5) - 0.02 * lata + 0.12 * sucio, 0.05, 1)
-    capa = np.clip(1 - lata, 0, 1) * (1 - 0.72 * borde(dc) * (1 - borde(dl)) - 0.45 * borde(dl))   # la tinta de la marca brilla menos: el negro se queda negro
+    capa = np.clip(1 - lata, 0, 1) * (1 - 0.80 * borde(dc) * (1 - borde(dl)) - 0.35 * borde(dl))   # la tinta de la marca brilla menos: el negro se queda negro
     return dict(color=a_srgb(col), metal=np.clip(np.maximum(met, lata), 0, 1), aspero=aspero, capa=capa,
-                gordo=(gordo + abolla * (1 - 0.0 * h)).astype(np.float32), menudo=menudo.astype(np.float32), rayon=rayon)
+                gordo=(gordo + abolla).astype(np.float32), menudo=menudo.astype(np.float32), rayon=rayon)
 
 
-def guarda_esmalte(N):
+def guarda_esmalte(N, nombre="esmalte"):
     t = time.time()
-    e = pinta_esmalte(N)
+    e = pinta_esmalte(N, nombre == "chica")
     a8 = lambda x: np.clip(np.round(x * 255), 0, 255).astype(np.uint8)
-    Image.fromarray(a8(e["color"])).save(ruta("esmalte_color.png"), compress_level=1)
-    Image.fromarray(np.dstack([a8(e["metal"]), a8(e["aspero"]), a8(e["capa"])])).save(ruta("esmalte_mapas.png"), compress_level=1)
+    Image.fromarray(a8(e["color"])).save(ruta(nombre + "_color.png"), compress_level=1)
+    Image.fromarray(np.dstack([a8(e["metal"]), a8(e["aspero"]), a8(e["capa"])])).save(ruta(nombre + "_mapas.png"), compress_level=1)
     m = e["menudo"]; lo, hi = float(m.min()), float(m.max())
-    cv2.imwrite(ruta("esmalte_menudo.png"), np.round((m - lo) / (hi - lo) * 65535).astype(np.uint16), [cv2.IMWRITE_PNG_COMPRESSION, 1])
-    np.save(ruta("esmalte_gordo.npy"), e["gordo"].astype(np.float32))
-    np.save(ruta("esmalte_rango.npy"), np.array([lo, hi]))
-    print("esmalte: %d px, relieve %.2f mm, %.0f s" % (N, e["gordo"].max(), time.time() - t), flush=True)
+    cv2.imwrite(ruta(nombre + "_menudo.png"), np.round((m - lo) / (hi - lo) * 65535).astype(np.uint16), [cv2.IMWRITE_PNG_COMPRESSION, 1])
+    np.save(ruta(nombre + "_gordo.npy"), e["gordo"].astype(np.float32))
+    np.save(ruta(nombre + "_rango.npy"), np.array([lo, hi]))
+    print("%s: %d px, relieve %.2f mm, %.0f s" % (nombre, N, e["gordo"].max(), time.time() - t), flush=True)
 
 
 # ===================================================================================================== perfil de la chapa
@@ -294,11 +304,13 @@ def perfil():
 PERFIL = perfil()
 
 # ------------------------------------------------------------------------------------------------ la toma (cm, grados)
+MARGEN_EMBLEMA = 1.50               # el emblema suelto necesita mas campo: se ven las dos puntas del palo
 MARGEN = 1.25                       # el lienzo sobra 25 %: el centro es el icono y lo demas sirve para el recorte redondo
-D_CAM, MEDIO = 9.0, 2.08            # distancia de la camara y medio ancho del icono en el plano de la chapa
-CHAPA = dict(centro=(-0.18, 0.20, 0.0), inclina=24.0, hacia=113.0, giro=9.0)
+D_CAM, MEDIO = 9.0, 2.03            # distancia de la camara y medio ancho del icono en el plano de la chapa
+CHAPA = dict(centro=(-0.17, 0.27, 0.0), inclina=24.0, hacia=113.0, giro=9.0)
 PALO = dict(radio=0.48, angulo=45.0, fondo=-0.20, corre=1.06, largo=(-6.0, 7.5))
-CHOQUE = (0.90, -0.88, 0.05)        # de donde salen las chispas: el borde de la chapa sobre el palo
+CHOQUE = (0.91, -0.81, 0.05)        # de donde salen las chispas: el borde de la chapa sobre el palo
+CORTO = (-3.35, 3.55)               # el palo del emblema se ve completo
 VERDE = 0.455                        # hasta que fraccion del largo llega la pintura verde
 PEGA = -48.0 - CHAPA["giro"]        # en el mapa, el lado de la chapa que recibe el palo
 
@@ -332,7 +344,7 @@ def malla_chapa(gordo, por_diente=64, paso=0.042):
     n = DIENTES * por_diente
     th1 = np.linspace(0, 2 * np.pi, n, endpoint=False)
     s3 = PERFIL["s3"]
-    s = np.linspace(0, s3, int(s3 / paso))[1:]
+    s = np.linspace(0.5, s3, int(s3 / paso))                        # el centro se tapa con un abanico: sin triangulos degenerados
     S, TH = np.meshgrid(s, th1, indexing="ij")
     P0 = dientes_malla(S, TH); N0 = normales(P0)
     N0 *= np.sign(np.einsum("ijk,ijk->ij", N0, np.stack([np.cos(TH), np.sin(TH), np.full_like(TH, 0.6)], -1)))[..., None]
@@ -473,12 +485,12 @@ def imagen(bpy, nt, archivo, color=False):
     return n
 
 
-def mat_esmalte(bpy):
+def mat_esmalte(bpy, nombre):
     m, nt, out = material(bpy, "esmalte")
     b = nt.nodes.new("ShaderNodeBsdfPrincipled"); nt.links.new(b.outputs[0], out.inputs[0])
-    c = imagen(bpy, nt, "esmalte_color.png", True); q = imagen(bpy, nt, "esmalte_mapas.png"); h = imagen(bpy, nt, "esmalte_menudo.png")
+    c = imagen(bpy, nt, nombre + "_color.png", True); q = imagen(bpy, nt, nombre + "_mapas.png"); h = imagen(bpy, nt, nombre + "_menudo.png")
     sep = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(q.outputs[0], sep.inputs[0])
-    lo, hi = np.load(ruta("esmalte_rango.npy"))
+    lo, hi = np.load(ruta(nombre + "_rango.npy"))
     bu = nt.nodes.new("ShaderNodeBump"); bu.inputs["Strength"].default_value = 1.0; bu.inputs["Distance"].default_value = float(hi - lo) * 0.1
     nt.links.new(h.outputs[0], bu.inputs["Height"])
     nt.links.new(c.outputs[0], b.inputs["Base Color"]); nt.links.new(sep.outputs[0], b.inputs["Metallic"]); nt.links.new(sep.outputs[1], b.inputs["Roughness"])
@@ -501,31 +513,31 @@ def mat_liso(bpy, nombre, color, metal, aspero, capa=0.0, grano=0.0):
     return m
 
 
-def pon_chapa(bpy):
+def pon_chapa(bpy, nombre="esmalte"):
     """La chapa completa (tapa, faldon, borde, interior y empaque) colgada de un vacio con su pose."""
-    gordo = np.load(ruta("esmalte_gordo.npy"))
+    gordo = np.load(ruta(nombre + "_gordo.npy"))
     V, UV, Q, T, mq, mt = malla_chapa(gordo)
     V = V * 0.1
     lata = mat_liso(bpy, "lata", (0.56, 0.55, 0.54), 1.0, 0.33, grano=0.004)
-    ob = malla(bpy, "chapa", V, [Q, T], [mat_esmalte(bpy), lata], UV, np.concatenate([mq, mt]))
-    z0 = -GROSOR
-    perf = [(0.001, z0 - 0.55), (9.2, z0 - 0.75), (9.6, z0 - 0.85), (9.9, z0 - 1.25), (10.4, z0 - 1.45), (10.9, z0 - 1.45), (11.4, z0 - 1.25), (11.7, z0 - 0.8), (11.8, z0 - 0.3), (11.85, z0 + 0.0)]
-    fina = np.array(perf); u = np.linspace(0, len(fina) - 1, 90); fina = np.stack([np.interp(u, np.arange(len(fina)), fina[:, i]) for i in (0, 1)], 1)
+    ob = malla(bpy, "chapa", V, [Q, T], [mat_esmalte(bpy, nombre), lata], UV, np.concatenate([mq, mt]))
+    # empaque: (radio, cuanto cuelga por debajo de la lata). Sigue el abombado y muere dentro del espesor, para no asomar por la cara
+    perf = np.array([(0.001, 0.55), (9.2, 0.42), (9.6, 0.42), (9.9, 0.80), (10.4, 0.95), (10.9, 0.90), (11.4, 0.62), (11.7, 0.22), (11.85, -0.12)])
+    u = np.linspace(0, len(perf) - 1, 90); fina = np.stack([np.interp(u, np.arange(len(perf)), perf[:, i]) for i in (0, 1)], 1)
     fina[4:-4] = (fina[2:-6] + fina[3:-5] + fina[4:-4] + fina[5:-3] + fina[6:-2]) / 5
+    fina[:, 1] = np.interp(fina[:, 0], PERFIL["r"], PERFIL["z"]) - GROSOR - fina[:, 1]
     Vl, Ql = torno(fina, 180)
     li = malla(bpy, "empaque", Vl * 0.1, [Ql], [mat_liso(bpy, "empaque", (0.74, 0.66, 0.50), 0.0, 0.42, 0.25)])
     vacio = bpy.data.objects.new("pose", None); bpy.context.scene.collection.objects.link(vacio)
     for o in (ob, li): o.parent = vacio
     from mathutils import Matrix
     vacio.matrix_world = Matrix.Translation(CHAPA["centro"]) @ Matrix(pose_chapa().tolist()).to_4x4()
-    return vacio, [ob, li], V
+    return vacio, [ob, li]
 
 
 def borde_en_mundo():
     """Puntos del borde de la chapa ya en su pose (cm)."""
     th = np.linspace(0, 2 * np.pi, DIENTES * 40, endpoint=False)
     P = np.concatenate([dientes_malla(np.full_like(th, PERFIL["s3"] - q), th) for q in (0.0, 0.5, 1.0, 1.6, 2.2)]) * 0.1
-    P[:, 2] -= 0.0
     return P @ pose_chapa().T + np.array(CHAPA["centro"])
 
 
@@ -533,7 +545,7 @@ def borde_en_mundo():
 def pinta_madera(L=4096, C=1024):
     """Palo de escoba: madera clara de veta recta, manoseada, con restos de pintura verde hacia el mango.
     Filas = vuelta completa, columnas = largo (0 en el mango, abajo a la izquierda; 1 en la punta)."""
-    R = PALO["radio"]; largo = PALO["largo"][1] - PALO["largo"][0]
+    R = PALO["radio"]
     def r2(cx, cy, sem, oct=3, caida=0.5):                          # ruido estirado que cierra en la vuelta
         a = ruido((C + 160, L), 1, sem, oct, caida, (cy, cx)); q = np.linspace(0, 1, 160, dtype=np.float32)[:, None]
         a[:160] = a[:160] * q + a[C:] * (1 - q)
@@ -552,28 +564,36 @@ def pinta_madera(L=4096, C=1024):
     col = c1 * (1 - q) + c2 * q
     col *= (1 - 0.30 * liso(0.45, 0.95, fibra) - 0.12 * (hebra - 0.5))[..., None]
     rng = np.random.default_rng(5); poro = np.zeros((C, L), np.uint8)
-    for _ in range(900):                                            # poros: rayitas oscuras a lo largo
-        x, y = rng.uniform(0, L), rng.uniform(0, C); l = rng.uniform(60, 330)
-        cv2.line(poro, (int(x * 16), int(y * 16)), (int((x + l) * 16), int((y + rng.normal(0, 2)) * 16)), int(rng.uniform(40, 200)), 1, cv2.LINE_AA, 4)
-    poro = cv2.GaussianBlur(poro.astype(np.float32) / 255, (0, 0), 0.7)
-    q = np.clip(0.75 * poro, 0, 1)[..., None]
+    for k in range(2400):                                           # poros: rayitas oscuras a lo largo
+        x, y = rng.uniform(0, L), rng.uniform(0, C); l = rng.uniform(25, 260 if k % 4 else 700)
+        cv2.line(poro, (int(x * 16), int(y * 16)), (int((x + l) * 16), int((y + rng.normal(0, 2)) * 16)), int(rng.uniform(50, 255)), 2 if k % 5 == 0 else 1, cv2.LINE_AA, 4)
+    poro = cv2.GaussianBlur(poro.astype(np.float32) / 255, (0, 0), 0.5)
+    q = np.clip(0.72 * poro, 0, 1)[..., None]
     col = col * (1 - q) + c3 * q
-    col *= (0.74 + 0.40 * mancha)[..., None]
+    col *= (0.70 + 0.44 * mancha)[..., None]
     # pintura verde vieja: entera hacia el mango y a jirones hacia el medio, saltada a lo largo de la veta
-    e = 0.50 * r2(16, 26, 7, 4) + 0.28 * r2(5, 7, 9) + 0.22 * fibra
-    m = liso(-0.012, 0.020, (1 - u / VERDE) * 1.05 + 0.13 - e) * liso(VERDE + 0.10, VERDE + 0.02, u + 0.05 * e)
-    verde = np.clip(cv2.GaussianBlur(m, (0, 0), 0.8), 0, 1)
-    pv = a_lineal(np.float32([30, 138, 78]) / 255) * (0.72 + 0.42 * mancha + 0.10 * (hebra - 0.5))[..., None]
+    e = 0.46 * r2(16, 26, 7, 4) + 0.26 * r2(5, 7, 9) + 0.16 * fibra + 0.12 * r2(90, 90, 12, 3)
+    m = liso(-0.006, 0.008, (1 - u / VERDE) * 1.05 + 0.13 - e) * liso(VERDE + 0.10, VERDE + 0.02, u + 0.05 * e)
+    verde = np.clip(cv2.GaussianBlur(m, (0, 0), 0.7), 0, 1)
+    pv = a_lineal(np.float32([30, 138, 78]) / 255) * (0.72 + 0.42 * mancha + 0.16 * (hebra - 0.5))[..., None]
+    sombra = np.clip(cv2.GaussianBlur(verde, (0, 0), 3.0) - verde, 0, 1) * 1.3             # la pintura tiene espesor: hace sombrita en la orilla
+    col = col * (1 - 0.55 * sombra)[..., None]
     col = col * (1 - verde[..., None]) + pv * verde[..., None]
-    golpes = np.zeros((C, L), np.float32)
-    for _ in range(34):                                             # abolladuras de tanto batear
-        x, y = int(rng.uniform(80, L - 80)), int(rng.uniform(80, C - 80)); a, b = rng.uniform(8, 34), rng.uniform(4, 11)
-        g = np.zeros((160, 160), np.uint8); cv2.ellipse(g, (80, 80), (int(a), int(b)), math.degrees(rng.uniform(0, 3.14)), 0, 360, 255, -1)
-        g = cv2.GaussianBlur(g.astype(np.float32) / 255, (0, 0), 5)
+    # golpes y raspones de tanto batear: hendiduras oscuras y rayas atravesadas que dejan ver madera clara
+    golpes = np.zeros((C, L), np.float32); raspon = np.zeros((C, L), np.uint8)
+    for _ in range(90):
+        x, y = int(rng.uniform(80, L - 80)), int(rng.uniform(80, C - 80)); a, b = rng.uniform(5, 30), rng.uniform(3, 9)
+        g = np.zeros((160, 160), np.uint8); cv2.ellipse(g, (80, 80), (int(a), int(b)), math.degrees(rng.uniform(0, 3.14)), 0, 360, int(rng.uniform(90, 255)), -1)
+        g = cv2.GaussianBlur(g.astype(np.float32) / 255, (0, 0), 3.2)
         golpes[y - 80:y + 80, x - 80:x + 80] = np.maximum(golpes[y - 80:y + 80, x - 80:x + 80], g)
-    col *= (1 - 0.38 * golpes)[..., None]
-    h = 0.30 * tarde - 0.55 * poro + 0.20 * fibra + 0.10 * hebra - 0.8 * golpes + 0.35 * verde
-    asp = np.clip(0.42 + 0.18 * (mancha - 0.5) + 0.10 * poro - 0.12 * verde, 0.1, 1)
+    for _ in range(170):
+        x, y = rng.uniform(0, L), rng.uniform(0, C); l = rng.uniform(15, 120); t = rng.normal(1.2, 0.5) * (1 if rng.random() < 0.5 else -1)
+        cv2.line(raspon, (int(x * 16), int(y * 16)), (int((x + l * math.cos(t)) * 16), int((y + l * math.sin(t)) * 16)), int(rng.uniform(60, 230)), int(rng.integers(1, 3)), cv2.LINE_AA, 4)
+    raspon = cv2.GaussianBlur(raspon.astype(np.float32) / 255, (0, 0), 0.6)
+    col *= (1 - 0.55 * golpes)[..., None]
+    q = (0.50 * raspon)[..., None]; col = col * (1 - q) + a_lineal(np.float32([236, 196, 140]) / 255) * q
+    h = 0.30 * tarde - 0.70 * poro + 0.20 * fibra + 0.12 * hebra - 1.1 * golpes - 0.45 * raspon + 0.42 * verde
+    asp = np.clip(0.40 + 0.18 * (mancha - 0.5) + 0.12 * poro - 0.12 * verde + 0.10 * golpes, 0.1, 1)
     return a_srgb(col), h, asp
 
 
@@ -585,25 +605,26 @@ def guarda_madera():
     cv2.imwrite(ruta("madera_relieve.png"), np.round(h * 65535).astype(np.uint16), [cv2.IMWRITE_PNG_COMPRESSION, 1])
 
 
-def pon_palo(bpy, q, d):
-    """Cilindro con la punta redondeada; q, d: punto y direccion del eje."""
-    R = PALO["radio"]; a, b = PALO["largo"]
-    n = 128
-    xs = np.linspace(a, b - R * 0.55, 160)
-    perf = [(R, x) for x in xs] + [(R * math.cos(t) ** 0.62, b - R * 0.55 + R * 0.55 * math.sin(t)) for t in np.linspace(0, math.pi / 2 - 0.02, 26)[1:]]
+def pon_palo(bpy, q, d, largo=None):
+    """Cilindro con las puntas redondeadas; q, d: punto y direccion del eje. La textura no se estira si el palo es corto."""
+    R = PALO["radio"]; A0, B0 = PALO["largo"]; a, b = largo or PALO["largo"]
+    n = 128; k = 0.42 * R
+    t = np.linspace(0, math.pi / 2 - 0.02, 22)[1:]
+    punta = [(R * math.cos(v) ** 0.55, k * math.sin(v)) for v in t]
+    perf = [(r, a + k - z) for r, z in punta[::-1]] + [(R, x) for x in np.linspace(a + k, b - k, 160)] + [(r, b - k + z) for r, z in punta]
     perf = np.array(perf); th = np.linspace(0, 2 * np.pi, n + 1)
     z = d; x = np.cross([0, 0, 1.0], z); x /= np.linalg.norm(x); y = np.cross(z, x)
     # apenas irregular: ningun palo de escoba es perfecto
     r = perf[:, :1] * (1 + 0.012 * np.sin(perf[:, 1:] * 1.3 + 1) + 0.008 * np.sin(2 * th[None] + perf[:, 1:] * 0.7))
     V = q + (r * np.cos(th))[..., None] * x + (r * np.sin(th))[..., None] * y + perf[:, 1][:, None, None] * z
-    uv = np.stack(np.broadcast_arrays((perf[:, 1:] - a) / (b - a), th[None] / (2 * np.pi)), -1)
+    uv = np.stack(np.broadcast_arrays((perf[:, 1:] - A0) / (B0 - A0), th[None] / (2 * np.pi)), -1)
     j = np.arange(n); I = np.arange(len(perf) - 1)[:, None] * (n + 1)
     Q = np.stack([I + j, I + j + 1, I + n + 2 + j, I + n + 1 + j], -1).reshape(-1, 4)
     m, nt, out = material(bpy, "madera")
     p = nt.nodes.new("ShaderNodeBsdfPrincipled"); nt.links.new(p.outputs[0], out.inputs[0])
     c = imagen(bpy, nt, "madera_color.png", True); asp = imagen(bpy, nt, "madera_aspero.png"); h = imagen(bpy, nt, "madera_relieve.png")
     for t in (c, asp, h): t.extension = "REPEAT"
-    bu = nt.nodes.new("ShaderNodeBump"); bu.inputs["Distance"].default_value = 0.010; nt.links.new(h.outputs[0], bu.inputs["Height"])
+    bu = nt.nodes.new("ShaderNodeBump"); bu.inputs["Distance"].default_value = 0.015; nt.links.new(h.outputs[0], bu.inputs["Height"])
     nt.links.new(c.outputs[0], p.inputs["Base Color"]); nt.links.new(asp.outputs[0], p.inputs["Roughness"]); nt.links.new(bu.outputs[0], p.inputs["Normal"])
     p.inputs["Coat Weight"].default_value = 0.30; p.inputs["Coat Roughness"].default_value = 0.28
     return malla(bpy, "palo", V.reshape(-1, 3), [Q], [m], uv.reshape(-1, 2))
@@ -668,14 +689,14 @@ def softbox(bpy, sc, punto, tam, dist, giro, fuerza, color=(1, 0.97, 0.93), nomb
 # nombre: tipo, de donde viene (cm), tamano, color, fuerza, se refleja, ilumina
 LUCES = dict(
     cielo=dict(tipo="cielo", fuerza=0.45),
-    sol=dict(tipo="sol", desde=(0.80, 0.16, -0.58), color=(1.0, 0.58, 0.24), fuerza=17.0),                              # contraluz dorado, bajo
+    sol=dict(tipo="sol", desde=(0.80, 0.16, -0.58), color=(1.0, 0.58, 0.24), fuerza=11.5),                              # contraluz dorado, bajo
     contra=dict(desde=(-6.0, 4.5, -4.5), tam=(3, 3), color=(1.0, 0.62, 0.30), fuerza=640),                              # orilla de arriba a la izquierda
     brasa=dict(desde=(-3.5, -6.0, -3.0), tam=(3, 3), color=(1.0, 0.28, 0.09), fuerza=500),                              # orilla roja de abajo
-    principal=dict(desde=(-5.0, 7.5, 5.0), tam=(3.5, 3.5), color=(1.0, 0.95, 0.88), fuerza=1530, brillo=False),         # la que dibuja el relieve
-    relleno=dict(desde=(0.0, 3.0, 11.0), tam=(8, 8), color=(0.92, 0.94, 1.0), fuerza=170, brillo=False),
+    principal=dict(desde=(-5.0, 7.5, 5.0), tam=(3.5, 3.5), color=(1.0, 0.95, 0.88), fuerza=1340, brillo=False),         # la que dibuja el relieve
+    relleno=dict(desde=(0.0, 3.0, 11.0), tam=(8, 8), color=(0.92, 0.94, 1.0), fuerza=235, brillo=False),
     lateral=dict(desde=(8.0, -2.5, 4.0), tam=(3, 3), color=(1.0, 0.55, 0.20), fuerza=440),                              # dorado de lado, en los cantos de las letras
-    barrido=dict(tipo="softbox", punto=(-6.6, 7.6), tam=(13.0, 1.7), giro=130.0, fuerza=640),                           # la banda de brillo que cruza el esmalte
-    barrido2=dict(tipo="softbox", punto=(-4.2, 4.9), tam=(13.0, 0.34), giro=130.0, fuerza=420),
+    barrido=dict(tipo="softbox", punto=(-4.2, 4.9), tam=(13.0, 1.7), giro=130.0, fuerza=720),                           # la banda de brillo que cruza el esmalte
+    barrido2=dict(tipo="softbox", punto=(-0.9, 1.1), tam=(13.0, 0.30), giro=130.0, fuerza=200),
     rebote=dict(desde=(-1.5, -7.0, 4.5), tam=(5, 3), color=(1.0, 0.46, 0.22), fuerza=260),                              # la calle devuelve algo de luz por debajo
     chispazo=dict(tipo="punto", color=(1.0, 0.52, 0.18), fuerza=16.0),
 )
@@ -711,14 +732,14 @@ def pon_chispas(bpy):
         I = np.arange(len(P) - 1)[:, None] * n; j = np.arange(n); j2 = (j + 1) % n
         Q.append((np.stack([I + j, I + n + j, I + n + j2, I + j2], -1) + base).reshape(-1, 4))
     centro = math.radians(-42)
-    for k in range(120):
-        fuerte = k < 26
+    for k in range(100):
+        fuerte = k < 24
         a = centro + rng.normal(0, 0.80 if fuerte else 1.05)
         if abs(a - centro) > 2.2: continue
         el = rng.uniform(-0.25, 0.85)                               # hacia la camara o hacia el fondo
         d = np.array([math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)])
-        r0 = rng.uniform(0.05, 0.75) if fuerte else abs(rng.normal(0, 0.95)) + 0.15
-        L = rng.uniform(0.30, 1.30) if fuerte else rng.uniform(0.03, 0.30)
+        r0 = rng.uniform(0.05, 0.60) if fuerte else abs(rng.normal(0, 0.80)) + 0.15
+        L = rng.uniform(0.28, 1.02) if fuerte else rng.uniform(0.03, 0.24)
         g = rng.uniform(0.05, 0.22)
         t = np.linspace(r0, r0 + L, 14)[:, None]; P = K + rng.normal(0, 0.05, 3) + d * t + np.array([0, -g, 0]) * t * t
         q = np.linspace(0, 1, 14); gr = rng.uniform(0.008, 0.018) if fuerte else rng.uniform(0.004, 0.010)
@@ -736,17 +757,22 @@ def pon_chispas(bpy):
     nt.links.new(at.outputs[0], em.inputs[0]); nt.links.new(em.outputs[0], out.inputs[0])
     obs = [malla(bpy, "candela", np.concatenate(V), [np.concatenate(Q)], [m], color=np.concatenate(C))]
     # esquirlas: laminitas de esmalte (rojas por un lado, lata por el otro) y astillas
-    rojo = mat_liso(bpy, "cascara", tuple(float(v) for v in a_lineal(np.array(ROJO) / 255)), 0.25, 0.30, 0.8)
-    pelada = mat_liso(bpy, "pelada", (0.72, 0.70, 0.66), 1.0, 0.28); astilla = mat_liso(bpy, "astilla", (0.62, 0.36, 0.14), 0.0, 0.55)
-    for k in range(34):
+    rojo = mat_liso(bpy, "cascara", (0.80, 0.055, 0.025), 0.10, 0.30, 0.8)
+    pelada = mat_liso(bpy, "pelada", (0.86, 0.60, 0.36), 0.8, 0.45); astilla = mat_liso(bpy, "astilla", (0.50, 0.24, 0.075), 0.0, 0.55)
+    for k in range(40):
         a = centro + rng.normal(0, 0.95); q = abs(rng.normal(0, 0.75)) + 0.30; z = rng.uniform(-0.2, 1.9)
+        if k % 5 == 0: a = centro + rng.uniform(-1.35, 1.35); q = rng.uniform(0.55, 1.25); z = rng.uniform(0.2, 1.0)
         c = K + np.array([math.cos(a) * q, math.sin(a) * q, z])
         madera = k % 3 == 2
-        if madera: n = 4; w, l = rng.uniform(0.008, 0.018), rng.uniform(0.07, 0.20); F = np.array([[-l, -w * .2], [l * .7, -w], [l, w * .3], [-l * .5, w]])
-        else: n = int(rng.integers(4, 7)); th = np.sort(rng.uniform(0, 2 * np.pi, n)); e = rng.uniform(0.022, 0.060); F = np.stack([np.cos(th) * e * rng.uniform(.6, 1.2, n), np.sin(th) * e * rng.uniform(.6, 1.2, n)], 1)
+        if madera: n = 5; w, l = rng.uniform(0.005, 0.013), rng.uniform(0.035, 0.115); F = np.array([[-l, 0], [-l * .2, -w * .8], [l * .6, -w], [l, w * .1], [-l * .4, w * .7]])
+        else:                                                       # punta de un lado y mordida del otro, como salta el esmalte
+            n = 7; th = (np.arange(n) + rng.uniform(-0.35, 0.35, n)) * 2 * np.pi / n; e = rng.uniform(0.050, 0.078) if k % 5 == 0 else rng.uniform(0.018, 0.042)
+            m = e * rng.uniform(0.35, 1.1, n); F = np.stack([np.cos(th) * m * 1.45, np.sin(th) * m * 0.75], 1)
         gz = 0.010 if madera else 0.005
         P = np.concatenate([np.c_[F, np.full(n, gz)], np.c_[F, np.full(n, -gz)]])
-        P = P @ giro_eje(rng.normal(0, 1, 3), rng.uniform(0, 6.28)).T + c
+        G = giro_eje(rng.normal(0, 1, 3), rng.uniform(0, 6.28))
+        if madera: G = giro_eje((0, 0, 1), a + rng.normal(0, 0.45)) @ giro_eje((0, 1, 0), rng.normal(0, 0.5)) @ giro_eje((1, 0, 0), rng.uniform(0, 6.28))     # vuelan mas o menos de punta
+        P = P @ G.T + c
         j = np.arange(n); caras = [j[None], (j[::-1] + n)[None], np.stack([j, j + n, (j + 1) % n + n, (j + 1) % n], 1)]
         mats = [astilla] if madera else [rojo, pelada]
         obs.append(malla(bpy, "esquirla%d" % k, P, caras, mats, mat_cara=None if madera else [0, 1] + [1] * n, suave=False))
@@ -766,7 +792,7 @@ def pon_fondo(bpy, sc):
             b.inputs["Emission Color"].default_value = (*color, 1); b.inputs["Emission Strength"].default_value = brillo
         cam = nt.nodes.new("ShaderNodeCameraData"); f = nt.nodes.new("ShaderNodeMath"); f.operation = "MULTIPLY"; f.inputs[1].default_value = -1 / 150.0 * neb
         ex = nt.nodes.new("ShaderNodeMath"); ex.operation = "EXPONENT"; inv = nt.nodes.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1.0
-        em = nt.nodes.new("ShaderNodeEmission"); em.inputs[0].default_value = (1.0, 0.30, 0.07, 1); em.inputs[1].default_value = 0.42
+        em = nt.nodes.new("ShaderNodeEmission"); em.inputs[0].default_value = (1.0, 0.24, 0.055, 1); em.inputs[1].default_value = 0.34
         mx = nt.nodes.new("ShaderNodeMixShader")
         nt.links.new(cam.outputs["View Distance"], f.inputs[0]); nt.links.new(f.outputs[0], ex.inputs[0]); nt.links.new(ex.outputs[0], inv.inputs[1])
         nt.links.new(inv.outputs[0], mx.inputs[0]); nt.links.new(b.outputs[0], mx.inputs[1]); nt.links.new(em.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], out.inputs[0])
@@ -832,6 +858,33 @@ def ruta(n):
     return os.path.join(TRABAJO, n)
 
 
+def giro(bpy, sc, cuadros=24, lado=256):
+    """La misma chapa dando una vuelta completa sobre un eje casi horizontal: cara con la marca, canto, y la lata con su empaque."""
+    from mathutils import Matrix
+    CHAPA["centro"] = (0.0, 0.0, 0.0)
+    pon_camara(bpy, sc, 1.86)
+    eje = (math.cos(math.radians(9)), math.sin(math.radians(9)), 0)
+    base = giro_eje((0, 0, 1), math.radians(7))
+    vacio, _ = pon_chapa(bpy); pon_luces(bpy, sc)
+    for n, f in dict(lateral=0.45, rebote=0.45, relleno=2.4).items(): bpy.data.lights[n].energy *= f     # el empaque tiene que verse crema
+    sc.render.resolution_x = sc.render.resolution_y = lado
+    tira = []
+    for k in range(cuadros):
+        R = giro_eje(eje, -2 * math.pi * k / cuadros) @ base
+        c = R @ np.array([0, 0, -0.24])                             # gira sobre su centro, no sobre la tapa
+        vacio.matrix_world = Matrix.Translation((-c).tolist()) @ Matrix(R.tolist()).to_4x4()
+        tira.append(saca(bpy, sc, "cuadro"))
+    os.remove(ruta("cuadro.npy"))
+    np.save(ruta("giro.npy"), np.stack(tira).astype(np.float16))
+
+
+def chica(bpy, sc, lado=512):
+    """La chapa para la pestana del navegador: casi de frente, con la marca grande y nada de letra menuda."""
+    CHAPA.update(centro=(0.0, 0.0, 0.0), inclina=13.0, giro=6.0)
+    pon_camara(bpy, sc, 1.80); pon_chapa(bpy, "chica"); pon_luces(bpy, sc)
+    sc.render.resolution_x = sc.render.resolution_y = lado; saca(bpy, sc, "chica")
+
+
 def main():
     global TRABAJO
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -839,7 +892,7 @@ def main():
     ap.add_argument("--trabajo", default=TRABAJO)
     ap.add_argument("--mapa", type=int, default=3072)
     ap.add_argument("--lado", type=int, default=1280, help="lado del lienzo con margen")
-    ap.add_argument("--muestras", type=int, default=256)
+    ap.add_argument("--muestras", type=int, default=224)
     ap.add_argument("--hilos", type=int, default=2)
     a = ap.parse_args()
     TRABAJO = os.path.abspath(a.trabajo)
@@ -849,26 +902,39 @@ def main():
     if quiero("fondo"):
         bpy, sc = arranca(640, 96, a.hilos)
         pon_fondo(bpy, sc); saca(bpy, sc, "fondo")
-    if any(quiero(c) for c in ("chapa", "palo", "chispas")) or "todo" in a.capas:
+    if any(quiero(c) for c in ("chapa", "palo", "palo_corto", "chispas")) or "todo" in a.capas:
         bpy, sc = arranca(a.lado, a.muestras, a.hilos)
         q, d, toca = eje_palo(borde_en_mundo())
+        np.save(ruta("toma.npy"), np.array([CHOQUE[0], CHOQUE[1]]) / MEDIO)     # arma.py necesita saber donde fue el golpe
         print("el palo pasa por", np.round(q, 2), "y toca la chapa en", np.round(toca, 2), flush=True)
         cam = pon_camara(bpy, sc, MEDIO * MARGEN, 0.010, D_CAM - 0.1)
-        _, ch, _ = pon_chapa(bpy); pa = pon_palo(bpy, q, d)
+        _, ch = pon_chapa(bpy); pa = pon_palo(bpy, q, d)
         pon_luces(bpy, sc, CHOQUE)
         if "todo" in a.capas: saca(bpy, sc, "todo")
         if quiero("chapa"):
             pa.visible_camera = False; saca(bpy, sc, "chapa"); pa.visible_camera = True
-        if quiero("palo"):
-            for o in ch: o.visible_camera = False
-            saca(bpy, sc, "palo")
-            for o in ch: o.visible_camera = True
+        for o in ch: o.visible_camera = False
+        sc.cycles.samples = max(32, a.muestras // 2)                # la madera es mate: con la mitad sobra
+        if quiero("palo"): saca(bpy, sc, "palo")
+        if quiero("palo_corto"):                                    # el palo entero, para el emblema suelto
+            pa.hide_render = True; corto = pon_palo(bpy, q, d, CORTO)
+            cam.data.angle = 2 * math.atan(MEDIO * MARGEN_EMBLEMA / D_CAM); saca(bpy, sc, "palo_corto")
+            cam.data.angle = 2 * math.atan(MEDIO * MARGEN / D_CAM); bpy.data.objects.remove(corto); pa.hide_render = False
+        for o in ch: o.visible_camera = True
         if quiero("chispas"):
             pon_chispas(bpy)
             for o in ch + [pa]: o.is_holdout = True
             sc.cycles.use_denoising = False; sc.cycles.samples = 160; sc.cycles.use_adaptive_sampling = False
             cam.data.dof.aperture_fstop /= 4.5                      # las que vienen hacia la camara salen de foco
             saca(bpy, sc, "chispas")
+    toma = dict(CHAPA)
+    if quiero("giro"):
+        bpy, sc = arranca(256, max(48, a.muestras // 2), a.hilos)
+        giro(bpy, sc); CHAPA.update(toma)
+    if quiero("chica"):
+        guarda_esmalte(min(2048, a.mapa), "chica")
+        bpy, sc = arranca(512, a.muestras, a.hilos)
+        chica(bpy, sc); CHAPA.update(toma)
 
 
 if __name__ == "__main__":

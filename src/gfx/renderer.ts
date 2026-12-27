@@ -409,8 +409,51 @@ export class Gfx {
     if (camaraCorto()) this.cine.corta();
     this.cine.update(Math.min(0.05, frameMs / 1000), this.camera, this.sol, this.geom);
     trackCamera(this.camera);
-    if (this.pipeline) this.pipeline.render();
-    else this.renderer.render(this.scene, this.camera);
+    const apaga = this.frio ? this.prendeTodo() : null;
+    try {
+      if (this.pipeline) this.pipeline.render();
+      else this.renderer.render(this.scene, this.camera);
+    } finally {
+      apaga?.();
+    }
+  }
+
+  /**
+   * Detras de la pantalla de carga: el proximo cuadro pinta todo, tambien lo escondido y lo
+   * que queda a la espalda de la camara. Asi ningun dibujo se compila ni se sube a mitad de jugada.
+   */
+  calienta(): void {
+    this.frio = true;
+  }
+
+  private frio = false;
+
+  /** Lo que estaba apagado o fuera de cuadro se prende. Devuelve como volver a dejarlo. */
+  private prendeTodo(): () => void {
+    this.frio = false;
+    const ocultos: THREE.Object3D[] = [];
+    const sueltos: THREE.Object3D[] = [];
+    // Prender una luz cambia todos los materiales: lo que tenga luces adentro se queda como esta.
+    const conLuz = (o: THREE.Object3D): boolean => (o as THREE.Light).isLight || o.children.some(conLuz);
+    const ve = (o: THREE.Object3D): void => {
+      if (!o.visible) {
+        if (conLuz(o)) return;
+        ocultos.push(o);
+        o.visible = true;
+      }
+      if (o.frustumCulled) {
+        sueltos.push(o);
+        o.frustumCulled = false;
+      }
+      o.children.forEach(ve);
+    };
+    ve(this.scene);
+    return () => {
+      for (const o of ocultos) o.visible = false;
+      for (const o of sueltos) o.frustumCulled = true;
+      const s = (this.clave as THREE.DirectionalLight | null)?.shadow;
+      if (s) s.needsUpdate = true;
+    };
   }
 
   private sombraEntera: { l: number; r: number; t: number; b: number; bias: number; normal: number } | null = null;

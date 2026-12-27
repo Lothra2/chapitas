@@ -2,6 +2,7 @@
 // encima del lienzo. No guarda estado del juego: recibe datos y avisa toques.
 
 import { h, clear, tap, suelta, capSvg } from './dom';
+import { Cortina } from './cortina';
 import { dibujo } from './recorrido';
 import type { Viewport } from '../core/viewport';
 import { Pantalla, type CasoPantalla } from '../core/pantalla';
@@ -64,6 +65,8 @@ export interface PlanItem {
 }
 
 const CAP_ON = capSvg('#f2b233');
+/** La chapa del juego, la misma del icono. */
+const EMBLEMA = import.meta.env.BASE_URL + 'assets/ui/emblema.webp';
 const icono = (d: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
 const OTRA = icono('M4 5l9 7-9 7zM15 5h4v14h-4z');
 const ANTES = icono('M20 5l-9 7 9 7zM9 5H5v14h4z');
@@ -89,6 +92,8 @@ export class UI {
   private lMenu: HTMLElement;
   private lSheet: HTMLElement;
   private lTop: HTMLElement;
+  /** La que tapa mientras cambian de puesto. */
+  readonly cortina: Cortina;
   // hud
   private elScore!: HTMLElement;
   private elPower!: HTMLElement;
@@ -143,7 +148,8 @@ export class UI {
     this.lSheet = h('div', { class: 'layer' });
     this.lTop = h('div', { class: 'layer' });
     this.lLoad = h('div', { class: 'layer' });
-    root.append(this.lHud, this.lCtl, this.lBot, this.lMenu, this.lSheet, this.lTop, this.lLoad);
+    this.cortina = new Cortina(EMBLEMA);
+    root.append(this.lHud, this.lCtl, this.lBot, this.lMenu, this.lSheet, this.lTop, this.cortina.el, this.lLoad);
     this.buildHud();
     vp.onResize((s) => {
       const u = Math.min(s.h / 100, s.w / 178);
@@ -266,6 +272,7 @@ export class UI {
         h(
           'div',
           { class: 'carga' },
+          h('img', { class: 'emblema', src: EMBLEMA, alt: '' }),
           h('div', { class: 'logo' }, h('b', null, 'Chapitas'), h('span', null, 'béisbol de calle')),
           h('div', { class: 'barra' }, h('i')),
           h('p', null, ''),
@@ -415,7 +422,7 @@ export class UI {
             { class: 'logo' },
             h('b', null, 'Chapitas'),
             h('span', null, 'béisbol de calle, Caracas 2000 y pico'),
-            h('div', { class: 'tapa', html: capSvg('#d8432b', '#232018', '<circle cx="32" cy="32" r="15" fill="none" stroke="#f4efe4" stroke-width="3"/>') }),
+            h('img', { class: 'tapa', src: EMBLEMA, alt: '' }),
           ),
         ),
         h(

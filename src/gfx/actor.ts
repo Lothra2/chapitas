@@ -12,6 +12,8 @@ import { bota } from './memoria';
 import { ArmGoal, Hand, HandPose, abreCodo, elbowAt, freeGoal, gripGoal, measureHand, moveArm, poseFingers, setSlope, sigueCodo } from './grip';
 import { BatterRig } from './batter';
 import { Contorno, Zona, perfiles } from './contorno';
+import { Cuidado, Pecho, afloja } from './anatomia';
+import type { Contacto } from './contacto';
 import { PitcherRig } from './pitcher';
 import { GenteRig } from './gente';
 import type { CuerpoLibre } from './cuerpo';
@@ -446,6 +448,11 @@ export class Actor {
   readonly batDir = new THREE.Vector3(0, 1, 0);
   /** Por donde va la ropa de este cuerpo: el palo no puede entrar ahi. */
   private readonly contorno: Contorno;
+  /** Los brazos libres, segun quien mande: que ni la mano ni el codo se metan en el cuerpo. */
+  private readonly cuida: { gente: { L: Cuidado; R: Cuidado }; pitch: { L: Cuidado; R: Cuidado }; bate: Cuidado };
+  private readonly pecho: { L: Pecho; R: Pecho };
+  /** La derecha venia agarrada del palo en el cuadro anterior. */
+  private junta = true;
   /** Lo que se tuvo que apartar el palo en el cuadro anterior. */
   private desvio = new THREE.Quaternion();
   private readonly una: UnaMano = {
@@ -503,6 +510,10 @@ export class Actor {
     this.hands.L = measureHand(this.bones, 'Left', PALO_R, CHAPA_R, skins);
     this.hands.R = measureHand(this.bones, 'Right', PALO_R, CHAPA_R, skins);
     this.contorno = new Contorno(perfiles(asset, this.bones, skins), this.bones);
+    const cuida = (): Cuidado => new Cuidado(this.contorno, TRONCO);
+    this.cuida = { gente: { L: cuida(), R: cuida() }, pitch: { L: cuida(), R: cuida() }, bate: cuida() };
+    const marco = (): Pecho => ({ fr: new THREE.Vector3(), up: new THREE.Vector3(), af: new THREE.Vector3() });
+    this.pecho = { L: marco(), R: marco() };
     this.chest = this.bones['Spine2'] ?? this.bones['Spine1'] ?? null;
     // El modelo en reposo mira a +Z: de ahi sale el frente de cada hueso.
     const front = (b: THREE.Bone | null, out: THREE.Vector3): void => {
@@ -894,10 +905,10 @@ export class Actor {
       for (const [h, s] of [[this.hands.L, 1], [this.hands.R, -1]] as const) if (h) abreCodo(h, tope, _v6.set(-0.55 * fr.x + 0.5 * s * fr.z, -0.6, -0.55 * fr.z - 0.5 * s * fr.x));
     }
     if (this.batIK > 0.01) this.solveBat(sdt);
-    if (this.pitch.w > 0.001) this.solveManos(this.pitch);
+    if (this.pitch.w > 0.001) this.solveManos(this.pitch, sdt);
     if (this.gente.w > 0.001) {
       if (this.gente.boca) this.labios(this.gente.labios);
-      this.solveManos(this.gente);
+      this.solveManos(this.gente, sdt);
       if (this.una.on) this.solveUna(sdt);
     }
     this.aprieta();
@@ -976,9 +987,9 @@ export class Actor {
       this.batKnob.copy(k0);
       this.batDir.copy(d0);
       if (this.rodea(TRONCO, vueltas > 1 ? 0.04 : dt, manda)) this.acercaPalo(L, R, c, span, scale);
-      this.brazosAlPalo(L, R, c, span, scale, w);
+      this.brazosAlPalo(L, R, c, span, scale, w, v ? 0 : dt);
       // Con los brazos en su sitio se ve si el palo quedo encima de uno.
-      for (let i = 0; i < 2 && this.rodea(BRAZOS, 0, manda); i++) this.brazosAlPalo(L, R, c, span, scale, w);
+      for (let i = 0; i < 2 && this.rodea(BRAZOS, 0, manda); i++) this.brazosAlPalo(L, R, c, span, scale, w, 0);
     }
   }
 
@@ -1019,7 +1030,7 @@ export class Actor {
     return movio;
   }
 
-  private brazosAlPalo(L: Hand, R: Hand, c: number, span: number, scale: number, w: number): void {
+  private brazosAlPalo(L: Hand, R: Hand, c: number, span: number, scale: number, w: number, dt: number): void {
     const pole = _v1;
     const palm = _v2;
     const P = _v3.copy(this.batKnob).addScaledVector(this.batDir, c - span / 2);
@@ -1036,15 +1047,25 @@ export class Actor {
     }
     this.rig.elbow('R', pole);
     P.copy(this.batKnob).addScaledVector(this.batDir, c + span / 2);
-    sigueCodo(R, new THREE.Vector3().copy(P).lerp(wrist, two < 0.999 ? 1 - two : 0), pole);
+    if (two < 0.999) {
+      // Solto: la mano sigue sola por donde iba la del profesional, sin meterse en este cuerpo.
+      freeGoal(R, wrist, fingers, palm, this.goalB);
+      if (dt > 0) {
+        this.miraPecho();
+        this.contorno.mira(TRONCO);
+      }
+      const suyo = _v5.copy(pole);
+      this.cuida.bate.acomoda(R, this.goalB, suyo, this.pecho.R, scale, dt, dt > 0 && (this.rig.corte || this.junta), 0.5);
+      pole.lerp(suyo, 1 - two).normalize();
+    }
+    if (dt > 0) this.junta = two >= 0.999;
+    sigueCodo(R, new THREE.Vector3().copy(P).lerp(this.goalB.w, two < 0.999 ? 1 - two : 0), pole);
     const g = this.goalA;
     if (two > 0.001) {
       gripGoal(R, P, this.batDir, this.rig.palm('R', palm), pole, scale, g);
     }
     if (two < 0.999) {
-      // Solto: la mano sigue sola por donde iba la del profesional.
-      this.rig.free(new THREE.Vector3(), fingers, palm);
-      freeGoal(R, wrist, fingers, palm, this.goalB);
+      afloja(R, this.goalB, pole, scale);
       if (two > 0.001) {
         g.w.lerp(this.goalB.w, 1 - two);
         g.q.slerp(this.goalB.q, 1 - two);
@@ -1316,8 +1337,11 @@ export class Actor {
   }
 
   /** Los brazos van a donde iban los de la captura. */
-  private solveManos(r: CuerpoLibre): void {
+  private solveManos(r: CuerpoLibre, dt: number): void {
     const scale = this.root.scale.x;
+    const suyo = r === this.pitch ? this.cuida.pitch : this.cuida.gente;
+    this.miraPecho();
+    this.contorno.mira(TRONCO);
     for (const side of ['L', 'R'] as const) {
       const h = this.hands[side];
       if (!h) continue;
@@ -1325,9 +1349,31 @@ export class Actor {
       r.muneca(side, _v4, _v1);
       r.mano(side, _v2, _v3);
       freeGoal(h, _v1, _v2, _v3, this.goalA);
-      sigueCodo(h, _v1, r.elbow(side, _v4));
+      r.elbow(side, _v4);
+      suyo[side].acomoda(h, this.goalA, _v4, this.pecho[side], scale, dt, r.corte, r === this.pitch && this.pitch.state === 'envio' ? 1 : 0);
+      sigueCodo(h, this.goalA.w, _v4);
+      afloja(h, this.goalA, _v4, scale);
       moveArm(h, this.goalA, _v4, r.w, scale);
     }
+  }
+
+  /** Deja su sombra de contacto en el piso. */
+  pisa(c: Contacto): void {
+    for (const s of ['Left', 'Right']) c.zapato(this.bones[s + 'Foot'].getWorldPosition(_v1), this.bones[s + 'ToeBase'].getWorldPosition(_v2));
+    c.cuerpo(this.bones['Hips'].getWorldPosition(_v1));
+  }
+
+  /** Hacia donde mira el pecho, para saber que es adelante y que es afuera para cada brazo. */
+  private miraPecho(): void {
+    if (!this.chest) return;
+    const { L, R } = this.pecho;
+    L.fr.copy(this.chestF).applyQuaternion(this.chest.getWorldQuaternion(_q4)).normalize();
+    L.af.copy(this.bones['LeftArm'].getWorldPosition(_v5)).sub(this.bones['RightArm'].getWorldPosition(_v6));
+    L.af.addScaledVector(L.fr, -L.af.dot(L.fr)).normalize();
+    L.up.crossVectors(L.fr, L.af);
+    R.fr.copy(L.fr);
+    R.up.copy(L.up);
+    R.af.copy(L.af).negate();
   }
 
   /** El cuerpo queda libre para lo que haga falta, desde donde lo tenia el que mandaba. */
