@@ -378,6 +378,10 @@ body {
   padding: 0 calc(var(--u) * 1);
 }
 .gpu {
+  flex: 1;
+  text-align: right;
+  max-height: 2.4em;
+  overflow: hidden;
   opacity: 0.6;
   font-size: calc(var(--u) * 2.8);
 }

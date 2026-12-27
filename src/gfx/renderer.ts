@@ -39,6 +39,7 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { Tier } from '../core/settings';
+import { menor } from '../core/motor';
 import { trackCamera } from './motion';
 import { Air, sunVolume, lensBlur, lensAt, motionTiles, motionResolve } from './air';
 
@@ -95,6 +96,11 @@ export interface GpuInfo {
   software: boolean;
   mobile: boolean;
   name: string;
+}
+
+export function esApple(): boolean {
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
 function detectMobile(): boolean {
@@ -161,6 +167,11 @@ export class Gfx {
   private dyn = 1;
   private slowFrames = 0;
   private fastFrames = 0;
+  /** Cuadros que faltan para volver a probar mas resolucion. */
+  private espera = 0;
+  private subio = 0;
+  /** Ni con la resolucion en el minimo da la talla. */
+  ahogado = false;
   private canvas: HTMLCanvasElement;
   dynamicRes = true;
   exposure = 1;
@@ -169,7 +180,7 @@ export class Gfx {
     this.canvas = canvas;
   }
 
-  async init(opts: { forceWebGL?: boolean; tier?: Tier | 'auto' }): Promise<void> {
+  async init(opts: { forceWebGL?: boolean; tier?: Tier | 'auto'; tope?: Tier | null }): Promise<void> {
     const mk = (forceWebGL: boolean) =>
       new THREE.WebGPURenderer({
         canvas: this.canvas,
@@ -209,7 +220,8 @@ export class Gfx {
       /* sin datos del adaptador */
     }
     this.info = { webgpu, software, mobile: detectMobile(), name };
-    const tierId = opts.tier && opts.tier !== 'auto' ? opts.tier : pickTier(this.info);
+    let tierId = opts.tier && opts.tier !== 'auto' ? opts.tier : pickTier(this.info);
+    if ((!opts.tier || opts.tier === 'auto') && opts.tope) tierId = menor(tierId, opts.tope);
     this.tier = TIERS[tierId];
 
     r.toneMapping = THREE.AgXToneMapping;
@@ -339,23 +351,31 @@ export class Gfx {
   }
 
   private adapt(ms: number): void {
+    if (this.espera > 0) this.espera--;
+    if (this.subio > 0) this.subio--;
     if (ms > 21) {
       this.slowFrames++;
       this.fastFrames = 0;
-    } else if (ms < 14.5) {
+    } else if (ms < 17.6) {
       this.fastFrames++;
       this.slowFrames = 0;
     } else {
       this.slowFrames = Math.max(0, this.slowFrames - 1);
       this.fastFrames = Math.max(0, this.fastFrames - 1);
     }
-    if (this.slowFrames > 45 && this.dyn > 0.56) {
-      this.dyn = Math.max(0.55, this.dyn - 0.08);
+    if (this.slowFrames > 45 && this.dyn > 0.5) {
+      // Si se puso lento justo despues de subir, ese era el techo: se espera un buen rato.
+      if (this.subio > 0) this.espera = 60 * 90;
+      this.dyn = Math.max(0.5, this.dyn - (ms > 30 ? 0.14 : 0.08));
       this.slowFrames = 0;
       this.applySize();
-    } else if (this.fastFrames > 240 && this.dyn < 1) {
-      this.dyn = Math.min(1, this.dyn + 0.05);
+    } else if (this.slowFrames > 240) {
+      this.ahogado = true;
+      this.slowFrames = 0;
+    } else if (this.fastFrames > 600 && this.dyn < 1 && this.espera === 0) {
+      this.dyn = Math.min(1, this.dyn + 0.06);
       this.fastFrames = 0;
+      this.subio = 200;
       this.applySize();
     }
   }

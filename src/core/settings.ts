@@ -7,6 +7,8 @@ export type Tier = 'bajo' | 'medio' | 'alto' | 'ultra';
 
 export interface Settings {
   tier: Tier | 'auto';
+  /** Con que se dibuja. En iPhone y iPad, auto es WebGL2. */
+  motor: 'auto' | 'webgl' | 'webgpu';
   music: number;
   sfx: number;
   voices: number;
@@ -23,6 +25,7 @@ const KEY = 'chapitas.ajustes.v1';
 
 const DEFAULTS: Settings = {
   tier: 'auto',
+  motor: 'auto',
   music: 0.7,
   sfx: 0.9,
   voices: 1,

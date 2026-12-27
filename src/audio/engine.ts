@@ -3,6 +3,8 @@
 // van por canales aparte, asi alguien puede gritar mientras cantan el ponche.
 // Todo lo que pasa en la calle rebota en las paredes con el mismo eco.
 
+import { deBase64, empacado } from '../core/binario';
+
 export interface PlayOpts {
   gain?: number;
   rate?: number;
@@ -122,8 +124,12 @@ export class AudioEngine {
       /* sin sonido se juega igual */
     }
     this.indexVoices();
+    // En la pagina publicada los sonidos cortos vienen juntos: baja uno solo y ya estan todos.
+    if (empacado) this.banco = fetch(this.base + 'cortos.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
     this.ready = true;
   }
+
+  private banco: Promise<Record<string, string> | null> | null = null;
 
   private indexVoices(): void {
     const v = this.man.voices;
@@ -302,6 +308,8 @@ export class AudioEngine {
       p = (async () => {
         if (!this.ctx) return null;
         try {
+          const junto = (await this.banco)?.[file];
+          if (junto) return await this.ctx.decodeAudioData(deBase64(junto));
           const r = await fetch(this.base + file);
           if (!r.ok) return null;
           const ab = await r.arrayBuffer();

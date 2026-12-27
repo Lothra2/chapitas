@@ -316,6 +316,12 @@ export class UI {
           },
         ),
       );
+    const MOTORES = { auto: 'Motor: auto', webgl: 'Motor: WebGL2', webgpu: 'Motor: WebGPU' } as const;
+    const motor = tap(h('div', { class: 'btn sec chico', role: 'button' }, MOTORES[cfg.motor]), () => {
+      cfg.motor = cfg.motor === 'auto' ? 'webgpu' : cfg.motor === 'webgpu' ? 'webgl' : 'auto';
+      motor.textContent = MOTORES[cfg.motor];
+      push();
+    });
     const paper = this.sheet(
       h('h2', null, 'Ajustes'),
       vol('Música', 'music'),
@@ -359,6 +365,7 @@ export class UI {
         { class: 'pie-hoja' },
         tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Créditos'), () => this.creditos(() => this.settings(cfg, onChange, onClose, gpu))),
         h('span', { class: 'gpu' }, gpu),
+        motor,
         tap(h('div', { class: 'btn', role: 'button' }, 'Listo'), onClose),
       ),
     );

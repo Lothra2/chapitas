@@ -4,13 +4,14 @@
 
 import * as THREE from 'three/webgpu';
 import { vec3, uniform } from 'three/tsl';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Gfx } from './renderer';
 import { Air } from './air';
 import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson } from './lighting';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
 import { V3, v3 } from '../sim/vec';
+import { loadGLB } from './props';
+import { binario } from '../core/binario';
 
 type Node = any;
 
@@ -46,7 +47,19 @@ interface FullStageJson extends StageJson {
   files?: string[];
 }
 
-const gltf = new GLTFLoader();
+
+async function cargaCielo(url: string): Promise<THREE.Texture | null> {
+  const buf = await binario(url);
+  if (!buf) return null;
+  const t = new HDRLoader().createDataTexture(buf);
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.flipY = true;
+  t.needsUpdate = true;
+  return t;
+}
 const texLoader = new THREE.TextureLoader();
 
 async function fetchJson<T>(url: string): Promise<T | null> {
@@ -100,10 +113,11 @@ async function buildBaked(
   const skyFile = json.sky ?? 'sky.hdr';
   const skyUrl = dir + (small ? skyFile.replace('.hdr', '_1k.hdr') : skyFile);
   try {
-    env = await new HDRLoader().loadAsync(skyUrl);
+    env = await cargaCielo(skyUrl);
+    if (!env) throw new Error('sin cielo');
   } catch {
     try {
-      env = await new HDRLoader().loadAsync(dir + skyFile);
+      env = await cargaCielo(dir + skyFile);
     } catch {
       env = null;
     }
@@ -148,7 +162,8 @@ async function buildBaked(
   const files = json.files && json.files.length ? json.files : ['stage.glb'];
   let fi = 0;
   for (const f of files) {
-    const g = await gltf.loadAsync(dir + f);
+    const g = await loadGLB(dir + f);
+    if (!g) throw new Error('no llego ' + f);
     prepareStatic(g.scene, light, gfx, baked);
     group.add(g.scene);
     fi++;
@@ -217,6 +232,14 @@ function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked:
     };
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
     mesh.castShadow = !far && !(mesh.material as any).transparent;
+    if (mesh.userData?.decal ?? mesh.parent?.userData?.decal) {
+      // Manchas y letreros van pegados a la pared o al piso: un pelo adelante para que no parpadeen.
+      const m = mesh.material as THREE.Material;
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = -1;
+      m.polygonOffsetUnits = -2;
+      m.depthWrite = false;
+    }
     mesh.receiveShadow = !far;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
@@ -379,7 +402,10 @@ function makeSkyTexture(sunDir: THREE.Vector3, sunColor: THREE.Color): THREE.Dat
       data[i + 3] = 1;
     }
   }
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+  // Medio flotante: en iPhone los flotantes completos no se pueden suavizar.
+  const medio = new Uint16Array(data.length);
+  for (let i = 0; i < data.length; i++) medio[i] = THREE.DataUtils.toHalfFloat(Math.min(60000, data[i]));
+  const t = new THREE.DataTexture(medio, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
   t.mapping = THREE.EquirectangularReflectionMapping;
   t.colorSpace = THREE.LinearSRGBColorSpace;
   t.minFilter = THREE.LinearFilter;

@@ -10,19 +10,47 @@ import { strikeWindow } from '../sim/pitches';
 import type { StageInfo } from './stage';
 import { ProbeLight, applyDynamicLighting } from './lighting';
 import { cameraMotionOnly } from './motion';
+import { binario } from '../core/binario';
 
 type Node = any;
 
+/**
+ * Las texturas vienen dentro del modelo. El cargador de three las saca a una
+ * direccion blob: y las pide con fetch, y hay paginas que no dejan pedir eso.
+ * Aqui se decodifican directo de la memoria.
+ */
+async function decodifica(datos: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<THREE.Texture> {
+  const blob = new Blob([datos]);
+  let img: ImageBitmap | HTMLImageElement;
+  try {
+    img = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch {
+    const url = URL.createObjectURL(blob);
+    const el = new Image();
+    el.src = url;
+    await el.decode();
+    URL.revokeObjectURL(url);
+    img = el;
+  }
+  const t = new THREE.Texture(img as unknown as HTMLImageElement);
+  t.needsUpdate = true;
+  return t;
+}
+
 const loader = new GLTFLoader();
+loader.register((parser) => {
+  // El parser le entrega los bytes completos a quien dice leer KTX2.
+  (parser as any).textureLoader = {
+    isKTX2Loader: true,
+    parse: (datos: ArrayBuffer, ok: (t: THREE.Texture) => void, mal: (e: unknown) => void) => void decodifica(datos).then(ok, mal),
+  };
+  return { name: 'texturas_en_memoria' } as any;
+});
 
 export async function loadGLB(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] } | null> {
   try {
-    const head = await fetch(url, { method: 'GET', cache: 'no-cache' });
-    if (!head.ok) return null;
-    const ct = head.headers.get('content-type') ?? '';
-    if (ct.includes('text/html')) return null;
-    const buf = await head.arrayBuffer();
-    if (buf.byteLength < 20) return null;
+    const buf = await binario(url);
+    if (!buf) return null;
     const g = await loader.parseAsync(buf, url.slice(0, url.lastIndexOf('/') + 1));
     return { scene: g.scene as THREE.Group, animations: g.animations };
   } catch (e) {

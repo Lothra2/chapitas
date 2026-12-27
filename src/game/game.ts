@@ -142,6 +142,8 @@ export class Game {
   private cabeza = new THREE.Vector3();
   private musicFlip = 0;
   debug = false;
+  /** El jugador cambio la calidad o el motor a mano. */
+  onMotor: (() => void) | null = null;
 
   constructor(
     private gfx: Gfx,
@@ -304,14 +306,17 @@ export class Game {
     this.ui.setup('dos', this.settings, (s) => this.start('dos', s), () => this.ui.closeSheet());
   }
 
+  private guardaAjustes(s: Settings): void {
+    if (s.tier !== this.settings.tier || s.motor !== this.settings.motor) this.onMotor?.();
+    Object.assign(this.settings, s);
+    saveSettings(this.settings);
+    this.applyVolumes();
+  }
+
   private openSettings(): void {
     this.ui.settings(
       this.settings,
-      (s) => {
-        Object.assign(this.settings, s);
-        saveSettings(this.settings);
-        this.applyVolumes();
-      },
+      (s) => this.guardaAjustes(s),
       () => this.ui.closeSheet(),
       `${this.gfx.info.name} · calidad ${this.gfx.tier.label}`,
     );
@@ -363,8 +368,9 @@ export class Game {
     this.ui.closeSheet();
     this.ui.hudShow(true);
     this.phase = 'muestra';
-    this.world.cam.go(SHOTS.general, 0);
-    this.setSides();
+    this.setSides(true);
+    this.view = this.vistaQueToca();
+    this.world.cam.go(this.vistaGeneral(), 0);
     this.updateHud();
     this.audio.tension(0);
     this.musicFlip = 0;
@@ -381,15 +387,30 @@ export class Game {
       this.world.cam.impact(0.3);
     });
     this.at(3.3, () => this.ponerMusica());
-    this.world.cam.go(this.shotForView(), 2.4);
-    this.at(3.7, () => this.nextPitch());
+    // Un respiro mirando el barrio y despues la camara baja hasta el juego.
+    this.at(0.5, () => this.world.cam.go(this.shotForView(), 2.6));
+    this.at(3.7, () => {
+      this.presenta(true);
+      this.nextPitch();
+    });
+  }
+
+  /** Desde donde le toca ver al que tiene el aparato. */
+  private vistaQueToca(): 'pitcher' | 'batter' {
+    if (this.mode !== 'cpu' && this.mode !== 'online') return 'batter';
+    return this.teams[this.fldTeam].control === 'human' ? 'pitcher' : 'batter';
+  }
+
+  /** La toma abierta: el valle si toca pitchear, la calle si toca batear. */
+  private vistaGeneral(): Shot {
+    return this.vistaQueToca() === 'pitcher' ? SHOTS.valle : SHOTS.general;
   }
 
   private pitcherIdx(team: 0 | 1): number {
     return Math.floor((this.match.inning - 1) / 2) % this.teams[team].roster.length;
   }
 
-  private setSides(): void {
+  private setSides(callado = false): void {
     const m = this.match;
     const bat = this.batTeam;
     const key = `${m.inning}:${m.half}:${m.order[bat]}`;
@@ -399,13 +420,17 @@ export class Game {
     this.world.setSides(this.teams, bat, m.order[bat], this.pitcherIdx(this.fldTeam));
     this.plan = [];
     this.planAt = 0;
-    if (this.phase !== 'menu') {
-      const who = this.teams[bat].roster[m.order[bat] % this.teams[bat].roster.length];
-      this.ui.callout('Al bate: ' + who.name, this.teams[bat].short, 2000);
-      if (/goleo/i.test(who.name)) this.shout(['llego_goleo'], bat);
-      else if (/gian/i.test(who.name)) this.shout(['viene_gian'], bat);
-      else if (newHalf) this.shout(['epa_chamo', 'dale', 'batea'], bat);
-    }
+    if (this.phase !== 'menu' && !callado) this.presenta(newHalf);
+  }
+
+  /** Dice quien viene a batear, y la cuadra lo recibe. */
+  private presenta(entrada: boolean): void {
+    const bat = this.batTeam;
+    const who = this.teams[bat].roster[this.match.order[bat] % this.teams[bat].roster.length];
+    this.ui.callout('Al bate: ' + who.name, this.teams[bat].short, 2000);
+    if (/goleo/i.test(who.name)) this.shout(['llego_goleo'], bat);
+    else if (/gian/i.test(who.name)) this.shout(['viene_gian'], bat);
+    else if (entrada) this.shout(['epa_chamo', 'dale', 'batea'], bat);
   }
 
   private shotForView(): Shot {
@@ -445,8 +470,7 @@ export class Game {
 
     const pc = this.teams[this.fldTeam].control;
     const bc = this.teams[this.batTeam].control;
-    if (this.mode === 'cpu' || this.mode === 'online') this.view = pc === 'human' ? 'pitcher' : 'batter';
-    else this.view = 'batter';
+    this.view = this.vistaQueToca();
     this.pci.x = WIN.cx;
     this.pci.y = WIN.cy;
     if (bc === 'human') this.net?.send({ t: 'listo', n: this.pitchNo + 1 });
@@ -1108,7 +1132,7 @@ export class Game {
         this.voice('cambio', 'narrador');
         this.audio.sting('sting_inning', 0.7);
         w.cam.stopTrack();
-        w.cam.go(SHOTS.general, 0.9);
+        w.cam.go(this.vistaGeneral(), 0.9);
         this.musicFlip++;
         // Entre innings se oye el carro con la changa puesta.
         void this.audio.music(null, 0.9);
@@ -1294,11 +1318,7 @@ export class Game {
       onSettings: () =>
         this.ui.settings(
           this.settings,
-          (s) => {
-            Object.assign(this.settings, s);
-            saveSettings(this.settings);
-            this.applyVolumes();
-          },
+          (s) => this.guardaAjustes(s),
           () => {
             this.paused = false;
             this.ui.closeSheet();

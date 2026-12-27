@@ -2,7 +2,8 @@ import './ui/style.css';
 import { Viewport } from './core/viewport';
 import { loadSettings, urlFlags, Tier } from './core/settings';
 import { Loop } from './core/loop';
-import { Gfx } from './gfx/renderer';
+import { Gfx, esApple } from './gfx/renderer';
+import { Motor, estaNegro } from './core/motor';
 import { UI } from './ui/ui';
 import { AudioEngine } from './audio/engine';
 import { World } from './game/world';
@@ -32,7 +33,11 @@ async function start(saved: unknown): Promise<void> {
   await fontsReady();
 
   const gfx = new Gfx(canvas);
-  await gfx.init({ forceWebGL: flags.gl === '1', tier: (flags.q as Tier | undefined) ?? settings.tier });
+  const motor = new Motor();
+  // En iPhone y iPad manda WebGL2, el camino mas probado. WebGPU se prende en Ajustes.
+  const gl = flags.gl === '1' || settings.motor === 'webgl' || (settings.motor === 'auto' && (motor.soloGl || esApple()));
+  await gfx.init({ forceWebGL: gl, tier: (flags.q as Tier | undefined) ?? settings.tier, tope: motor.tope });
+  motor.empieza(gfx.info.webgpu, gfx.tier.id);
   if (flags.fijo === '1') gfx.dynamicRes = false;
   vp.onResize((s) => gfx.resize(s.w, s.h));
 
@@ -42,6 +47,7 @@ async function start(saved: unknown): Promise<void> {
 
   const game = new Game(gfx, world, ui, audio, vp, settings);
   game.debug = flags.dbg === '1';
+  game.onMotor = () => motor.olvida();
   const w = window as any;
   w.__chapitas = { gfx, world, ui, audio, game, vp };
 
@@ -53,6 +59,12 @@ async function start(saved: unknown): Promise<void> {
       frames++;
       w.__frames = frames;
       if (frames === 2) ui.loadingDone();
+      if ((frames === 20 || frames === 90) && gfx.info.webgpu && estaNegro(canvas) && motor.negro()) location.reload();
+      if (frames === 240) motor.firme();
+      if (gfx.ahogado) {
+        gfx.ahogado = false;
+        motor.lento(gfx.tier.id);
+      }
     },
   });
 
