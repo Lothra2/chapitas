@@ -63,6 +63,7 @@ export class World {
   alPasarGuacamayas: (() => void) | null = null;
   private assets = new Map<string, CharAsset>();
   private actors = new Map<string, Actor>();
+  private sonda = new Float32Array(27);
   pitcher: Actor | null = null;
   batter: Actor | null = null;
   fielders: Actor[] = [];
@@ -240,6 +241,19 @@ export class World {
     }
     a.root.visible = true;
     return a;
+  }
+
+  /** Cuanto hay que abrir el lente para que una cara se lea en ese sitio, en pasos. */
+  luzPara(p: { x: number; z: number }): number {
+    this.stage.probes.sample(p.x, 1.4, p.z, this.sonda);
+    const s = this.sonda;
+    const l = (0.2126 * s[0] + 0.7152 * s[1] + 0.0722 * s[2]) / 3.5449;
+    return Math.max(0, Math.min(0.9, 0.56 * Math.log2(0.17 / Math.max(0.02, l))));
+  }
+
+  /** Los que estan en la calle ahora mismo. */
+  gente(): Actor[] {
+    return [...this.actors.values()].filter((a) => a.root.visible);
   }
 
   /**
@@ -803,6 +817,14 @@ export class World {
     if (!a || a.gente.corriendo) return;
     this.fil.get(a)?.ocupa(dur);
     this.play(a, gesto, { fade: 0.35 });
+  }
+
+  /** Acaba de agarrarla y la camara corta a su cara: arranca con los brazos subiendo. */
+  festeja(a: Actor): void {
+    a.rig.idle();
+    a.pitch.idle();
+    a.gente.planta('cheer', null, 'feliz_c', 0.3, 0.8);
+    this.fil.get(a)?.ocupa(3);
   }
 
   /** La chapa entro limpia: que baile dentro de la gavera. */

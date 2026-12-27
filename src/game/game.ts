@@ -1378,8 +1378,8 @@ export class Game {
           // El que la agarro la celebra primero que nadie, y de frente.
           const f = o.fielder ?? 0;
           const a = f === 0 ? w.pitcher : w.fielders[f - 1];
-          if (f > 0) w.fieldReact(f - 1, 'cheer', 3);
           if (a) {
+            w.festeja(a);
             const t = this.ata.retrato(a);
             w.cam.go(t, 0);
             t.pos.lerp(t.look, 0.16);
@@ -1390,11 +1390,11 @@ export class Game {
         if (o.type === 'out_rolin' && !o.corta && !o.viva) this.at(0.75, () => this.shout(['rolin'], fld));
         else if (o.type === 'out_techo') this.at(0.75, () => this.shout(['gasbarri', 'chupalo', 'burla_bate', 'casi'], fld));
         this.audio.sting('sting_out', 0.8);
-        pitcherDo('celebra', una<Gesto>('sonrisa', 'risa'), null, 'cheer');
+        if (!o.viva || o.fielder) pitcherDo('celebra', una<Gesto>('sonrisa', 'risa'), null, 'cheer');
         batterDo('react_ponche_bat', 'rabia');
         fieldDo('cheer', 'bien');
         benchDo('lament', 'mal');
-        hold = o.viva ? 2.7 : 2.1;
+        hold = o.viva ? 2.4 : 2.1;
         break;
       }
       case 'hit': {

@@ -99,6 +99,9 @@ const LLEVA: Record<string, number> = { para: 1, sienta: 1, toma: 0.5, listo: 0.
 /** Tomas donde las manos descansan en el cuerpo: ahi se arriman hasta tocarlo. */
 const ARRIMA = new Set(['para', 'sienta', 'feliz', 'risa', 'triste']);
 
+/** Tramos en que la rabia o la alegria cierra los punos. Suelta, la mano quedaba como saludando. */
+const PUNOS: Record<string, [number, number]> = { feliz_c: [0.16, 2.0], salta_a: [0.3, 2.1] };
+
 /** Los que se pararon con las piernas demasiado abiertas para la calle. */
 const CIERRA: Record<string, number> = { hombros_a: 0.5, triste_a: 0.66 };
 
@@ -217,21 +220,28 @@ export class GenteRig extends CuerpoLibre {
     return true;
   }
 
+  /** Tiene los punos cerrados en este momento de la toma. */
+  get puno(): boolean {
+    const p = this.modo === 'toma' && this.k > 0.55 ? PUNOS[this.nombre] : undefined;
+    return !!p && this.t > p[0] && this.t < p[1];
+  }
+
   /** De golpe, sin transicion: para cortes de camara. */
-  planta(gesto: string, luego: (() => void) | null = null): void {
+  planta(gesto: string, luego: (() => void) | null = null, toma?: string, desde?: number, vel?: number): void {
     const lista = GESTOS[gesto];
     if (!lista || !TOMAS.size) return;
     this.ronda = RONDA.has(gesto) ? gesto : null;
     this.sentado = gesto === 'sit_idle';
     this.luego = luego;
-    const n = lista[Math.floor(Math.random() * lista.length)];
+    const n = toma ?? lista[Math.floor(Math.random() * lista.length)];
     this.modo = 'toma';
     this.nombre = n;
     this.toma = TOMAS.get(n)!;
     this.medidas = this.toma.c;
-    this.vel1 = 0.92 + Math.random() * 0.16;
+    this.vel1 = vel ?? 0.92 + Math.random() * 0.16;
     this.lugar.set(0, 0, 0);
-    this.t = Math.random() * this.toma.T.t1 * 0.8;
+    // Lo que se repite entra por cualquier parte; un gesto se ve desde el principio.
+    this.t = desde ?? Math.random() * this.toma.T.t1 * (RONDA.has(gesto) ? 0.8 : 0.12);
     leer(this.toma.T, this.t, this.cur);
     this.vel.fill(0);
     this.corte = true;
@@ -773,6 +783,18 @@ export class GenteRig extends CuerpoLibre {
     return side === A.lado ? smooth(A.w) : smooth(A.w) * 0.85 * smooth(A.junta);
   }
 
+  /**
+   * El brazo que no va a buscar la chapa hace contrapeso: se abre hacia el otro lado cuando
+   * el cuerpo se estira o se agacha. Quieto en la captura, de espaldas parecia cortado.
+   */
+  private contrapeso(side: 'L' | 'R'): number {
+    const A = this.alcance;
+    if (side === A.lado || A.w <= 0.001) return 0;
+    const T = this.aLocal(A.p, V());
+    const estira = Math.max(smooth((Math.abs(T.x) - 0.25) / 0.4), smooth((0.8 - T.y) / 0.6));
+    return smooth(A.w) * (1 - smooth(A.junta)) * estira * 0.9;
+  }
+
   /** Marco de la mano que va a recibir: dedos hacia donde se estira, palma hacia donde viene. */
   private recibe(side: 'L' | 'R', dedos: THREE.Vector3, palma: THREE.Vector3): void {
     const A = this.alcance;
@@ -851,6 +873,15 @@ export class GenteRig extends CuerpoLibre {
     if (this.tronco) this.toca(side, rel);
     if (this.tronco && this.palmas.w > 0) rel.lerp(this.palmada(side), smooth(this.palmas.w));
     if (side === 'R' && this.boca && this.tronco) this.bebe(rel);
+    const c = this.contrapeso(side);
+    if (c > 0) {
+      const l = rel.length();
+      const sx = side === 'L' ? 1 : -1;
+      const q = V(sx * 0.41, -0.24, 0.07).multiplyScalar(this.s);
+      const largo = l + (q.length() - l) * c;
+      rel.lerp(q, c);
+      if (rel.length() > 0.05) rel.setLength(rel.length() + (largo - rel.length()) * 0.6);
+    }
     const k = this.peso(side);
     if (k <= 0.001 || !this.tronco) return;
     const f = V();
@@ -877,6 +908,13 @@ export class GenteRig extends CuerpoLibre {
       palm.lerp(this.world(V(-sx, 0.05, 0.1).applyQuaternion(this.tronco.chest)), w);
       palm.addScaledVector(fingers, -palm.dot(fingers)).normalize();
     }
+    const c = this.contrapeso(side);
+    if (c > 0) {
+      const sx = side === 'L' ? 1 : -1;
+      fingers.lerp(this.world(V(sx * 0.86, -0.2, 0.42).normalize()), c).normalize();
+      palm.lerp(this.world(V(sx * -0.15, -0.9, 0.3).normalize()), c);
+      palm.addScaledVector(fingers, -palm.dot(fingers)).normalize();
+    }
     const k = this.peso(side);
     if (k <= 0.001 || !this.tronco) return;
     const f = V();
@@ -892,6 +930,8 @@ export class GenteRig extends CuerpoLibre {
   elbow(side: 'L' | 'R', out: THREE.Vector3): THREE.Vector3 {
     out.copy(v3(this.vista, side === 'L' ? CH.codL : CH.codR));
     if (this.palmas.w > 0) out.lerp(V(side === 'L' ? 0.75 : -0.75, -0.65, -0.1), smooth(this.palmas.w)).normalize();
+    const c = this.contrapeso(side);
+    if (c > 0) out.lerp(V(side === 'L' ? 0.35 : -0.35, -0.75, -0.55), c * 0.9).normalize();
     const k = this.peso(side);
     // Estirandose, el codo mira hacia afuera y abajo.
     if (k > 0) out.lerp(V(side === 'L' ? 0.6 : -0.6, -0.6, -0.45), k * 0.8).normalize();

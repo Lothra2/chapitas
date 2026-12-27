@@ -16,8 +16,8 @@ export const EMISORAS: Emisora[] = [
   { id: 'mezcla', nombre: 'De todo', sub: 'la mezcla del carro' },
   { id: 'regueton', nombre: 'Reguetón', sub: 'del bueno, del 2005' },
   { id: 'playa', nombre: 'Playero', sub: 'cava, arena y cornetas' },
-  { id: 'rumba', nombre: 'Rumba', sub: 'merengue y salsa' },
-  { id: 'esquina', nombre: 'La esquina', sub: 'rap con tambor y ska' },
+  { id: 'rumba', nombre: 'Rumba', sub: 'cumbia, gaita y bachata' },
+  { id: 'esquina', nombre: 'La esquina', sub: 'rap, ska y pop rock' },
   { id: 'changa', nombre: 'Changa', sub: 'raptor house' },
   { id: 'pistas', nombre: 'Solo pistas', sub: 'sin que nadie cante' },
   { id: 'nada', nombre: 'Apagada', sub: 'la calle y ya' },
@@ -31,6 +31,8 @@ export interface Cancion {
   quien: string;
   genero: string;
   emisora: EmisoraId;
+  /** Acaba de llegar a la rocola. */
+  estreno?: boolean;
 }
 
 type Momento = 'menu' | 'turno' | 'brava' | 'carro' | 'callada';

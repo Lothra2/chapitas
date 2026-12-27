@@ -561,20 +561,22 @@ export class PlaySim {
         const rapida = len(s.v);
         if (s.t < 0.34 || s.p.z > -5 || s.p.y > 2.1 || Math.abs(s.p.x) > PARED_X || vz < 2 || Math.abs(s.v.x) > vz * 1.1) continue;
         if (s.touched && rapida < 3.4) continue;
-        // Corriendo a donde la alcanza estirado, y a donde la espera comodo.
-        const va = (brazo: number): number => {
+        // Corriendo a donde la alcanza estirado, y a donde la espera comodo. Cuando el
+        // tiempo se frene ya tiene que estar parado: el que vino corriendo tiene que frenar,
+        // el que la tenia de frente, como el que lanza, nada mas saca la mano.
+        const sobra = (brazo: number): number => {
           const dx = Math.max(0, Math.abs(f.p.x - s.p.x) - brazo);
-          return f.react + 0.16 + Math.hypot(dx, f.p.z - (s.p.z - ATRAS)) / (f.speed * 0.92);
+          const corre = Math.hypot(dx, f.p.z - (s.p.z - ATRAS));
+          return s.t - f.react - 0.16 - corre / (f.speed * 0.92) - 0.36 * Math.min(1, 0.2 + corre / 1.4);
         };
-        // Cuando el tiempo se frene ya tiene que estar parado donde la espera.
-        if (va(BRAZADA * 0.86) > s.t - 0.36) continue;
-        const sobra = s.t - 0.36 - va(0.45);
+        if (sobra(BRAZADA * 0.86) < 0) continue;
+        const comodo = sobra(0.45);
         const q = s.touched
-          ? 0.7 * Math.min(0.2, sobra) - 0.13 * Math.max(0, 8 - rapida) - 0.03 * Math.max(0, rapida - 14) - 0.6 * Math.max(0, 0.75 - s.t)
-          : 1.3 - 0.55 * Math.abs(s.p.y - 1.25) + 0.9 * Math.min(0.45, sobra) - 0.025 * Math.max(0, rapida - 11) - 0.6 * Math.max(0, 0.75 - s.t);
+          ? 0.7 * Math.min(0.2, comodo) - 0.13 * Math.max(0, 8 - rapida) - 0.03 * Math.max(0, rapida - 14) - 0.6 * Math.max(0, 0.75 - s.t)
+          : 1.3 - 0.55 * Math.abs(s.p.y - 1.25) + 0.9 * Math.min(0.45, comodo) - 0.025 * Math.max(0, rapida - 11) - 0.6 * Math.max(0, 0.75 - s.t);
         if (q > nota) {
           nota = q;
-          mejor = { f, s, sobra };
+          mejor = { f, s, sobra: comodo };
         }
       }
     }

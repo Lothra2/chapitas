@@ -487,7 +487,7 @@ export class UI {
           // La lista se desliza: la cancion se escoge al soltar, no al apoyar el dedo.
           ...lista.map((c) =>
             suelta(
-              h('div', { class: 'tema' + (c.id === r.actual?.id ? ' on' : ''), role: 'button' }, this.barritas(), h('div', null, h('b', null, c.titulo), h('span', null, `${c.quien} · ${c.genero}`))),
+              h('div', { class: 'tema' + (c.id === r.actual?.id ? ' on' : ''), role: 'button' }, this.barritas(), h('div', null, h('b', null, c.titulo), h('span', null, `${c.quien} · ${c.genero}`)), c.estreno ? h('i', { class: 'estreno' }, 'Nueva') : null),
               () => {
                 this.onSound?.('ui_elegir');
                 r.toca(c.id);

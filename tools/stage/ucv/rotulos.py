@@ -29,7 +29,7 @@ SG.FONTS.update(
 C.update(papel=(238, 236, 226), amar_p=(240, 222, 110), rosa_p=(236, 170, 180), verde_p=(170, 214, 160), azul_p=(160, 200, 232), nar_p=(240, 170, 96),
          azul_inst=(22, 48, 96), tinta=(30, 34, 60), marcador=(26, 60, 150), bronce=(58, 50, 42), tela=(232, 228, 214), corcho=(150, 108, 66))
 
-TXT_CARRO = "CELICA 84"            # as dictated for the flyer "VENDO CELICA 84" (the only real model name in the stage; change it here)
+TXT_CARRO = "MI NAVE 84"           # el afiche dice "VENDO MI NAVE 84": nada de modelos de verdad
 
 
 def ctext(s, txt, rect, font="dispb", col="negro", align="c", alpha=1.0, track=0.0, fit_h=1.0, mask_only=False):

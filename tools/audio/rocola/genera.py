@@ -16,6 +16,7 @@ from diffusers import AceStepPipeline
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from canciones import CANCIONES
+from temas import TEMAS
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 modelo, salida, cual, *semillas = args
@@ -33,7 +34,7 @@ pipe.set_progress_bar_config(disable=True)
 print(f"cargado en {time.time() - t0:.0f} s", flush=True)
 
 for nombre in cual.split(","):
-    c = CANCIONES[nombre]
+    c = CANCIONES.get(nombre) or TEMAS[nombre]
     letra = c["letra"]
     for a, b in c.get("pronuncia", {}).items():
         letra = letra.replace(a, b)

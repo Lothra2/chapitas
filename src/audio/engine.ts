@@ -90,6 +90,9 @@ interface Sonando {
   desde: number;
 }
 
+/** Las canciones de aqui en adelante son estreno: van de primeras en la rocola. */
+const YA_OIDAS = 10;
+
 /** Donde esta el golpe dentro de cada archivo, para que caiga a tiempo. */
 const PICO: Record<string, number> = { swing: 0.11, swing_fuerte: 0.15, lanzamiento: 0.09 };
 /** Tramo util de los que empiezan callados. */
@@ -508,8 +511,8 @@ export class AudioEngine {
   /** Las canciones de la rocola que trae el manifiesto. */
   canciones(): Cancion[] {
     return Object.entries(this.man.music)
-      .flatMap(([id, e]) => (e.cancion ? [{ ...e.cancion, id, emisora: emisoraValida(e.cancion.emisora) }] : []))
-      .sort((a, b) => (a.n ?? 99) - (b.n ?? 99));
+      .flatMap(([id, e]) => (e.cancion ? [{ ...e.cancion, id, emisora: emisoraValida(e.cancion.emisora), estreno: (e.cancion.n ?? 0) >= YA_OIDAS }] : []))
+      .sort((a, b) => Number(b.estreno) - Number(a.estreno) || (a.n ?? 99) - (b.n ?? 99));
   }
 
   /** Por que segundo va una cancion, 0 si no esta sonando. */

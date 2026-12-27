@@ -86,6 +86,75 @@ describe('jugada', () => {
   });
 });
 
+describe('atajarla con la mano', () => {
+  const d = DIFFICULTY.normal;
+  const arma = (semilla: number, mano: Difficulty['mano'] | null, u: { x: number; y: number }): PlaySim => {
+    const m = newMatch({ innings: 9 });
+    const call = cpuPitch(m, d, new Rng(semilla));
+    const envio = planear('tres', PITCH_BY_ID[call.pitchId], call.seed);
+    const sim = new PlaySim({
+      stage, call, fielders: defaultFielders(d.myFieldSkill), batR: d.cpuBatR, timingAssist: 0,
+      tRelease: 0.2, release: envio.salida, estilo: 'jefe', mano,
+    });
+    sim.queueSwing({ tick: sim.idealSwingTick(false) + (semilla % 7) - 3, aimX: sim.launch.cross.x + u.x, aimY: sim.launch.cross.y + u.y, power: semilla % 3 === 0 });
+    return sim;
+  };
+  /** Todas las que se pueden agarrar en muchas jugadas distintas. */
+  const chances = (n: number): { sim: PlaySim; otra: () => PlaySim }[] => {
+    const l: { sim: PlaySim; otra: () => PlaySim }[] = [];
+    for (let k = 1; l.length < n && k < 900; k++) {
+      const u = { x: ((k * 37) % 13) / 200 - 0.03, y: -((k * 17) % 11) / 250 };
+      const otra = (): PlaySim => {
+        const q = arma(k, d.mano, u);
+        while (!q.contact && q.phase !== 'listo') q.step();
+        return q;
+      };
+      const sim = otra();
+      if (sim.chance) l.push({ sim, otra });
+    }
+    return l;
+  };
+
+  it('ponerle la mano es out, dejarla pasar no', () => {
+    const l = chances(24);
+    expect(l.length).toBe(24);
+    for (const { sim, otra } of l) {
+      const p = { x: 0, y: 0 };
+      while (sim.phase !== 'listo') {
+        if (sim.atajando) {
+          sim.pista(p);
+          sim.lleva(p.x, p.y);
+        }
+        sim.step();
+      }
+      expect(sim.outcome!.viva).toBe(true);
+      expect(['out_fly', 'out_rolin']).toContain(sim.outcome!.type);
+      expect(sim.outcome!.fielder).toBe(sim.chance!.fielder);
+      const quieta = otra();
+      expect(quieta.runToEnd().viva).toBeFalsy();
+    }
+  });
+
+  it('la repeticion, con los pasos de la mano grabados, sale igualita', () => {
+    for (const { sim, otra } of chances(16)) {
+      const p = { x: 0, y: 0 };
+      let k = 0;
+      while (sim.phase !== 'listo') {
+        // Un dedo de verdad: tarde, a saltos y temblando.
+        if (sim.atajando && ++k % 4 === 0 && k > 40) {
+          sim.pista(p);
+          sim.lleva(p.x + Math.sin(k) * 0.08, p.y + Math.cos(k * 1.7) * 0.08);
+        }
+        sim.step();
+      }
+      const b = otra();
+      b.sigueMano(sim.pasosMano);
+      expect(b.runToEnd()).toEqual(sim.outcome);
+      expect(b.tick).toBe(sim.tick);
+    }
+  });
+});
+
 describe('partido completo maquina contra maquina', () => {
   // Rangos amplios: avisan si un cambio de fisica o de movimiento dana el juego.
   const RANGO = { facil: [0.6, 5], normal: [2, 9], dificil: [2.5, 11] } as const;

@@ -88,13 +88,17 @@ export class Atajada {
       [calle * 2.4, 0.1, 2.0],
       [calle * 2.7, 0.1, 1.4],
       [calle * 2.9, 0.1, 0.8],
+      // Pegada al carro: de lado y un pelo por delante.
+      [calle * 2.9, 0.1, 0.1],
+      [calle * 2.8, 0.25, -0.5],
       [0, 1.3, 2.8],
     ];
     for (const [dx, dy, dz] of prueba) {
       c.set(Math.max(-3.3, Math.min(3.3, k.x + dx)), alto + dy, k.z - dz);
       let mal = 0;
       for (const [x, y, z, peso] of [
-        [k.x, Math.max(0.12, k.y), k.z, 3],
+        // Sobre la acera el piso esta mas alto.
+        [k.x, Math.max(Math.abs(k.x) > 2.9 ? 0.3 : 0.12, k.y), k.z, 3],
         [k.base, 1.1, k.z - 0.4, 2],
         [k.base, 0.3, k.z - 0.4, 1],
         [k.x - k.v.x * 0.25, 0.7, k.z - k.v.z * 0.25, 1],
@@ -137,12 +141,11 @@ export class Atajada {
     const ez = o.z - c.z;
     const d = Math.hypot(ex, ez);
     const ang = (y: number, z: number): number => Math.atan2(y - c.y, z);
-    const alta = o.y > 0.5;
     // Por el piso hace falta calle debajo del aro, que si no queda cortado.
-    const abajo = ang(alta ? 0.42 : -0.55, d);
+    const abajo = ang(Math.min(0.42, o.y - 0.6), d);
     const p = sim.chapa.p;
     const chapa = p.z > o.z + 0.3 ? ang(p.y + 0.25, Math.hypot(p.x - c.x, p.z - c.z)) : -1;
-    const arriba = Math.min(38 * D2R, Math.max(ang(alta ? 2.3 : 1.5, d), chapa + 0.05));
+    const arriba = Math.min(38 * D2R, Math.max(ang(Math.max(1.5, Math.min(2.3, 1.26 + o.y * 0.8)), d), chapa + 0.05));
     const fov = Math.max(36 * D2R, Math.min(62 * D2R, arriba - abajo));
     const centro = Math.max(abajo + fov / 2, arriba - fov / 2);
     const L = 8;
@@ -263,10 +266,17 @@ export class Atajada {
       [0, 3.2],
     ]) {
       c.set(Math.max(-3.2, Math.min(3.2, p.x + dx)), 1.42, p.z + dz);
-      if (!this.tapado(c, p.x, 1.4, p.z)) break;
+      // Ni pared ni pana atravesado.
+      const cruzado = this.w.gente().some((o) => {
+        if (o === a) return false;
+        const q = o.root.position;
+        const t = Math.max(0, Math.min(1, (q.z - p.z) / dz));
+        return Math.hypot(mezcla(p.x, c.x, t) - q.x, mezcla(p.z, c.z, t) - q.z) < (t > 0.25 ? 0.62 : 0.3);
+      });
+      if (!cruzado && !this.tapado(c, p.x, 1.4, p.z)) break;
     }
     const look = new THREE.Vector3(p.x, 1.32, p.z);
-    return { pos: c, look, fov: 30, focus: c.distanceTo(look), range: 2.6, bokeh: 1.3, lejos: 0.9 };
+    return { pos: c, look, fov: 30, focus: c.distanceTo(look), range: 2.6, bokeh: 1.3, lejos: 0.9, luz: this.w.luzPara(p) };
   }
 
   termina(): void {

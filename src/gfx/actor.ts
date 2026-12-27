@@ -723,10 +723,27 @@ export class Actor {
     this.batIK = this.batIKGoal = 1;
   }
 
+  /** Los cerro la celebracion, no algo que tengan adentro. */
+  private punos = { L: false, R: false };
+
   /** Que hacen los dedos de una mano: cerrar en el palo, pellizcar la chapa o ir sueltos. */
   setHand(side: 'L' | 'R', pose: HandPose, speed = 10): void {
     this.mix[side].want = pose;
     this.mix[side].speed = speed;
+    this.punos[side] = false;
+  }
+
+  /** Celebrando se aprietan los punos: solo las manos que no tienen nada. */
+  private aprieta(): void {
+    const si = this.gente.w > 0.5 && this.gente.puno;
+    for (const s of ['L', 'R'] as const) {
+      const m = this.mix[s];
+      if (si && m.want === 'soft') {
+        m.want = 'grip';
+        m.speed = 12;
+        this.punos[s] = true;
+      } else if (!si && this.punos[s]) this.setHand(s, 'soft', 7);
+    }
   }
 
   /** Donde queda un palo sujeto en un solo puno. */
@@ -876,6 +893,7 @@ export class Actor {
       this.solveManos(this.gente);
       if (this.una.on) this.solveUna(sdt);
     }
+    this.aprieta();
     this.solveFingers(dt);
 
     this.lookW += (this.lookGoal - this.lookW) * Math.min(1, dt * 5);
