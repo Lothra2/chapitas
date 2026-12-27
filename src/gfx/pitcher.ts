@@ -10,9 +10,9 @@
 
 import * as THREE from 'three/webgpu';
 import { CH, normalizar } from '../sim/captura';
-import { CANALES_P, Envio, munecas } from '../sim/pitcheo';
+import { CANALES_P, Envio } from '../sim/pitcheo';
 import { FIELD } from '../sim/field';
-import { Cuerpo, DEG, Q, RigBones, Tronco, UP, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
+import { CuerpoLibre, DEG, Q, RigBones, Tronco, UP, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
 
 export type PitchState = 'espera' | 'tiron' | 'envio' | 'fin' | 'vuelve';
 export type Parada = 'busca' | 'manos' | 'suelto' | 'mira' | 'rodillas' | 'celebra' | 'lamenta';
@@ -105,7 +105,7 @@ function manoQ(side: 'L' | 'R', d: T3, p: T3): THREE.Quaternion {
   return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, V().crossVectors(c, f), c));
 }
 
-export class PitcherRig extends Cuerpo {
+export class PitcherRig extends CuerpoLibre {
   state: PitchState = 'espera';
   /** Donde queda la chapa pellizcada en el marco de la mano: dedos, menique, palma. */
   readonly chapa = V(0.13, 0, 0.03);
@@ -114,8 +114,6 @@ export class PitcherRig extends Cuerpo {
   giro = 0;
   private fig = {} as Record<Parada, Float64Array>;
   private how: Parada = 'manos';
-  private to = new Float64Array(CANALES_P);
-  private before = new Float64Array(CANALES_P);
   private t = 1;
   private dur = 1;
   private time = Math.random() * 20;
@@ -129,9 +127,10 @@ export class PitcherRig extends Cuerpo {
   private tiro = 0;
   /** Lo que hay que mover la mano para que la chapa salga del punto exacto. */
   private ajuste = V();
-  private tronco: Tronco | null = null;
   private seguir = 0;
   private luego: Parada = 'mira';
+  /** Lo que hay que hacer apenas termine de caer. */
+  private alCaer: (() => void) | null = null;
   private moneda = -1;
   private proxMoneda = 1;
   // --- caminar de vuelta a la raya
@@ -146,7 +145,7 @@ export class PitcherRig extends Cuerpo {
 
   /** Hay que crearlo con el esqueleto en reposo y la raiz en el origen. */
   constructor(r: RigBones) {
-    super(r, CANALES_P);
+    super(r);
     if (!this.legs) return;
     for (const k of Object.keys(FIGURAS) as Parada[]) this.fig[k] = this.armar(FIGURAS[k]);
     this.cur.set(this.fig.manos);
@@ -217,6 +216,7 @@ export class PitcherRig extends Cuerpo {
   idle(): void {
     this.w = this.goal = 0;
     this.state = 'espera';
+    this.alCaer = null;
     this.plan = null;
     this.viaje = null;
     this.vuelo = this.giro = 0;
@@ -224,6 +224,22 @@ export class PitcherRig extends Cuerpo {
 
   on(): void {
     this.goal = 1;
+  }
+
+  /** Ya esta en su sitio pero el cuerpo venia de otra cosa: que se acomode desde ahi. */
+  retomar(): void {
+    this.plan = null;
+    this.viaje = null;
+    this.alCaer = null;
+    this.state = 'fin';
+    this.how = 'mira';
+    this.go(0.5);
+  }
+
+  /** Llama a `f` cuando el envio se acabe: ya mismo si no esta lanzando. */
+  alFin(f: () => void): void {
+    if (this.state === 'envio') this.alCaer = f;
+    else f();
   }
 
   /** Suelta el cuerpo (corre a fildear o reacciona con su clip), parado donde quedo. */
@@ -263,6 +279,8 @@ export class PitcherRig extends Cuerpo {
 
   private empezar(plan: Envio): void {
     this.plan = plan;
+    this.alCaer = null;
+    this.medidas = plan.cuerpo;
     this.viaje = null;
     this.vuelo = this.giro = 0;
     this.moneda = -1;
@@ -381,20 +399,9 @@ export class PitcherRig extends Cuerpo {
     this.luego = 'mira';
     this.plan = null;
     this.go(0.82);
-  }
-
-  /** Muda la raiz a otro sitio sin que el cuerpo se mueva en el mundo. */
-  private mudar(x: number, z: number): void {
-    for (const c of [CH.hip, CH.mid, CH.pieL, CH.pieR]) {
-      this.cur[c] -= x;
-      this.cur[c + 2] -= z;
-    }
-    this.before.set(this.cur);
-    const root = this.r.root;
-    const a = root.rotation.y;
-    const k = this.s * root.scale.x;
-    root.position.x += (x * Math.cos(a) + z * Math.sin(a)) * k;
-    root.position.z += (z * Math.cos(a) - x * Math.sin(a)) * k;
+    const f = this.alCaer;
+    this.alCaer = null;
+    f?.();
   }
 
   /** Mientras espera cambia de postura cada tanto. */
@@ -548,65 +555,26 @@ export class PitcherRig extends Cuerpo {
 
   // -------------------------------------------------------------- cuerpo
 
-  /** Los hombros van donde iban los del profesional, sin mover la cadera. */
-  private llevar(p: Float64Array, shift: THREE.Vector3): Tronco {
-    const target = v3(p, CH.mid).multiplyScalar(this.s).add(shift);
-    const extra = Q();
-    let t = this.torso(p, shift, extra);
-    for (let i = 0; i < 2; i++) {
-      const axis = t.mid.clone().sub(t.joint);
-      const L2 = axis.lengthSq();
-      const e = target.clone().sub(t.mid);
-      e.addScaledVector(axis, -e.dot(axis) / L2);
-      const turn = V().crossVectors(axis, e).multiplyScalar(0.9 / L2);
-      const a = turn.length();
-      if (a < 1e-4) break;
-      extra.premultiply(Q().setFromAxisAngle(turn.divideScalar(a), Math.min(a, 0.3)));
-      t = this.torso(p, shift, extra);
-    }
-    return this.reach(p, shift, extra);
-  }
-
   /** Cuanto se corrige la mano para que la chapa salga del punto exacto. */
-  private get corrige(): number {
+  private get puntual(): number {
     if (this.state !== 'envio' || !this.plan) return 0;
     return smooth((this.x + 0.17) / 0.15) * (1 - smooth((this.x - 0.015) / 0.16));
   }
 
   protected follow(p: Float64Array): Tronco {
-    this.seguir = this.corrige;
+    this.seguir = this.puntual;
     this.tronco = this.llevar(p, this.ajuste.clone().multiplyScalar(0.35 * this.seguir));
     return this.tronco;
   }
 
   // --------------------------------------------------------------- brazos
 
-  /** Donde va cada muneca, en mundo. `hombro` es el del esqueleto, en mundo. */
-  muneca(side: 'L' | 'R', hombro: THREE.Vector3, out: THREE.Vector3): void {
-    const m = this.r.root.matrixWorld;
-    const k = this.r.root.scale.x;
-    const p = this.cur;
-    const rel = v3(p, side === 'L' ? CH.munL : CH.munR).multiplyScalar(this.arm[0] + this.arm[1]);
+  protected corrige(side: 'L' | 'R', rel: THREE.Vector3): void {
     if (side === 'R' && this.seguir > 0) rel.addScaledVector(this.ajuste, 0.65 * this.seguir);
-    // Con las manos juntas manda la distancia entre ellas, no la de cada hombro.
-    if (this.plan && this.tronco) {
-      const w = munecas(p, this.plan.cuerpo);
-      const d = Math.hypot(w.L[0] - w.R[0], w.L[1] - w.R[1], w.L[2] - w.R[2]);
-      const c = (1 - smooth((d - 0.2) / 0.22)) * smooth(this.t);
-      if (c > 0) {
-        const q = side === 'L' ? w.L : w.R;
-        const j = V(q[0], q[1], q[2]).sub(v3(p, CH.mid)).multiplyScalar(this.s).add(this.tronco.mid).sub(this.tronco.sh[side]);
-        rel.lerp(j, c);
-      }
-    }
-    const l = rel.length();
-    out.copy(rel).transformDirection(m).multiplyScalar(l * k).add(hombro);
   }
 
-  mano(side: 'L' | 'R', fingers: THREE.Vector3, palm: THREE.Vector3): void {
-    const q = q4(this.cur, side === 'L' ? CH.manL : CH.manR);
-    this.world(fingers.set(1, 0, 0).applyQuaternion(q));
-    this.world(palm.set(0, 0, side === 'L' ? -1 : 1).applyQuaternion(q));
+  protected get asentado(): number {
+    return this.plan ? this.t : 0;
   }
 
   /** Puno cerrado: celebra. */

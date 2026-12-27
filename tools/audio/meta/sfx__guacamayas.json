@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "guacamayas",
+ "entry": {
+  "file": "guacamayas_1.mp3",
+  "duration": 2.5779,
+  "gain": 0.4,
+  "variants": [
+   "guacamayas_1.mp3",
+   "guacamayas_2.mp3",
+   "guacamayas_3.mp3"
+  ],
+  "durations": [
+   2.5779,
+   1.9502,
+   2.767
+  ]
+ }
+}

@@ -18,6 +18,17 @@ https://github.com/drivelineresearch/openbiomechanics).
 Cita, tal como la piden sus autores: Driveline Baseball Research and Development y Kyle Boddy.
 *The OpenBiomechanics Project (OBP)*. Conjunto de datos. https://openbiomechanics.org
 
+## Movimiento de la banca, los fildeadores y las reacciones
+
+`src/data/gente.ts` sale de la base de datos de captura de movimiento de Carnegie Mellon University,
+de uso libre. Reconocimiento, tal como lo piden:
+
+> The data used in this project was obtained from mocap.cs.cmu.edu.
+> The database was created with funding from NSF EIA-0196217.
+
+Conversión a BVH de Bruce Hahne (cgspeed.com). Cambios hechos: tramos escogidos, filtrados, con los pies
+clavados al piso, escalados a un cuerpo común y remuestreados. Los datos originales no están en este repositorio.
+
 ## Lo demás
 
 - Personajes y ropa: `public/assets/chars/CREDITS.md`

@@ -8,7 +8,7 @@
 // Espacio del modelo: +Y arriba, en reposo mira a +Z y su izquierda es +X.
 
 import * as THREE from 'three/webgpu';
-import { CADERA, CH, mezclar, normalizar } from '../sim/captura';
+import { CADERA, CANALES_LIBRE, CH, mezclar, munecas, normalizar } from '../sim/captura';
 
 export const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
 export const Q = (): THREE.Quaternion => new THREE.Quaternion();
@@ -100,6 +100,8 @@ export abstract class Cuerpo {
   protected sinceFrom = 0;
   private srcBuf: Float64Array;
   readonly headUp = V(0, 1, 0);
+  /** Cuanto le hace caso la cabeza a lo que mira: 1 = lo sigue, 0 = va como en la captura. */
+  atencion = 1;
 
   /** Hay que crearlo con el esqueleto en reposo y la raiz en el origen. */
   constructor(protected r: RigBones, canales: number) {
@@ -155,6 +157,11 @@ export abstract class Cuerpo {
 
   get ok(): boolean {
     return !!this.legs;
+  }
+
+  /** Con que velocidad viene cada columna. */
+  get impulso(): Float64Array {
+    return this.vel;
   }
 
   // --------------------------------------------------------- transiciones
@@ -240,6 +247,11 @@ export abstract class Cuerpo {
     return { pelvis, chest, hipQ, hipP, joint, mid, sh, clav };
   }
 
+  /** La pose que se esta mostrando: la de ahora, con lo que cada oficio le sume. */
+  protected get pose(): Float64Array {
+    return this.cur;
+  }
+
   /** Donde va el tronco con esta pose. Cada oficio lo lleva a lo suyo. */
   protected follow(p: Float64Array): Tronco {
     return this.reach(p, V(), Q());
@@ -277,9 +289,9 @@ export abstract class Cuerpo {
   apply(lookDir: THREE.Vector3 | null): void {
     if (!this.legs || this.w <= 0.001) return;
     const b = this.r.bones;
-    const p = this.cur;
     const w = this.w;
-    const { chest, pelvis, hipQ, hipP, clav } = this.follow(p);
+    const { chest, pelvis, hipQ, hipP, clav } = this.follow(this.cur);
+    const p = this.pose;
 
     const put = (name: string, modelQ: THREE.Quaternion, parentModelQ: THREE.Quaternion): void => {
       const bone = b[name];
@@ -309,7 +321,7 @@ export abstract class Cuerpo {
     this.headUp.copy(headUp);
     if (b['Neck'] && b['Head']) {
       const f = V(0, 0, 1).applyQuaternion(cab);
-      if (lookDir) f.lerp(lookDir, 0.92).normalize();
+      if (lookDir) f.lerp(lookDir, 0.92 * this.atencion).normalize();
       const zc = f;
       const xc = V().crossVectors(headUp, zc).normalize();
       const yc = V().crossVectors(zc, xc);
@@ -378,6 +390,175 @@ export abstract class Cuerpo {
     const v = v3(this.cur, rel);
     const l = v.length();
     wrist.copy(v).transformDirection(this.r.root.matrixWorld).multiplyScalar(l);
+    this.world(fingers.set(1, 0, 0).applyQuaternion(q));
+    this.world(palm.set(0, 0, side === 'L' ? -1 : 1).applyQuaternion(q));
+  }
+}
+
+/** Lo que hace falta de una mano para leer como esta puesta. */
+interface ManoHueso {
+  hand: THREE.Bone;
+  f: THREE.Vector3;
+  p: THREE.Vector3;
+}
+
+const LADOS: ['L' | 'R', string, number, number, number, number, number, number, number][] = [
+  ['L', 'Left', CH.homL, CH.pieL, CH.girL, CH.rodL, CH.codL, CH.manL, CH.munL],
+  ['R', 'Right', CH.homR, CH.pieR, CH.girR, CH.rodR, CH.codR, CH.manR, CH.munR],
+];
+
+/** Un cuerpo con las dos manos libres: cada una va por donde iba la de la captura. */
+export abstract class CuerpoLibre extends Cuerpo {
+  protected to = new Float64Array(CANALES_LIBRE);
+  protected before = new Float64Array(CANALES_LIBRE);
+  protected tronco: Tronco | null = null;
+  /** Giro que hizo falta para llevar los hombros a su sitio. */
+  protected giroT = Q();
+  /** Del que hizo la toma: medio ancho de hombros, brazo derecho e izquierdo. */
+  protected medidas: number[] | null = null;
+
+  constructor(r: RigBones) {
+    super(r, CANALES_LIBRE);
+  }
+
+  /**
+   * Toma el cuerpo tal como estan los huesos en este momento, venga de un clip, del
+   * bateo o de un envio, con el impulso que traia. Desde aqui manda este.
+   */
+  copiar(manos: { L: ManoHueso | null; R: ManoHueso | null }, o: Cuerpo | null = null): void {
+    if (!this.legs) return;
+    const { bones: b, root } = this.r;
+    const s = this.s;
+    root.updateMatrixWorld(true);
+    const inv = root.matrixWorld.clone().invert();
+    const rq = root.getWorldQuaternion(Q()).invert();
+    const pos = (n: string): THREE.Vector3 => b[n].getWorldPosition(V()).applyMatrix4(inv);
+    const rot = (n: string): THREE.Quaternion => rq.clone().multiply(b[n].getWorldQuaternion(Q())).multiply(this.restQ[n].clone().invert());
+    // La parte de un vector que se sale de una linea: hacia donde dobla.
+    const dobla = (A: THREE.Vector3, M: THREE.Vector3, B: THREE.Vector3, si: THREE.Vector3): THREE.Vector3 => {
+      const d = B.clone().sub(A).normalize();
+      const v = M.clone().sub(A);
+      v.addScaledVector(d, -v.dot(d));
+      return v.length() > 0.004 ? v.normalize() : si;
+    };
+    const p = this.cur;
+    put3(p, CH.hip, pos('LeftUpLeg').add(pos('RightUpLeg')).multiplyScalar(0.5 / s));
+    put4(p, CH.pel, rot('Hips'));
+    const pecho = rot('Spine2');
+    put4(p, CH.tor, pecho);
+    if (b['Head']) put4(p, CH.cab, rot('Head'));
+    const sh = { L: pos('LeftArm'), R: pos('RightArm') };
+    put3(p, CH.mid, sh.L.clone().add(sh.R).multiplyScalar(0.5 / s));
+    const alPecho = pecho.clone().invert();
+    const L = this.arm[0] + this.arm[1];
+    for (const [k, side, hom, pie, gir, rod, cod, man, mun] of LADOS) {
+      const g = this.girdle[k];
+      if (b[g.bone]) {
+        const a = g.s.clone().sub(g.c);
+        const d = sh[k].clone().sub(pos(g.bone)).applyQuaternion(alPecho).setLength(a.length());
+        put3(p, hom, d.sub(a).divideScalar(s * 0.9));
+      }
+      const leg = this.legs[k];
+      const fq = rot(leg.foot);
+      const e = new THREE.Euler().setFromQuaternion(fq, 'YXZ');
+      const ball = b[leg.toe] ? pos(leg.toe) : pos(leg.foot).sub(leg.ankleFromBall.clone().applyQuaternion(fq));
+      p[pie] = ball.x / s;
+      p[pie + 1] = Math.max(0, (ball.y - leg.ballY - Math.abs(Math.sin(e.z)) * 0.032) / s);
+      p[pie + 2] = ball.z / s;
+      p[gir] = e.y;
+      p[gir + 1] = e.x;
+      p[gir + 2] = e.z / 0.8;
+      put3(p, rod, dobla(pos(leg.up), pos(leg.lo), pos(leg.foot), V(Math.sin(e.y), 0, Math.cos(e.y))));
+      const h = manos[k];
+      if (!h || !b[side + 'ForeArm'] || !b[side + 'Hand']) continue;
+      const W = pos(side + 'Hand');
+      put3(p, mun, W.clone().sub(sh[k]).divideScalar(L));
+      put3(p, cod, dobla(sh[k], pos(side + 'ForeArm'), W, V(0, 0, -1)));
+      // Marco de la mano: dedos, indice a menique y el que completa.
+      const hq = rq.clone().multiply(h.hand.getWorldQuaternion(Q()));
+      const f = h.f.clone().applyQuaternion(hq).normalize();
+      const c = h.p.clone().applyQuaternion(hq).multiplyScalar(k === 'L' ? -1 : 1);
+      c.addScaledVector(f, -c.dot(f)).normalize();
+      put4(p, man, Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, V().crossVectors(c, f), c)));
+    }
+    this.vel.fill(0);
+    // El impulso, solo de lo que en las dos tablas es lo mismo.
+    if (o) this.vel.set(o.impulso.subarray(0, CH.codL));
+    this.before.set(p);
+    this.w = this.goal = 1;
+  }
+
+  /** Muda la raiz a otro sitio sin que el cuerpo se mueva en el mundo. */
+  protected mudar(x: number, z: number): void {
+    for (const c of [CH.hip, CH.mid, CH.pieL, CH.pieR]) {
+      this.cur[c] -= x;
+      this.cur[c + 2] -= z;
+    }
+    this.before.set(this.cur);
+    const root = this.r.root;
+    const a = root.rotation.y;
+    const k = this.s * root.scale.x;
+    root.position.x += (x * Math.cos(a) + z * Math.sin(a)) * k;
+    root.position.z += (z * Math.cos(a) - x * Math.sin(a)) * k;
+  }
+
+  /** Los hombros van donde iban los de la captura, sin mover la cadera. */
+  protected llevar(p: Float64Array, shift: THREE.Vector3): Tronco {
+    const target = v3(p, CH.mid).multiplyScalar(this.s).add(shift);
+    const extra = Q();
+    let t = this.torso(p, shift, extra);
+    for (let i = 0; i < 2; i++) {
+      const axis = t.mid.clone().sub(t.joint);
+      const L2 = axis.lengthSq();
+      const e = target.clone().sub(t.mid);
+      e.addScaledVector(axis, -e.dot(axis) / L2);
+      const turn = V().crossVectors(axis, e).multiplyScalar(0.9 / L2);
+      const a = turn.length();
+      if (a < 1e-4) break;
+      extra.premultiply(Q().setFromAxisAngle(turn.divideScalar(a), Math.min(a, 0.3)));
+      t = this.torso(p, shift, extra);
+    }
+    this.giroT.copy(extra);
+    return this.reach(p, shift, extra);
+  }
+
+  protected follow(p: Float64Array): Tronco {
+    this.tronco = this.llevar(p, V());
+    return this.tronco;
+  }
+
+  /** Lo que se le corrige a una muneca, desde el hombro y en metros del modelo. */
+  protected corrige(_side: 'L' | 'R', _rel: THREE.Vector3): void {}
+
+  /** Donde va cada muneca, en mundo. `hombro` es el del esqueleto, en mundo. */
+  muneca(side: 'L' | 'R', hombro: THREE.Vector3, out: THREE.Vector3): void {
+    const m = this.r.root.matrixWorld;
+    const k = this.r.root.scale.x;
+    const p = this.pose;
+    const rel = v3(p, side === 'L' ? CH.munL : CH.munR).multiplyScalar(this.arm[0] + this.arm[1]);
+    // Con las manos juntas manda la distancia entre ellas, no la de cada hombro.
+    if (this.medidas && this.tronco) {
+      const w = munecas(p, this.medidas);
+      const d = Math.hypot(w.L[0] - w.R[0], w.L[1] - w.R[1], w.L[2] - w.R[2]);
+      const c = (1 - smooth((d - 0.2) / 0.22)) * smooth(this.asentado);
+      if (c > 0) {
+        const q = side === 'L' ? w.L : w.R;
+        const j = V(q[0], q[1], q[2]).sub(v3(p, CH.mid)).multiplyScalar(this.s).add(this.tronco.mid).sub(this.tronco.sh[side]);
+        rel.lerp(j, c);
+      }
+    }
+    this.corrige(side, rel);
+    const l = rel.length();
+    out.copy(rel).transformDirection(m).multiplyScalar(l * k).add(hombro);
+  }
+
+  /** 1 cuando ya se termino de pasar a la toma de la que son las medidas. */
+  protected get asentado(): number {
+    return 1;
+  }
+
+  mano(side: 'L' | 'R', fingers: THREE.Vector3, palm: THREE.Vector3): void {
+    const q = q4(this.pose, side === 'L' ? CH.manL : CH.manR);
     this.world(fingers.set(1, 0, 0).applyQuaternion(q));
     this.world(palm.set(0, 0, side === 'L' ? -1 : 1).applyQuaternion(q));
   }

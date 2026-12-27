@@ -375,10 +375,87 @@ def road(mb, meta):
     mb.set(nolm=False)
 
 
+def colgada(mb, a, b, ht, col, out=1, n=3):
+    """One garment hanging from the segment a-b (current frame), its own piece of mesh in node "ropa"."""
+    a = np.asarray(a, float); b = np.asarray(b, float)
+    wd = float(np.linalg.norm(b - a)); s = matlib.uvs("tela")
+    side = np.array([float(out), 0.0, 0.0])
+    Pn, UV, T = [], [], []
+    for j in range(n + 1):
+        for i in range(n + 1):
+            f, fv = i / n, j / n
+            Pn.append(a * (1 - f) + b * f + V(0, 0, -ht * fv) + side * (0.012 + 0.03 * fv * fv + 0.02 * math.sin(f * math.pi) * fv))
+            UV.append([wd * f * s, ht * fv * s])
+    for j in range(n):
+        for i in range(n):
+            p0 = j * (n + 1) + i
+            T += [[p0, p0 + n + 1, p0 + n + 2], [p0, p0 + n + 2, p0 + 1]]
+    mb.set(node="ropa", mat="tela", col=(1, 1, 1), nolm=True)
+    mb.g().add(mb._xf(np.array(Pn)), np.array(UV), np.append(np.asarray(col, float), 1.0), None, np.zeros((len(Pn), 2)), T, False)
+
+
+def tendederos(mb, meta, infos):
+    """Clothes lines on the low slab roofs that the batter sees down the street (node "ropa": the game moves each garment in the wind)."""
+    import stage_detail as SD
+    rng = random.Random(77)
+    for name, back, ua, ub in (("L5_casa_platabanda", 0.85, 0.45, None), ("R6_casa_bloque", 0.95, 0.5, None)):
+        info = infos.get(name)
+        rf = info.get("roof") if isinstance(info, dict) else None
+        if not rf or rf.get("type") == "zinc":
+            continue
+        W = info["W"]; wf = info["floors"][-1]["wf"]; z = rf["z"]
+        ub = W - ua if ub is None else ub
+        mb.xf = info["M"]
+        mb.set(node="casas", mat="galvanizado", col=(0.8, 0.8, 0.8), nolm=True)
+        for uu in (ua, ub):
+            mb.tube([(uu, wf + back, z), (uu, wf + back, z + 1.95)], 0.02, n=4)
+            mb.tube([(uu - 0.22, wf + back, z + 1.9), (uu + 0.22, wf + back, z + 1.9)], 0.012, n=3, smooth=False)
+        SD.laundry(mb, (ua, wf + back, z + 1.9), (ub, wf + back, z + 1.9), rng, sag=0.1)
+        mb.xf = None
+    # porch line of the pink house (left of the batter), nailed to the neighbours' walls.
+    # Garments only where they hide neither the door nor the painted ad at the end of the porch.
+    for name, w, x0, x1 in (("L2_casita_rosada", 0.62, 1.5, 2.9),):
+        info = infos.get(name)
+        if not isinstance(info, dict):
+            continue
+        W = info["W"]
+        mb.xf = info["M"]
+        mb.set(node="casas", mat="galvanizado", col=(0.8, 0.8, 0.8), nolm=True)
+        SD.laundry(mb, (0.02, w, CURB_H + 2.02), (W - 0.02, w, CURB_H + 2.02), rng, sag=0.07, x0=x0, x1=x1, hmax=0.85,
+                   cols=[(0.13, 0.27, 0.56), (0.86, 0.84, 0.8), (0.88, 0.72, 0.2)])
+        mb.xf = None
+    # balcony lines: two sticks tied to the rail and a line between them.  R0 is the balcony the pitcher sees, R3 / R5 / L4 the batter.
+    lots = {l["name"]: l for l in LY.LOTS}
+    for name in ("R0_casa_hielo", "R3_edificio_mango", "L4_casa_balcon", "R7_casa_turquesa"):
+        info = infos.get(name); L = lots.get(name)
+        if not isinstance(info, dict) or L is None:
+            continue
+        for fi, F in enumerate(L.get("floors", [])):
+            for op in F.get("op", []):
+                if op[0] != "bdoor" or fi >= len(info["floors"]):
+                    continue
+                fl = info["floors"][fi]
+                ua, ub = op[1] - 0.35 + 0.07, op[1] + op[2] + 0.35 - 0.07
+                w = fl["wf"] - 0.44; z = fl["z0"]
+                mb.xf = info["M"]
+                mb.set(node="casas", mat="galvanizado", col=(0.8, 0.8, 0.8), nolm=True)
+                for uu in (ua, ub):
+                    mb.tube([(uu, w, z + 0.9), (uu, w, z + 1.97)], 0.011, n=4)
+                SD.laundry(mb, (ua, w, z + 1.94), (ub, w, z + 1.94), rng, sag=0.05, x0=0.1, x1=(ub - ua) - 0.45, hmax=0.8)
+                # a towel over the side rail that faces the camera (the line above is seen edge-on from the street axis)
+                us = dict(R0_casa_hielo=ua - 0.08, L4_casa_balcon=ua - 0.08).get(name, ub + 0.08)
+                t0 = rng.uniform(0.07, 0.14); tw = rng.uniform(0.38, 0.46)
+                colgada(mb, (us, fl["wf"] - t0, z + 0.945), (us, fl["wf"] - t0 - tw, z + 0.945), rng.uniform(0.55, 0.72),
+                        np.array(dict(R0_casa_hielo=(0.55, 0.75, 0.85), R3_edificio_mango=(0.9, 0.45, 0.15), L4_casa_balcon=(0.85, 0.84, 0.8)).get(name, (0.75, 0.15, 0.13)))
+                        * rng.uniform(0.85, 1.0), out=(-1 if us < ua else 1))
+                mb.xf = None
+
+
 def build_life(mb, meta, infos, pb):
     old = (mb.node, mb.mat, mb.col.copy(), mb.nolm, mb.lm, mb.xf)
     road(mb, meta)
     signs(mb, meta, infos, pb)
     sneakers(mb, meta)
     plants(mb, meta, infos)
+    tendederos(mb, meta, infos)
     mb.set(node=old[0], mat=old[1], col=old[2], nolm=old[3], lm=old[4]); mb.xf = old[5]

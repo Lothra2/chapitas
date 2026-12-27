@@ -12,7 +12,7 @@
 // el pie de apoyo. Los datos tienen su propia licencia: ver src/data/pitcheo.ts.
 
 import { PITCHEO_CRUDO } from '../data/pitcheo';
-import { CH, Tabla, abrir, leer, mezclar } from './captura';
+import { CANALES_LIBRE, CH, Tabla, abrir, leer, mezclar, munecas } from './captura';
 import { FIELD } from './field';
 import type { PitchDef } from './pitches';
 import { Rng, mixSeed } from './rng';
@@ -20,7 +20,7 @@ import { V3, clamp, lerp, smoothstep, v3 } from './vec';
 
 export type EstiloP = 'arriba' | 'tres' | 'bajo' | 'lado';
 
-export const CANALES_P = 62;
+export const CANALES_P = CANALES_LIBRE;
 
 const DEG = Math.PI / 180;
 
@@ -299,19 +299,6 @@ export class Envio {
     giraQ(p, CH.manR, q);
     giraQ(p, CH.manL, q);
   }
-}
-
-/** Donde estan las dos munecas en el cuerpo del profesional. */
-export function munecas(p: Float64Array, c: number[]): { R: [number, number, number]; L: [number, number, number] } {
-  const q: Q4 = [p[CH.tor], p[CH.tor + 1], p[CH.tor + 2], p[CH.tor + 3]];
-  const h = gira(q, c[0] - (p[CH.homR] - p[CH.homL]) / 2, (p[CH.homL + 1] - p[CH.homR + 1]) / 2, (p[CH.homL + 2] - p[CH.homR + 2]) / 2);
-  const R: [number, number, number] = [0, 0, 0];
-  const L: [number, number, number] = [0, 0, 0];
-  for (let i = 0; i < 3; i++) {
-    R[i] = p[CH.mid + i] - h[i] + p[CH.munR + i] * c[1];
-    L[i] = p[CH.mid + i] + h[i] + p[CH.munL + i] * c[2];
-  }
-  return { R, L };
 }
 
 /** La punta de los dedos que llevan la chapa. */

@@ -11,13 +11,16 @@ import { CameraDirector } from '../gfx/camera';
 import { Fx } from '../gfx/fx';
 import { Rod } from '../gfx/rod';
 import { Detalle } from '../gfx/detail';
-import { DT, FIELD, PALO_LEN, PALO_R, makeBox } from '../sim/field';
+import { buildCorotos, Corotos } from '../gfx/corotos';
+import { ASIENTO, cargaGente, tieneGesto } from '../gfx/gente';
+import { Fildeador, estorbos } from './fildeo';
+import { DT, FIELD, PALO_LEN, PALO_R, altoPiso, makeBox } from '../sim/field';
 import { batPose, swingOver, swingTau } from '../sim/swing';
 import { estiloDe } from '../sim/bateo';
 import { Envio, estiloPDe, planear } from '../sim/pitcheo';
 import type { PitchDef } from '../sim/pitches';
 import type { SwingPlan } from '../sim/swing';
-import type { PlaySim, Fielder } from '../sim/play';
+import { defaultFielders, type PlaySim } from '../sim/play';
 
 export type Control = 'human' | 'human2' | 'cpu' | 'remote';
 
@@ -75,6 +78,8 @@ const FALLBACK: Record<string, string[]> = {
   bat_take: [],
 };
 
+const ARRIBA = new THREE.Vector3(0, 1, 0);
+
 export class World {
   readonly cam: CameraDirector;
   readonly fx: Fx;
@@ -99,6 +104,22 @@ export class World {
   private rattleFrom = new THREE.Vector3();
   private tmp = new THREE.Vector3();
   private heldBy: Actor | null = null;
+  private heldSide: 'L' | 'R' = 'R';
+  /** Salto entre donde se agarro la chapa y la mano, que se absorbe cerrando los dedos. */
+  private capOff = new THREE.Vector3();
+  private capAge = 1;
+  /** Los que fildean, con su peso. El pitcher entra aqui solo cuando le toca la chapa. */
+  private fil = new Map<Actor, Fildeador>();
+  private filP: Fildeador | null = null;
+  private pFildea = false;
+  private pVuelve = false;
+  /** La jugada que se esta mostrando. */
+  private jugada: PlaySim | null = null;
+  /** A quien mira cada uno de la banca cuando no pasa nada, y por cuanto rato. */
+  private ojos = new WeakMap<Actor, { a: Actor | null; t: number }>();
+  /** El que anda con su botella en la acera. */
+  private tomador: Actor | null = null;
+  private corotos: Corotos | null = null;
   /** Acaba de llegar al plato: todavia no se ha puesto el palo al hombro. */
   private nuevo = true;
   spinVis = 0;
@@ -116,6 +137,8 @@ export class World {
   private capN = new THREE.Vector3(0, 1, 0);
   private knob = new THREE.Vector3();
   private dir = new THREE.Vector3(0, 1, 0);
+  /** Alguien corriendo pone el pie: donde y con cuanta fuerza. */
+  onPaso: ((p: THREE.Vector3, fuerza: number) => void) | null = null;
   /** Golpes del palo contra el piso, para el sonido. */
   onStick: ((what: 'piso' | 'toque', strength: number) => void) | null = null;
 
@@ -136,7 +159,7 @@ export class World {
     onProgress(0.05, 'Barriendo la calle');
     const stage = await loadStage(gfx, 'lasminas', base, (f) => onProgress(0.05 + f * 0.45, 'Barriendo la calle'));
     onProgress(0.52, 'Buscando a los panas');
-    const db = await loadAnims(base);
+    const [db] = await Promise.all([loadAnims(base), cargaGente()]);
     const w = new World(gfx, stage, db);
     for (const n of CHAR_NAMES) {
       const a = (await loadCharacter(base, n, db)) ?? (n === 'chamo' ? await loadCharacter(base, 'rick', db) : null);
@@ -150,6 +173,22 @@ export class World {
     w.chapa = await buildChapa(base, stage, w.chapaProbe);
     w.palo = await buildPalo(base, stage, w.paloProbe);
     w.reticles = buildReticles();
+    const pie = (i: number, d: number): { x: number; y: number; z: number } => {
+      const q = stage.spots[i];
+      return { x: q.p.x + Math.sin(q.facing) * d, y: q.p.y, z: q.p.z + Math.cos(q.facing) * d };
+    };
+    const asientos = stage.spots.flatMap((q, i) => (q.sit ? [pie(i, -ASIENTO * 0.58)] : []));
+    // Una cava por acera, entre el segundo y el tercero de cada banca.
+    const medio = Math.floor(stage.spots.length / 2);
+    const cavas = [1, medio + 1].flatMap((i) => {
+      const a = stage.spots[i];
+      const b = stage.spots[i + 1];
+      if (!a || !b) return [];
+      const lado = Math.sign(a.p.x);
+      return [{ x: lado * 3.6, y: a.p.y, z: (a.p.z + b.p.z) / 2, giro: -lado * (Math.PI / 2 - 0.16) }];
+    });
+    w.corotos = await buildCorotos(base, stage, asientos, cavas);
+    gfx.scene.add(w.corotos.group);
     const chalk = buildChalk(stage, w.propProbe);
     gfx.scene.add(w.gavera.group, w.chapa.group, w.palo.group, chalk, w.reticles.group, w.fx.group);
     w.reticles.group.visible = false;
@@ -188,6 +227,9 @@ export class World {
       a.setOutfit({ top: c.getHex(), bottom: def.bottom });
       a.root.userData.player = p;
       a.rig.estilo(estiloDe(p.char));
+      a.gente.piso = altoPiso;
+      const pies = a.root.position;
+      a.gente.pisada = (f) => this.onPaso?.(pies, f);
       this.actors.set(key, a);
       this.gfx.scene.add(a.root);
     }
@@ -212,22 +254,23 @@ export class World {
     this.pitcher.place(0, 0, FIELD.rubberZ, 0);
     this.pitcher.root.updateMatrixWorld(true);
     this.pitcher.pitch.snap();
+    this.filP = new Fildeador(this.pitcher, { x: 0, z: FIELD.rubberZ }, estorbos(this.stage.geom.boxes));
+    this.pFildea = this.pVuelve = false;
+    this.fil.clear();
     this.fielders = [];
     const others = fdef.roster.map((_, i) => i).filter((i) => i !== pitcherIdx % fdef.roster.length);
-    const homes = [
-      [-1.5, -15.5],
-      [1.55, -22.5],
-      [-0.4, -30.5],
-    ];
+    const homes = defaultFielders(0).slice(1).map((f) => [f.home.x, f.home.z]);
+    const obst = estorbos(this.stage.geom.boxes);
     for (let k = 0; k < 3; k++) {
       const a = this.actorFor(fieldTeam, others[k % others.length], fdef);
       if (this.fielders.includes(a)) {
         a.root.visible = true;
         continue;
       }
-      a.place(homes[k][0], 0, homes[k][1], 0);
-      this.play(a, 'fielder_ready', { fade: 0.3, at: k * 0.7 });
+      a.place(homes[k][0], 0, homes[k][1], Math.atan2(-homes[k][0], -homes[k][1]));
       a.releaseBat();
+      this.play(a, 'idle_stand', { fade: 0 });
+      this.fil.set(a, new Fildeador(a, { x: homes[k][0], z: homes[k][1] }, obst));
       this.fielders.push(a);
     }
     this.batter = this.actorFor(batTeam, batterIdx % bdef.roster.length, bdef);
@@ -239,6 +282,8 @@ export class World {
     this.batter.rig.onTap = () => this.onStick?.('toque', 0.5);
     // Los demas del equipo que batea esperan en la acera.
     this.bench = [];
+    this.tomador?.botella(false);
+    this.tomador = null;
     const maxBench = this.gfx.tier.crowd;
     const spots = this.stage.spots;
     let s = batTeam === 0 ? 0 : Math.floor(spots.length / 2);
@@ -248,19 +293,40 @@ export class World {
       s++;
       if (!spot) break;
       const a = this.actorFor(batTeam, i, bdef);
-      a.place(spot.p.x, spot.p.y, spot.p.z, spot.facing);
+      // El que se sienta pone los pies delante del asiento.
+      const d = spot.sit ? ASIENTO * 0.42 : 0;
+      a.place(spot.p.x + Math.sin(spot.facing) * d, spot.p.y, spot.p.z + Math.cos(spot.facing) * d, spot.facing);
       a.releaseBat();
-      this.play(a, 'idle_stand', { fade: 0.3, at: i * 1.1 });
+      this.play(a, spot.sit ? 'sit_idle' : 'idle_stand', { fade: 0 });
       this.bench.push(a);
+      const p = a.root.userData.player as PlayerDef;
+      if (!this.tomador && !spot.sit && p.char !== 'yo' && this.corotos?.botella) {
+        this.tomador = a;
+        a.botella(true);
+        this.play(a, 'drink', { fade: 0 });
+      }
     }
+    if (this.corotos?.botella) this.corotos.botella.visible = !!this.tomador;
     this.pitcherIdle();
     this.batterIdle();
   }
 
-  /** Reproduce un clip con su cadena de respaldo. */
+  /**
+   * Pone a alguien a hacer algo con todo el cuerpo. Con `fade` 0 es de golpe, para
+   * cortes de camara; si no, sigue desde como este parado.
+   */
   play(a: Actor | null, name: string, o: PlayOpts = {}): string | null {
     if (!a) return null;
-    return a.play(name, { ...o, or: [...(o.or ?? []), ...(FALLBACK[name] ?? [])] });
+    if (!tieneGesto(name)) return a.play(name, { ...o, or: [...(o.or ?? []), ...(FALLBACK[name] ?? [])] });
+    if (o.fade === 0) {
+      a.rig.idle();
+      a.pitch.idle();
+      a.gente.planta(name);
+    } else {
+      a.tomar();
+      a.gente.pide(name, { cruce: o.fade, vel: o.speed });
+    }
+    return name;
   }
 
   /** Escoge como va a tirar el que esta en la raya. */
@@ -274,29 +340,59 @@ export class World {
     const p = this.pitcher;
     if (!p) return 0;
     p.face.set('concentrado');
-    this.hold(p);
-    this.play(p, 'idle_stand', { fade: 0.35 });
     const home = this.tmp.set(0, 0, FIELD.rubberZ);
-    if (p.root.position.distanceTo(home) > 3.4) {
-      p.place(0, 0, FIELD.rubberZ, 0);
-      p.pitch.snap();
-      return 0;
+    const d = p.root.position.distanceTo(home);
+    if (p.gente.goal > 0 && d > 2.2) {
+      // Fue a buscar la chapa: se devuelve trotando y al llegar se acomoda.
+      if (!this.pFildea) this.filP!.lee();
+      this.pFildea = this.pVuelve = true;
+      return d / 3.6 + 1.7;
     }
+    this.pFildea = this.pVuelve = false;
+    p.aLanzar();
+    this.hold(p);
     p.stay();
     return p.pitch.volver(home);
   }
 
-  /** Como le cayo lo que paso: se le ve en el cuerpo al terminar de caer. */
-  pitcherReact(como: 'mira' | 'rodillas' | 'celebra' | 'lamenta', dur = 0.5): void {
-    this.pitcher?.pitch.remate(como, dur);
+  /** El pitcher tiene que estar en la raya ya: alguien va a lanzar. */
+  aRaya(): void {
+    const p = this.pitcher;
+    if (!p || p.gente.goal === 0) return;
+    this.pFildea = this.pVuelve = false;
+    p.gente.idle();
+    p.place(0, 0, FIELD.rubberZ, 0);
+    p.root.updateMatrixWorld(true);
+    p.pitch.snap();
+    this.hold(p);
+  }
+
+  /**
+   * Como le cayo lo que paso: se le ve en el cuerpo al terminar de caer. Si hay tiempo
+   * (`gesto`), lo celebra o lo sufre completo; si no, es una postura y sigue.
+   */
+  pitcherReact(como: 'mira' | 'rodillas' | 'celebra' | 'lamenta', gesto: string | null = null): void {
+    const p = this.pitcher;
+    if (!p) return;
+    if (p.gente.goal > 0) {
+      // Fue el mismo el que la fildeo.
+      if (gesto && !this.pVuelve) {
+        this.filP?.ocupa(2.4);
+        this.play(p, gesto, { fade: 0.4 });
+      }
+      return;
+    }
+    if (gesto && tieneGesto(gesto)) p.pitch.alFin(() => this.play(p, gesto, { fade: 0.4 }));
+    else p.pitch.remate(como);
   }
 
   /** Todos como estaban al empezar la jugada, para volver a pasarla. */
   rebobina(envio: Envio, sim: PlaySim): void {
     this.clearRattle();
     const p = this.pitcher;
+    this.pFildea = this.pVuelve = false;
     if (p) {
-      this.fstate.delete(p);
+      p.gente.idle();
       p.place(0, 0, FIELD.rubberZ, 0);
       p.pitch.snap();
       p.pitch.tirar(envio);
@@ -306,9 +402,9 @@ export class World {
     sim.fielders.forEach((f, i) => {
       const a = f.isPitcher ? null : this.fielders[i - 1];
       if (!a) return;
-      this.fstate.delete(a);
-      a.place(f.home.x, f.home.y, f.home.z, 0);
-      this.play(a, 'fielder_ready', { fade: 0, at: i * 0.7 });
+      a.place(f.home.x, f.home.y, f.home.z, Math.atan2(-f.home.x, -f.home.z));
+      this.play(a, 'fielder_ready', { fade: 0 });
+      this.fil.get(a)?.lee();
     });
     const b = this.batter;
     if (b) {
@@ -318,7 +414,7 @@ export class World {
       this.rod.active = false;
       this.stickMode = 'cuerpo';
       this.nuevo = false;
-      this.play(b, 'idle_stand', { fade: 0 });
+      b.gente.idle();
       b.rig.on();
       b.rig.snap('guardia');
       b.face.set('concentrado');
@@ -327,8 +423,7 @@ export class World {
 
   /** Avanza solo los cuerpos, sin camara ni particulas: para llegar al instante que se quiere. */
   calienta(dt: number): void {
-    if (this.batter) this.driveBatter(this.batter, dt);
-    if (this.pitcher) this.drivePitcher(this.pitcher, dt);
+    this.mueve(dt);
     for (const a of [this.batter, this.pitcher, ...this.fielders]) {
       if (!a) continue;
       a.timeScale = 1;
@@ -355,16 +450,17 @@ export class World {
     this.plan = null;
     this.watchPitcher();
     b.face.set('neutro');
+    const venia = b.gente.goal > 0;
+    if (venia) b.gente.idle();
     if (this.stickMode !== 'cuerpo') {
       // Lo recoge o lo vuelve a tomar con las dos manos.
-      if (this.stickMode === 'suelto') b.rig.snap('descanso');
+      if (this.stickMode === 'suelto' || venia) b.rig.snap('descanso');
       else b.rig.take(this.palo.knob, this.palo.dir);
       this.stickMode = 'cuerpo';
       this.rod.active = false;
     }
     b.rig.on();
     b.rig.rest(0.8, this.nuevo ? 'piso' : 'hombro');
-    this.play(b, 'idle_stand', { fade: 0.35 });
   }
 
   /** El pitcher arranca: a armarse. */
@@ -404,14 +500,12 @@ export class World {
   batterReact(clip: string, stick: 'mano' | 'cae' | 'lanza' = 'mano'): boolean {
     const b = this.batter;
     if (!b) return false;
-    const chain = [clip, ...(FALLBACK[clip] ?? [])];
-    if (!chain.some((n) => b.has(n))) {
+    if (!tieneGesto(clip)) {
       b.rig.rest(0.9);
       return false;
     }
-    this.play(b, clip, { fade: 0.25 });
+    this.play(b, clip, { fade: 0.4 });
     this.plan = null;
-    b.rig.off();
     if (stick === 'mano') {
       this.stickMode = 'mano';
       b.releaseBat('L');
@@ -429,11 +523,17 @@ export class World {
     return true;
   }
 
-  /** Quien tiene la chapa en la mano. Al soltarla los dedos se abren. */
-  hold(a: Actor | null): void {
-    if (this.heldBy && this.heldBy !== a) this.heldBy.setHand('R', 'soft', 22);
+  /** Quien tiene la chapa y en cual mano. Al soltarla los dedos se abren. */
+  hold(a: Actor | null, lado: 'L' | 'R' = 'R', desde: THREE.Vector3 | null = null): void {
+    if (this.heldBy && (this.heldBy !== a || this.heldSide !== lado)) this.heldBy.setHand(this.heldSide, 'soft', 22);
     this.heldBy = a;
-    a?.setHand('R', 'pinch', 14);
+    this.heldSide = lado;
+    this.capAge = 1;
+    if (a && desde) {
+      this.capOff.copy(desde).sub(a.pinchPoint(lado, this.capPos));
+      this.capAge = 0;
+    }
+    a?.setHand(lado, 'pinch', desde ? 30 : 14);
   }
 
   /** La chapa sale de la mano, no de una tabla: el salto se absorbe volando. */
@@ -466,7 +566,18 @@ export class World {
   }
 
   /** Lo que va pegado a una mano se coloca despues de mover los huesos. */
+  /** Lo que hace la banca con lo que paso. Cada quien a su ritmo, y el de la botella no aplaude. */
+  benchReact(a: Actor, gesto: string): void {
+    this.play(a, a === this.tomador && gesto === 'clap' ? 'cheer' : gesto, { fade: 0.35 });
+  }
+
   private attach(sdt: number, dt: number): void {
+    const bot = this.corotos?.botella;
+    if (bot && this.tomador) {
+      this.tomador.botellaEn(bot.position, this.tmp);
+      bot.quaternion.setFromUnitVectors(ARRIBA, this.tmp);
+      this.corotos!.luzBotella.update(this.stage.probes, bot.position.x, bot.position.y, bot.position.z, dt);
+    }
     const b = this.batter;
     if (this.stickMode === 'mano' && b?.stickInHand('L', this.knob, this.dir)) this.palo.set(this.knob, this.dir);
     else if (this.stickMode === 'suelto') {
@@ -477,8 +588,12 @@ export class World {
     this.paloProbe.update(this.stage.probes, this.palo.knob.x, 1.0, this.palo.knob.z, dt);
     if (this.heldBy) {
       this.chapa.visible = true;
-      this.heldBy.pinchPoint('R', this.capPos);
-      this.heldBy.pinchNormal('R', this.capN);
+      this.heldBy.pinchPoint(this.heldSide, this.capPos);
+      this.heldBy.pinchNormal(this.heldSide, this.capN);
+      if (this.capAge < 0.4) {
+        this.capAge += sdt;
+        this.capPos.addScaledVector(this.capOff, Math.exp(-this.capAge * 20));
+      }
       const P = this.heldBy.pitch;
       if (P.vuelo > 0) {
         this.capPos.y += P.vuelo;
@@ -530,68 +645,75 @@ export class World {
           p.addScaledVector(this.relOff, Math.exp(-this.relAge * 13));
         }
         this.chapa.set(p, c.n, c.spinAngle);
-        this.fx.trailPoint(p);
+        this.fx.trailPoint(p, Math.hypot(c.v.x, c.v.y, c.v.z));
       }
       this.chapaProbe.update(this.stage.probes, this.chapa.pos.x, Math.max(0.3, this.chapa.pos.y), this.chapa.pos.z, dt);
       this.chapa.present(cam, this.stage.sunDir, c.mode === 'air' ? 1.25 : 0.9, c.mode === 'air' ? 1 : 0.3, dt);
     } else if (!this.heldBy) this.chapa.visible = false;
 
-    // Fildeadores.
-    if (sim) {
-      for (let i = 0; i < sim.fielders.length; i++) {
-        const f = sim.fielders[i];
-        const a = f.isPitcher ? this.pitcher : this.fielders[i - 1];
-        if (!a) continue;
-        if (f.isPitcher) {
-          // Mientras no le toque la chapa, manda su envio.
-          if (f.state === 'listo' || f.state === 'reacciona' || f.state === 'apoya') {
-            this.fstate.delete(a);
-            continue;
-          }
-          a.pitch.off();
-        }
-        this.syncFielder(a, f, sim);
+    this.jugada = sim;
+  }
+
+  /** Los cuerpos avanzan: el que batea, el que lanza y los que fildean. */
+  private mueve(sdt: number): void {
+    if (this.batter) this.driveBatter(this.batter, sdt);
+    const sim = this.jugada;
+    const agarra = (a: Actor, lado: 'L' | 'R'): void => this.hold(a, lado, this.chapa.pos);
+    const p = this.pitcher;
+    if (p) {
+      const f = sim?.fielders.find((x) => x.isPitcher) ?? null;
+      // Mientras no le toque la chapa, manda su envio.
+      if (f && !this.pFildea && (f.state === 'corre' || f.state === 'la_tiene' || f.state === 'falla')) {
+        this.pFildea = true;
+        p.tomar();
+        this.filP!.lee();
       }
+      if (this.pFildea) {
+        this.filP!.paso(f, sim, sdt, agarra);
+        if (this.pVuelve && this.filP!.lejos < 0.35) this.pitcherIdle();
+      } else this.drivePitcher(p, sdt);
+    }
+    this.fielders.forEach((a, i) => this.fil.get(a)?.paso(sim?.fielders[i + 1] ?? null, sim, sdt, agarra));
+    this.miradas(sdt);
+  }
+
+  /** Nadie mira al vacio: la chapa si esta viva y, si no, a la jugada o al pana de al lado. */
+  private miradas(dt: number): void {
+    const sim = this.jugada;
+    const viva = !!sim && sim.chapa.mode !== 'held' && sim.phase !== 'listo' && (sim.phase !== 'en_juego' || !sim.outcome || sim.outcome.type === 'jonron');
+    for (const a of this.fielders) {
+      if (viva) a.lookAt(this.chapa.pos, 0.95);
+      else if (this.pitcher && !sim) a.lookAt(this.pitcher.headPoint(this.tmp), 0.85);
+      else if (this.batter) a.lookAt(this.batter.headPoint(this.tmp), 0.8);
+    }
+    if (this.pitcher && this.pitcher.gente.goal > 0 && viva) this.pitcher.lookAt(this.chapa.pos, 0.95);
+    if (this.batter && this.batter.gente.goal > 0) {
+      if (viva) this.batter.lookAt(this.chapa.pos, 1);
+      else if (this.pitcher) this.batter.lookAt(this.pitcher.headPoint(this.tmp), 0.8);
+    }
+    for (const a of this.bench) {
+      if (viva) {
+        a.lookAt(this.chapa.pos, 0.95);
+        continue;
+      }
+      let o = this.ojos.get(a);
+      if (!o) this.ojos.set(a, (o = { a: null, t: 0 }));
+      o.t -= dt;
+      if (o.t <= 0) {
+        const otros = [this.pitcher, this.batter, this.batter, ...this.bench.filter((x) => x !== a)];
+        o.a = otros[Math.floor(Math.random() * otros.length)];
+        o.t = 1.2 + Math.random() * 3.2;
+      }
+      if (o.a) a.lookAt(o.a.headPoint(this.tmp), 0.85);
     }
   }
 
-  private fstate = new WeakMap<Actor, string>();
-
-  private syncFielder(a: Actor, f: Fielder, sim: PlaySim): void {
-    const prev = this.fstate.get(a);
-    a.follow(f.p.x, f.p.y, f.p.z, f.facing);
-    const sp = Math.hypot(f.vel.x, f.vel.z);
-    let want = f.state as string;
-    if (f.state === 'corre' && sp < 0.6) want = 'listo';
-    if (want !== prev) {
-      this.fstate.set(a, want);
-      switch (want) {
-        case 'listo':
-        case 'apoya':
-          this.play(a, 'fielder_ready', { fade: 0.25 });
-          break;
-        case 'reacciona':
-          this.play(a, 'fielder_ready', { fade: 0.12, speed: 1.6 });
-          break;
-        case 'corre':
-          this.play(a, 'run', { fade: 0.14, loop: true });
-          break;
-        case 'atrapa':
-          this.play(a, f.catchY > 0.9 ? 'catch_high' : 'catch_low', { fade: 0.1 });
-          break;
-        case 'la_tiene':
-          this.play(a, 'cheer', { fade: 0.25 });
-          a.face.set('sonrisa', 2);
-          break;
-        case 'falla':
-          this.play(a, 'lament', { fade: 0.2 });
-          a.face.set('pena', 2);
-          break;
-      }
-    }
-    if (want === 'corre') a.setSpeed(Math.max(0.6, Math.min(1.5, sp / 5.2)));
-    const c = sim.chapa;
-    a.lookAt(c.p, 0.9);
+  /** Los que fildean hacen algo en su sitio antes de volver a su puesto. */
+  fieldReact(i: number, gesto: string, dur = 2.2): void {
+    const a = this.fielders[i];
+    if (!a || a.gente.corriendo) return;
+    this.fil.get(a)?.ocupa(dur);
+    this.play(a, gesto, { fade: 0.35 });
   }
 
   /** La chapa entro limpia: que baile dentro de la gavera. */
@@ -621,8 +743,7 @@ export class World {
   update(dt: number, simScale: number, voiceLevel: number, speaker: string): void {
     const talker = speaker ? this.actorForVoice(speaker) : null;
     const sdt = dt * simScale;
-    if (this.batter) this.driveBatter(this.batter, sdt);
-    if (this.pitcher) this.drivePitcher(this.pitcher, sdt);
+    this.mueve(sdt);
     for (const a of this.actors.values()) {
       if (!a.root.visible) continue;
       const main = a === this.pitcher || a === this.batter || this.fielders.includes(a);

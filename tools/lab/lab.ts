@@ -10,6 +10,8 @@ import { Estilo, estiloDe } from '../../src/sim/bateo';
 import { EstiloP, estiloPDe, planear } from '../../src/sim/pitcheo';
 import { PITCH_BY_ID } from '../../src/sim/pitches';
 import { CUADRA, Parada } from '../../src/gfx/pitcher';
+import { cargaGente } from '../../src/gfx/gente';
+import { loadGLB } from '../../src/gfx/props';
 import { FIELD, PALO_LEN, PALO_R, CHAPA_R, CHAPA_H } from '../../src/sim/field';
 
 export interface View {
@@ -67,6 +69,7 @@ async function main(): Promise<void> {
   const light: StageLight = { env: null, envIntensity: uniform(1), lightmaps: [], lmScale: 1 };
   const grid = new ProbeGrid(new THREE.Color(0.28, 0.31, 0.36));
   const db = await loadAnims('/');
+  await cargaGente();
   const name = q.get('c') ?? 'chamo';
   const asset = (await loadCharacter('/', name, db)) ?? (await loadCharacter('/', 'rick', db));
   if (!asset) throw new Error('sin personaje');
@@ -82,6 +85,9 @@ async function main(): Promise<void> {
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(CHAPA_R, CHAPA_R * 1.08, CHAPA_H, 21), new THREE.MeshStandardNodeMaterial({ color: 0xd8a520, roughness: 0.35, metalness: 0.6 }));
   cap.visible = false;
   scene.add(cap);
+  const bot = (await loadGLB('/assets/props/botella.glb'))!.scene;
+  bot.visible = false;
+  scene.add(bot);
   const cam = new THREE.PerspectiveCamera(30, 1, 0.02, 60);
   const up = new THREE.Vector3(0, 1, 0);
   const st = { knob: new THREE.Vector3(), dir: new THREE.Vector3(0, 1, 0) };
@@ -154,12 +160,32 @@ async function main(): Promise<void> {
     }
   };
 
+  /** Una reja de estados distintos, cada uno con su camara. */
+  const reja = async (draw: (i: number) => View, filas: number, cols: number): Promise<void> => {
+    const cw = Math.floor(W / cols);
+    const ch = Math.floor(H / filas);
+    renderer.setSize(cw, ch, false);
+    for (let i = 0; i < filas * cols; i++) {
+      const v = draw(i);
+      await tick();
+      await tick();
+      cam.fov = v.fov ?? 30;
+      cam.aspect = cw / ch;
+      cam.up.set(0, 1, 0);
+      cam.updateProjectionMatrix();
+      cam.position.set(...v.p);
+      cam.lookAt(...v.t);
+      renderer.render(scene, cam);
+      ink.drawImage(renderer.domElement, (i % cols) * cw, Math.floor(i / cols) * ch, cw, ch);
+    }
+  };
+
   const settle = (steps = 30): void => {
     for (let i = 0; i < steps; i++) actor.update(1 / 60, grid);
   };
 
   const api = {
-    THREE, actor, db, scene, cam, renderer, grid, sheet, sheetCols, setStick, settle, palo, cap, st, FIELD, stancePose, planSwing, batPose, sun,
+    THREE, actor, db, scene, cam, renderer, grid, sheet, sheetCols, reja, setStick, settle, palo, cap, st, FIELD, stancePose, planSwing, batPose, sun,
     /**
      * Bateador en un momento: 'descanso', 'guardia', 'carga', 'paso' o una fase
      * del swing (1 = contacto). Corre la secuencia entera, como en el juego.
@@ -203,6 +229,29 @@ async function main(): Promise<void> {
       actor.lookAt({ x: o.aimX ?? 0, y: o.aimY ?? 0.7, z: -0.3 }, 1);
       const phi = +when;
       if (phi > 0) run(phi * plan.T, (t) => ({ pose: batPose(plan, t), tau: swingTau(plan, t), phi: t / plan.T }));
+    },
+    /** Una toma de gente real en un instante. */
+    gente(toma: string, t: number): void {
+      palo.visible = cap.visible = false;
+      actor.stand();
+      actor.releaseBat();
+      actor.batIK = 0;
+      actor.place(0, 0, 0, 0);
+      actor.root.updateMatrixWorld(true);
+      const palmas = toma === 'aplaude';
+      actor.gente.posar(palmas ? 'para_b' : toma, Math.max(0, t - 0.1));
+      if (palmas) actor.gente.aplaude(9);
+      bot.visible = toma === 'toma_a';
+      actor.botella(bot.visible);
+      actor.lookAt({ x: 0.6, y: 1.2, z: 6 }, 1);
+      actor.settleGaze();
+      for (let i = 0; i < (palmas ? 40 + Math.round(t * 6) : 30); i++) actor.update(palmas ? 1 / 60 : i < 24 ? 1e-4 : 1 / 60, grid);
+      if (bot.visible) {
+        const d = new THREE.Vector3();
+        actor.botellaEn(bot.position, d);
+        bot.quaternion.setFromUnitVectors(up, d);
+      }
+      (window as any).__sorbo = [t, +actor.gente.sorbo.toFixed(2)];
     },
     /** Pitcher en un instante de su clip, con la chapa en la mano. */
     pitch(t: number, clip = 'pitch_a'): void {

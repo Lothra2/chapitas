@@ -19,7 +19,7 @@ MATS = {
     "friso":       dict(base=(1, 1, 1, 1), rough=1.0, tile=2.0, tex="friso"),
     "friso_turq":  dict(base=(1, 1, 1, 1), rough=1.0, tile=2.0, tex="friso_turq"),
     "friso_rosa":  dict(base=(1, 1, 1, 1), rough=1.0, tile=1.8, tex="friso_rosa"),
-    "friso_rustico": dict(base=(1, 1, 1, 1), rough=1.0, tile=1.23, tex="friso_rustico"),
+    "friso_rustico": dict(base=(1, 1, 1, 1), rough=1.0, tile=1.23, tex="friso_rustico", nrm_scale=0.5),
     "ladrillo_friso": dict(base=(1, 1, 1, 1), rough=1.0, tile=1.85, tex="ladrillo_friso"),
     # ---- metal / roofs
     "zinc":        dict(base=(1, 1, 1, 1), rough=1.0, metal=1.0, tile=2.0, tex="zinc", double=True),

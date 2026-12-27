@@ -47,6 +47,9 @@ const DIRS = [CH.rodL, CH.rodR, CH.codL, CH.codR, CH.dir];
 /** Altura de la articulacion de la cadera del cuerpo para el que estan medidos. */
 export const CADERA = 0.93;
 
+/** Columnas de un cuerpo con las dos manos libres (pitcheo y gente). */
+export const CANALES_LIBRE = 62;
+
 export interface Tabla {
   /** Columnas por fila. */
   n: number;
@@ -161,3 +164,23 @@ export function mezclar(a: Float64Array, b: Float64Array, u: number, out: Float6
 const flip = new Uint8Array(66);
 const isQuat = new Uint8Array(66);
 for (const q of QUATS) for (let i = 0; i < 4; i++) isQuat[q + i] = 1;
+
+/** Donde quedan las dos munecas en el espacio de la captura. c: medio ancho de hombros, brazo derecho e izquierdo. */
+export function munecas(p: Float64Array, c: number[]): { R: [number, number, number]; L: [number, number, number] } {
+  const [x, y, z, w] = [p[CH.tor], p[CH.tor + 1], p[CH.tor + 2], p[CH.tor + 3]];
+  // Medio vector de hombro a hombro, girado con el pecho.
+  const vx = c[0] - (p[CH.homR] - p[CH.homL]) / 2;
+  const vy = (p[CH.homL + 1] - p[CH.homR + 1]) / 2;
+  const vz = (p[CH.homL + 2] - p[CH.homR + 2]) / 2;
+  const tx = 2 * (y * vz - z * vy);
+  const ty = 2 * (z * vx - x * vz);
+  const tz = 2 * (x * vy - y * vx);
+  const h = [vx + w * tx + y * tz - z * ty, vy + w * ty + z * tx - x * tz, vz + w * tz + x * ty - y * tx];
+  const R: [number, number, number] = [0, 0, 0];
+  const L: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    R[i] = p[CH.mid + i] - h[i] + p[CH.munR + i] * c[1];
+    L[i] = p[CH.mid + i] + h[i] + p[CH.munL + i] * c[2];
+  }
+  return { R, L };
+}

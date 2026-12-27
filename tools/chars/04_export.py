@@ -102,6 +102,9 @@ class Packer:
         return len(self.views) - 1
 
 
+SPARSE_EPS = 5e-5          # morph deltas under 0.05 mm are not stored
+
+
 def glb_repack(js, binc, arrays=None, sparse=(), norm=()):
     """arrays: accessor index -> ndarray (decoded or replaced). sparse: accessor indices stored as sparse
     (zero base).  Returns (js, bin) with fresh bufferViews; unused accessors must have been removed before."""
@@ -122,7 +125,7 @@ def glb_repack(js, binc, arrays=None, sparse=(), norm=()):
         if i in norm:
             a['normalized'] = True
         if i in sparse:
-            nz = np.nonzero(np.abs(arr).max(axis=1) > 1e-6)[0]
+            nz = np.nonzero(np.abs(arr).max(axis=1) > SPARSE_EPS)[0]
             if len(nz) == 0:
                 nz = np.array([0])
             it = np.uint16 if arr.shape[0] <= 65535 else np.uint32
@@ -159,6 +162,7 @@ def export_glb(path, objs, **kw):
                 export_morph=True, export_morph_normal=False, export_morph_tangent=False, export_tangents=False,
                 export_try_sparse_sk=False, export_try_omit_sparse_sk=False,
                 export_texcoords=True, export_normals=True, export_materials='EXPORT',
+                export_vertex_color='MATERIAL', export_all_vertex_colors=False, export_active_vertex_color_when_no_material=False,
                 export_image_format='WEBP', export_image_quality=WEBP_QUALITY,
                 export_influence_nb=4, export_all_influences=False,
                 export_def_bones=False, export_rest_position_armature=True,
@@ -194,6 +198,13 @@ def postprocess_character(path):
             wi = pr['attributes'].get('WEIGHTS_0')
             if wi is not None and arrays[wi].dtype == np.float32:
                 arrays[wi] = quantize_weights(arrays[wi]); norm.add(wi)
+            ci = pr['attributes'].get('COLOR_0')
+            if ci is not None and arrays[ci].dtype == np.float32:       # garment linings: 8 bit is plenty
+                c8 = np.round(np.clip(arrays[ci], 0, 1) * 255).astype(np.uint8)
+                if c8.shape[1] == 3:        # four bytes per vertex: a stride every backend accepts
+                    c8 = np.concatenate([c8, np.full((len(c8), 1), 255, np.uint8)], axis=1)
+                    js['accessors'][ci]['type'] = 'VEC4'
+                arrays[ci] = c8; norm.add(ci)
             ji = pr['attributes'].get('JOINTS_0')
             if ji is not None and wi is not None:
                 jj = arrays[ji].copy(); jj[arrays[wi] == 0] = 0     # unused influences point at joint 0

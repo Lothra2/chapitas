@@ -107,6 +107,11 @@ def main():
         "backdrop_* meshes are unlit and carry their own aerial perspective: draw them with material.fog = false (node extras fog:false), no shadows.",
         "An unoccluded upward facing surface has lightmap radiance of about %s (E_sky/pi); a wall in open shade about 0.07." % (
             [round(float(x) / math.pi, 3) for x in skyj.get("E_sky_h", [0.52, 0.47, 0.55])]),
+        "Nodes meant to move at run time (no lightmap, lit like dynamic objects): 'ropa' (every garment is its own connected piece, a 4 x 4 vertex grid whose "
+        "first row is the edge it hangs from), 'matas' (leaf cards of the potted plants, one quad each), 'follaje' (the trinitaria, one quad per card), "
+        "'zapatos' (the sneakers; node origin = the knot on the cable, see landmarks.zapatos_cable.pivot).",
+        "Meshes with extras decal:true (signs, posters, murals, street stains, patches, manholes) are alpha blended quads 3-4 mm in front of the surface whose "
+        "lightmap they reuse; give them polygonOffset if they flicker at a distance.",
     ]
     J = dict(
         name="lasminas", title="Las Minas de Baruta", units="meters", up="+Y",

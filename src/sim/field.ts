@@ -98,6 +98,12 @@ export function makeBox(
   };
 }
 
+/** Alto del piso: la calle en cero y la acera subida, con el brocal en rampa para el pie. */
+export function altoPiso(x: number): number {
+  const d = (Math.abs(x) - (FIELD.streetHalf - 0.13)) / 0.12;
+  return d <= 0 ? 0 : d >= 1 ? 0.15 : 0.15 * d * d * (3 - 2 * d);
+}
+
 /** Calle de respaldo: un pasillo simple. La usan las pruebas y el juego mientras carga el escenario. */
 export function defaultStage(): StageGeom {
   const boxes: Box[] = [];

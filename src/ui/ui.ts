@@ -380,6 +380,7 @@ export class UI {
         'div',
         { class: 'pasos' },
         linea('Movimiento', 'El bateo y el pitcheo salen de capturas de peloteros de verdad. Material adaptado de The OpenBiomechanics Project, Driveline Baseball Research and Development y Kyle Boddy, openbiomechanics.org. Licencia CC BY-NC-SA 4.0, uso no comercial.'),
+        linea('La gente', 'La banca, los que fildean y las celebraciones son gente de verdad moviéndose: datos de mocap.cs.cmu.edu, base creada con fondos de NSF EIA-0196217.'),
         linea('Personajes', 'Hechos con MakeHuman y MPFB (CC0). Ropa de MindFront, Elvaerwyn y punkduck (CC BY 4.0 y CC BY 3.0) con los colores cambiados. Pelo y piel de Toigo y culturalibre (CC0).'),
         linea('La calle', 'Modelada por código. Texturas, cielo y corotos de Poly Haven (CC0). Motor three.js (MIT). Letras Bowlby One, Caveat Brush y Barlow Condensed.'),
         linea('Sonido', 'Música, efectos y ambiente hechos por código para este juego. Voces generadas con Fish Audio.'),

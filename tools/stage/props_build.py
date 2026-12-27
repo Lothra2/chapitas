@@ -648,8 +648,15 @@ def build_chapa():
                        "Both use the same base colour / ORM atlas: 6 caps in a 3 x 2 grid. The mesh UVs address design 0; add uv_offsets[k] to TEXCOORD_0 "
                        "(glTF convention, i.e. texture.offset with flipY=false) to select design k. The underside (gold lacquer + grey liner) is part of each cell.",
                  designs=CHAPA_NAMES, uv_offsets=offs, rusty=[1, 4], diameter=0.032, height=0.006)
-    return [dict(name="chapa_hi", P=P_hi, N=N_hi, T=T_hi, UV=UV_hi, mat=mat_hi, mat_name="chapa_hi"),
-            dict(name="chapa_lo", P=P_lo, N=N_lo, T=T_lo, UV=UV_lo, mat=mat_lo, mat_name="chapa_lo", TAN=TAN)], extra
+    meshes = [dict(name="chapa_hi", P=P_hi, N=N_hi, T=T_hi, UV=UV_hi, mat=mat_hi, mat_name="chapa_hi"),
+              dict(name="chapa_lo", P=P_lo, N=N_lo, T=T_lo, UV=UV_lo, mat=mat_lo, mat_name="chapa_lo", TAN=TAN)]
+    # ready-made brand variants: the same high mesh with its UVs already moved to design k (UV arrays here have v up, hence the minus)
+    for k in range(1, 6):
+        meshes.append(dict(name="chapa_%d" % k, P=P_hi, N=N_hi, T=T_hi, UV=UV_hi + np.array([offs[k][0], -offs[k][1]]), mat=mat_hi, mat_name="chapa_hi"))
+    extra["variants"] = ["chapa_hi"] + ["chapa_%d" % k for k in range(1, 6)]
+    extra["notes"] += (" Brand variants without touching UVs: nodes chapa_hi, chapa_1 .. chapa_5 are the high mesh with designs 0 .. 5 (same order as `designs`); "
+                       "show one of them. They share one material and one set of textures.")
+    return meshes, extra
 
 
 # ====================================================================================================

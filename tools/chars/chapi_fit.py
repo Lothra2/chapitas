@@ -4,6 +4,7 @@ The body keeps a strip of skin under every cloth edge (collar, sleeves, hem, leg
 is deleted (03_characters.hide_under).  refine() poses the finished character in the stress poses, looks for
 strip vertices that come out through the cloth (cloth found just below the skin along the inward normal) and
 pushes them deeper in the rest pose, until none is left."""
+import os
 import numpy as np
 import bpy
 from mathutils import Vector
@@ -13,6 +14,7 @@ import chapi_mocap as M
 import chapi_rig as G
 from chapi_rig import eul, unit
 
+LAB_POSES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lab_poses.json')
 ATTR = 'chapi_cov'          # per-vertex float on the body: 1 + depth (m) below the nearest cloth edge, 0 = bare skin
 
 
@@ -172,7 +174,10 @@ def refine(name, rigobj, skel_path, skins, covers, iters=8, margin=0.003, max_pu
     rest pose (never more than max_push, and less close to the cloth edge, where the skin has to come out).
     Returns the report of the last scan: {pose: [count, max depth mm]}."""
     rig = G.Rig(M.Skeleton(skel_path))
-    poses = stress_poses(rig)
+    poses = [(lab, Q, None) for lab, Q in stress_poses(rig)]
+    if os.path.exists(LAB_POSES):          # the game's procedural batter and pitcher, captured on its lab page
+        import json
+        poses += [(lab, None, lp) for lab, lp in json.load(open(LAB_POSES)).items()]
     sk = [(o, cover_attr(o)) for o in skins]
     sk = [(o, c) for o, c in sk if c is not None and (c >= 0).any()]
     done = [np.zeros(len(o.data.vertices)) for o, _ in sk]
@@ -180,8 +185,11 @@ def refine(name, rigobj, skel_path, skins, covers, iters=8, margin=0.003, max_pu
     for it in range(iters + 1):
         worst = [np.zeros(len(o.data.vertices)) for o, _ in sk]
         report = {}
-        for lab, Q in poses:
-            set_pose(rigobj, rig, Q)
+        for lab, Q, lp in poses:
+            if lp is None:
+                set_pose(rigobj, rig, Q)
+            else:
+                set_local_pose(rigobj, lp)
             ds = scan(sk, covers)
             n = sum(int((d > 0).sum()) for d in ds); mx = max(float(d.max()) for d in ds) if ds else 0.0
             if n:
@@ -201,8 +209,11 @@ def refine(name, rigobj, skel_path, skins, covers, iters=8, margin=0.003, max_pu
             break
         moved = 0.0
         for (o, cov), w, dn in zip(sk, worst, done):
-            _, nr = rest_coords(o)
-            room = np.clip(np.minimum(max_push, 0.002 + 0.6 * np.maximum(cov, 0)) - dn, 0, None)
+            rc, nr = rest_coords(o)
+            # close to a cloth edge the skin has to come out flush, so it may only sink a little there; inside
+            # a shoe nobody sees it, and the ankle needs more when the foot rolls onto its toes
+            k = np.where(rc[:, 2] < 0.13, 1.6, 0.6)
+            room = np.clip(np.minimum(max_push, 0.002 + k * np.maximum(cov, 0)) - dn, 0, None)
             push = np.minimum(np.where(w > 0, w + margin, 0.0), room)
             # neighbours follow by half, so the strip stays smooth
             ed = np.empty(len(o.data.edges) * 2, np.int64); o.data.edges.foreach_get('vertices', ed); ed = ed.reshape(-1, 2)
@@ -281,3 +292,41 @@ def crumple(obj, max_pairs=200000):
         n += 1
         bad.update(polys[a]); bad.update(polys[b])
     return n, np.array(sorted(bad), int)
+
+
+def flip_probe(obj, eps=0.002):
+    """A copy of the mesh moved 2 mm along its rest normals, with the same weights: in a pose, the vector from a
+    vertex to its copy is the direction the surface should be facing there."""
+    me = obj.data.copy()
+    dup = bpy.data.objects.new(obj.name + '_probe', me)
+    bpy.context.scene.collection.objects.link(dup)
+    dup.parent = obj.parent; dup.matrix_world = obj.matrix_world.copy()
+    for m in obj.modifiers:
+        if m.type == 'ARMATURE':
+            dm = dup.modifiers.new('arm', 'ARMATURE'); dm.object = m.object
+    n = len(me.vertices)
+    co = np.empty(n * 3); me.vertices.foreach_get('co', co)
+    nr = np.empty(n * 3); me.vertices.foreach_get('normal', nr)
+    me.vertices.foreach_set('co', co + eps * nr)
+    me.update()
+    return dup
+
+
+def flips(obj, probe):
+    """Faces that are turned over in the current pose (their normal points against the direction the skinning
+    gives the surface there): [face indices]."""
+    co, _ = deformed(obj)
+    cp, _ = deformed(probe)
+    want = cp - co
+    want /= np.maximum(np.linalg.norm(want, axis=1, keepdims=True), 1e-12)
+    out = []
+    for p in obj.data.polygons:
+        vs = list(p.vertices)
+        a, b, c = co[vs[0]], co[vs[1]], co[vs[2]]
+        fn = np.cross(b - a, c - a)
+        if len(vs) == 4:
+            fn = fn + np.cross(c - a, co[vs[3]] - a)
+        w = want[vs].mean(axis=0)
+        if fn @ w < 0:
+            out.append(p.index)
+    return out

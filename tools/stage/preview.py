@@ -16,9 +16,12 @@ def main():
     ap.add_argument("--tag", default="")
     ap.add_argument("--backface", action="store_true", help="debug: flat grey front faces, magenta back faces (winding check)")
     ap.add_argument("--cam", default="", help="custom camera: px,py,pz,lx,ly,lz,vfov (game coordinates)")
+    ap.add_argument("--final", action="store_true", help="write previews/<view>_view.png at full size (1920x886), path traced")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     B = stage_export.load_build()
     sc, obs, sun = scene.make(B["mb"], None, samples=a.samples)
+    if a.final:
+        a.scale = 1.0
     res = (int(PREVIEW_RES[0] * a.scale), int(PREVIEW_RES[1] * a.scale))
     extra = dict(
         top=dict(pos=(0.0, 70.0, -18.0), look=(0.0, 0.0, -18.01), vfov=50.0),
@@ -61,7 +64,7 @@ def main():
     for v in a.views.split(","):
         t = time.time()
         co = bl.camera(sc, cams[v], v, res)
-        out = os.path.join(PREV, f"wip_{v}{a.tag}.png")
+        out = os.path.join(PREV, f"{v}_view{a.tag}.png" if a.final else f"wip_{v}{a.tag}.png")
         bl.render(sc, co, out, exposure=a.exposure)
         print("rendered", out, round(time.time() - t, 1), "s")
         if a.backface:

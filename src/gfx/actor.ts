@@ -10,6 +10,8 @@ import { ProbeLight, ProbeGrid, StageLight, applyDynamicLighting } from './light
 import { ArmGoal, Hand, HandPose, freeGoal, gripGoal, measureHand, moveArm, poseFingers, setSlope } from './grip';
 import { BatterRig } from './batter';
 import { PitcherRig } from './pitcher';
+import { GenteRig } from './gente';
+import type { CuerpoLibre } from './cuerpo';
 import { PALO_R, CHAPA_R } from '../sim/field';
 
 export interface ClipMeta {
@@ -139,6 +141,16 @@ const EXPRESSIONS: Record<Expression, Record<string, number>> = {
   pena: { frown: 0.7, browUp: 0.55, blinkL: 0.25, blinkR: 0.25 },
 };
 
+const TICS: Record<string, number>[] = [
+  { browUp: 0.28 },
+  { smile: 0.22, squint: 0.12 },
+  { smirkL: 0.3 },
+  { squint: 0.3, browDown: 0.15 },
+  { mouthOpen: 0.12 },
+  { mouthO: 0.18 },
+  { browDown: 0.25 },
+];
+
 const MORPHS = ['blinkL', 'blinkR', 'browUp', 'browDown', 'squint', 'smile', 'smirkL', 'mouthOpen', 'mouthWide', 'mouthO', 'frown', 'grit'];
 
 interface MorphTarget {
@@ -158,6 +170,11 @@ class Face {
   private after: Expression = 'neutro';
   /** Apertura de boca por la voz, 0..1. */
   talk = 0;
+  /** Cuanto miran hacia abajo los ojos, 0..1: el parpado baja con ellos. */
+  baja = 0;
+  /** Lo chiquito que hace una cara sin que nadie se lo pida: una ceja, media sonrisa. */
+  private tic: Record<string, number> = {};
+  private ticT = Math.random() * 2;
   readonly has: boolean;
 
   constructor(root: THREE.Object3D) {
@@ -209,11 +226,17 @@ class Face {
         this.blink = 0;
       }
     }
+    this.ticT -= dt;
+    if (this.ticT <= 0) {
+      const quieto = Object.keys(this.tic).length > 0;
+      this.tic = quieto ? {} : { ...TICS[Math.floor(Math.random() * TICS.length)] };
+      this.ticT = quieto ? 1.1 + Math.random() * 3.4 : 0.35 + Math.random() * 0.9;
+    }
     // Resorte un poco subamortiguado: el gesto llega con un rebote minimo, como en la vida.
     const k = 150;
     const d = 19;
     for (const n of MORPHS) {
-      let target = this.goal[n] ?? 0;
+      let target = Math.max(this.goal[n] ?? 0, this.tic[n] ?? 0);
       if (n === 'mouthOpen') target = Math.max(target, this.talk * 0.85);
       if (n === 'mouthWide') target = Math.max(target, this.talk * 0.3);
       let x = this.cur.get(n)!;
@@ -223,7 +246,7 @@ class Face {
       this.cur.set(n, x);
       this.vel.set(n, v);
       let out = x;
-      if (n === 'blinkL' || n === 'blinkR') out = Math.max(out, this.blink);
+      if (n === 'blinkL' || n === 'blinkR') out = Math.max(out + this.baja * 0.34 * (1 - out), this.blink);
       const list = this.targets.get(n);
       if (list) for (const t of list) t.mesh.morphTargetInfluences![t.index] = Math.min(1.2, Math.max(0, out));
     }
@@ -288,6 +311,8 @@ export class Actor {
   readonly rig: BatterRig;
   /** Envio del pitcher, encima de los clips. */
   readonly pitch: PitcherRig;
+  /** Todo lo demas que hace una persona: esperar, correr, celebrar, agarrar la chapa. */
+  readonly gente: GenteRig;
   private restQ: Record<string, THREE.Quaternion> = {};
   private clean: { b: THREE.Bone; q: THREE.Quaternion }[] = [];
   private hipsBone: THREE.Bone | null = null;
@@ -296,6 +321,9 @@ export class Actor {
   private gaze = new THREE.Vector3(0, 0, 1);
   private gazeOut = new THREE.Vector3(0, 0, 1);
   private gazeReady = false;
+  /** Los ojos no se quedan pegados a un punto: dan saltitos alrededor. */
+  private salto = new THREE.Vector3();
+  private saltoT = 0;
   /** Gesto de cabeza en curso: decir que no, asentir, buscar aire arriba. */
   private headMove: { kind: 'no' | 'si' | 'arriba' | 'abajo'; t: number; dur: number } | null = null;
   private chest: THREE.Bone | null = null;
@@ -381,6 +409,7 @@ export class Actor {
     if (this.hipsBone) this.hipsClean.copy(this.hipsBone.position);
     this.rig = new BatterRig({ bones: this.bones, root: this.root });
     this.pitch = new PitcherRig({ bones: this.bones, root: this.root });
+    this.gente = new GenteRig({ bones: this.bones, root: this.root });
     const rh = this.hands.R;
     if (rh) this.pitch.chapa.set(rh.pinchC.dot(rh.f), rh.pinchC.dot(rh.a), rh.pinchC.dot(rh.p));
   }
@@ -572,6 +601,39 @@ export class Actor {
     return true;
   }
 
+  /** Le pone (o le quita) una botella en la mano derecha, agarrada por el cuello. */
+  botella(si: boolean, alto = 0.15, agarre = 0.106): void {
+    const h = this.hands.R;
+    if (!si || !h) {
+      if (this.gente.boca) this.setHand('R', 'soft', 12);
+      this.gente.boca = null;
+      return;
+    }
+    setSlope(h, 0.2);
+    const b = h.gripC.clone().addScaledVector(h.gripD, alto - agarre);
+    this.gente.boca = new THREE.Vector3(b.dot(h.f), b.dot(h.a), b.dot(h.p));
+    this.setHand('R', 'grip', 60);
+  }
+
+  /** Donde va la botella: base y direccion de la boca, en mundo. */
+  botellaEn(base: THREE.Vector3, dir: THREE.Vector3, agarre = 0.106): void {
+    const h = this.hands.R!;
+    setSlope(h, 0.2);
+    dir.copy(h.gripD).transformDirection(h.hand.matrixWorld);
+    base.copy(h.gripC).applyMatrix4(h.hand.matrixWorld).addScaledVector(dir, -agarre);
+  }
+
+  /** Los labios, en el espacio del personaje: debajo de los ojos y un poco adelante. */
+  private labios(out: THREE.Vector3): void {
+    const head = this.bones['Head'];
+    if (!head || !this.eyeL || !this.eyeR || !this.restQ['Head']) return;
+    const q = head.getWorldQuaternion(_q2).multiply(_q3.copy(this.restQ['Head']).invert());
+    this.eyeL.getWorldPosition(out).add(this.eyeR.getWorldPosition(_v1)).multiplyScalar(0.5);
+    const k = this.root.scale.x;
+    out.add(_v1.set(0, -0.069 * k, 0.026 * k).applyQuaternion(q));
+    this.root.worldToLocal(out);
+  }
+
   /** Punto de pellizco de una mano, en mundo. */
   pinchPoint(side: 'L' | 'R', out: THREE.Vector3): THREE.Vector3 {
     const h = this.hands[side];
@@ -620,6 +682,7 @@ export class Actor {
   stand(): void {
     this.rig.idle();
     this.pitch.idle();
+    this.gente.idle();
     this.batIK = this.batIKGoal = 0;
     this.headMove = null;
     this.setHand('L', 'soft', 60);
@@ -644,10 +707,11 @@ export class Actor {
     this.mixer.update(sdt);
     for (const k of this.clean) k.q.copy(k.b.quaternion);
     if (this.hipsBone) this.hipsClean.copy(this.hipsBone.position);
+    this.gente.step(sdt);
     this.breathe(sdt);
     this.root.updateMatrixWorld(true);
     this.updateGaze(sdt);
-    for (const r of [this.rig, this.pitch]) {
+    for (const r of [this.rig, this.pitch, this.gente]) {
       if (r.w <= 0.001) continue;
       const g = this.gazeOut.clone().applyQuaternion(this.root.getWorldQuaternion(_q1).invert());
       r.apply(g);
@@ -656,7 +720,11 @@ export class Actor {
 
     this.batIK += (this.batIKGoal - this.batIK) * Math.min(1, dt * 12);
     if (this.batIK > 0.01) this.solveBat();
-    if (this.pitch.w > 0.001) this.solvePitch();
+    if (this.pitch.w > 0.001) this.solveManos(this.pitch);
+    if (this.gente.w > 0.001) {
+      if (this.gente.boca) this.labios(this.gente.labios);
+      this.solveManos(this.gente);
+    }
     this.solveFingers(dt);
 
     this.lookW += (this.lookGoal - this.lookW) * Math.min(1, dt * 5);
@@ -738,18 +806,38 @@ export class Actor {
     moveArm(R, g, pole, w, scale);
   }
 
-  /** Los brazos del pitcher van a donde iban los del profesional. */
-  private solvePitch(): void {
+  /** Los brazos van a donde iban los de la captura. */
+  private solveManos(r: CuerpoLibre): void {
     const scale = this.root.scale.x;
     for (const side of ['L', 'R'] as const) {
       const h = this.hands[side];
       if (!h) continue;
       h.arm.getWorldPosition(_v4);
-      this.pitch.muneca(side, _v4, _v1);
-      this.pitch.mano(side, _v2, _v3);
+      r.muneca(side, _v4, _v1);
+      r.mano(side, _v2, _v3);
       freeGoal(h, _v1, _v2, _v3, this.goalA);
-      moveArm(h, this.goalA, this.pitch.elbow(side, _v4), this.pitch.w, scale);
+      moveArm(h, this.goalA, r.elbow(side, _v4), r.w, scale);
     }
+  }
+
+  /** El cuerpo queda libre para lo que haga falta, desde donde lo tenia el que mandaba. */
+  tomar(): void {
+    const g = this.gente;
+    if (g.goal > 0) return;
+    const de = this.rig.w > 0.05 ? this.rig : this.pitch.w > 0.05 ? this.pitch : null;
+    if (de) g.empieza(this.hands, de);
+    else g.planta('idle_stand');
+    this.rig.idle();
+    this.pitch.idle();
+    this.batIK = this.batIKGoal = 0;
+  }
+
+  /** Vuelve a ser el pitcher, desde como este parado. */
+  aLanzar(): void {
+    if (this.gente.w < 0.05) return;
+    this.pitch.copiar(this.hands, this.gente);
+    this.pitch.retomar();
+    this.gente.idle();
   }
 
   private goalA: ArmGoal = { w: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -823,7 +911,7 @@ export class Actor {
     const neck = this.bones['Neck'];
     if (!head) return;
     // Con la postura de bateo la cabeza ya quedo puesta; solo faltan los ojos.
-    const w = this.lookW * (1 - Math.max(this.rig.w, this.pitch.w));
+    const w = this.lookW * (1 - Math.max(this.rig.w, this.pitch.w, this.gente.w));
     if (w > 0.01 && this.restQ['Head']) {
       const cur = head.getWorldQuaternion(new THREE.Quaternion());
       // La cabeza busca la vertical: nadie mira un pitcheo con la cabeza ladeada.
@@ -843,6 +931,15 @@ export class Actor {
       head.quaternion.copy(head.parent!.getWorldQuaternion(_q2).invert().multiply(cur));
       head.updateWorldMatrix(false, true);
     }
+    this.saltoT -= dt;
+    if (this.saltoT <= 0) {
+      const k = Math.random() < 0.3 ? 0.055 : 0.02;
+      this.salto.set((Math.random() - 0.5) * 2 * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * 2 * k);
+      this.saltoT = 0.25 + Math.random() * 1.3;
+    }
+    const arriba = _v4.set(0, 1, 0);
+    if (this.restQ['Head']) arriba.applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()).multiply(this.restQ['Head'].clone().invert()));
+    let baja = 0;
     // Los ojos terminan el trabajo: llegan primero y mas lejos.
     for (const [eye, rest, front] of [
       [this.eyeL, this.eyeRestL, this.eyeFL],
@@ -853,16 +950,19 @@ export class Actor {
       eye.updateWorldMatrix(true, false);
       const ep = eye.getWorldPosition(new THREE.Vector3());
       const ef = front.clone().applyQuaternion(eye.getWorldQuaternion(new THREE.Quaternion()));
-      const et = this.lookTarget.clone().sub(ep).normalize();
+      const et = this.lookTarget.clone().sub(ep).normalize().add(this.salto).normalize();
       const ea = ef.angleTo(et);
       const lim = 0.5;
       if (ea > lim) et.copy(ef).lerp(et, lim / ea).normalize();
-      this.aimBone(eye, ef, et, this.lookW);
+      baja = Math.max(baja, (-et.dot(arriba) - 0.06) / 0.34);
+      // Doblado de la risa no va a estar pendiente de la jugada.
+      this.aimBone(eye, ef, et, this.lookW * (1 - this.gente.w * (1 - this.gente.atencion) * 0.8));
     }
-    void dt;
+    this.face.baja += (Math.min(1, Math.max(0, baja)) - this.face.baja) * Math.min(1, dt * 16);
   }
 
   private restEyes(dt: number): void {
+    this.face.baja *= Math.exp(-dt * 8);
     if (this.eyeL) this.eyeL.quaternion.slerp(this.eyeRestL, Math.min(1, dt * 8));
     if (this.eyeR) this.eyeR.quaternion.slerp(this.eyeRestR, Math.min(1, dt * 8));
   }

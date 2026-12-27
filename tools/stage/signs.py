@@ -616,7 +616,7 @@ def make_decals():
     rust = fbm((h, w), 40 * Q, 54, 3)[..., None]
     iron = iron * (1 - 0.3 * rust) + np.array([0.10, 0.058, 0.034], np.float32) * 0.3 * rust
     ring = np.clip((0.345 - R) * ppm / (1.2 * Q) + 0.5, 0, 1)
-    put(sl, ring, iron * 0.8, rough=0.55, metal=0.55, height=0.6)
+    put(sl, ring, iron * 0.8, rough=0.72, metal=0.4, height=0.6)
     gap = np.clip(1 - np.abs(R - 0.312) * ppm / (1.3 * Q), 0, 1)
     cover = np.clip((0.306 - R) * ppm / (1.0 * Q) + 0.5, 0, 1)
     per = 0.034
@@ -627,7 +627,7 @@ def make_decals():
     star = cv2.GaussianBlur(((R < 0.07) & (np.cos(ang * 8) > 0.2) | (R < 0.022)).astype(np.float32), (0, 0), 0.7 * Q)
     rim = np.clip(1 - np.abs(R - 0.29) * ppm / (2.0 * Q), 0, 1)
     relief = np.clip(studs + star + rim, 0, 1)
-    put(sl, cover, iron * (0.72 + 0.5 * relief[..., None]), rough=0.5, metal=0.6, height=0.6)
+    put(sl, cover, iron * (0.72 + 0.5 * relief[..., None]), rough=0.68 - 0.12 * relief, metal=0.45, height=0.6)
     hg[sl] += relief * cover * 2.2
     put(sl, gap * 0.95, np.array([0.012, 0.011, 0.01], np.float32), rough=0.8, metal=0.0, height=-2.0)
     for sx in (-1, 1):
@@ -643,10 +643,10 @@ def make_decals():
     irn = np.array([0.062, 0.056, 0.052], np.float32)[None, None] * (0.7 + 0.6 * fbm((h, w), 14 * Q, 61, 4))[..., None]
     rs = fbm((h, w), 22 * Q, 62, 3)[..., None]
     irn = irn * (1 - 0.35 * rs) + np.array([0.11, 0.06, 0.034], np.float32) * 0.35 * rs
-    put(sl, cv2.GaussianBlur(frame, (0, 0), 0.8 * Q), irn * 0.75, rough=0.6, metal=0.5, height=0.3)
+    put(sl, cv2.GaussianBlur(frame, (0, 0), 0.8 * Q), irn * 0.75, rough=0.72, metal=0.4, height=0.3)
     dia = (np.abs(np.mod((X + Y) * 60, 2.0) - 1.0) < 0.22) | (np.abs(np.mod((X - Y) * 60, 2.0) - 1.0) < 0.22)
     rel = cv2.GaussianBlur((dia & (lid > 0)).astype(np.float32), (0, 0), 0.6 * Q)
-    put(sl, cv2.GaussianBlur(lid, (0, 0), 0.6 * Q), irn * (0.75 + 0.45 * rel[..., None]), rough=0.5, metal=0.6, height=0.5)
+    put(sl, cv2.GaussianBlur(lid, (0, 0), 0.6 * Q), irn * (0.75 + 0.45 * rel[..., None]), rough=0.68 - 0.12 * rel, metal=0.45, height=0.5)
     hg[sl] += rel * lid * 1.6
     edge = cv2.GaussianBlur(((frame > 0) & (lid < 1)).astype(np.float32), (0, 0), 0.5 * Q)
     slot = ((np.abs(X) < 0.03) & (np.abs(Y + 0.15) < 0.008)).astype(np.float32)

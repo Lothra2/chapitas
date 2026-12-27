@@ -419,7 +419,7 @@ export function measureHand(bones: Record<string, THREE.Bone>, side: 'Left' | 'R
       const fist = t > 0;
       const g = fist ? t * 0.5 + TOGETHER[nth] : 0;
       const u = f.clone().multiplyScalar(Math.cos(g)).addScaledVector(a, Math.sin(g));
-      const ax = fist ? u : flat.clone().lerp(f, 0.65).normalize();
+      const ax = fist ? u : flat.clone().lerp(f, 0.86).normalize();
       const down = p.clone().addScaledVector(a, fist ? CONVERGE[nth] : 0);
       const ay = down.addScaledVector(ax, -down.dot(ax)).normalize();
       return { ax, ay, n: V().crossVectors(ax, ay) };
@@ -444,7 +444,7 @@ export function measureHand(bones: Record<string, THREE.Bone>, side: 'Left' | 'R
     const { ax, ay, n } = plane(0);
     // Mano suelta: cada dedo un poco mas doblado que el anterior.
     const k = 0.75 + 0.18 * FINGERS.indexOf(c.name as (typeof FINGERS)[number]);
-    const sb = [24 * DEG * k, 36 * DEG * k, 24 * DEG * k];
+    const sb = [25 * DEG * k, 42 * DEG * k, 26 * DEG * k];
     let acc = 0;
     solve(js, sb.map((b) => { acc += b; return ax.clone().multiplyScalar(Math.cos(acc)).addScaledVector(ay, Math.sin(acc)); }), 'soft');
     // Pinza de la chapa: el indice engancha una cara y los demas se recogen.
@@ -518,7 +518,7 @@ export function measureHand(bones: Record<string, THREE.Bone>, side: 'Left' | 'R
     const up = p.clone().multiplyScalar(0.9).addScaledVector(f, 0.55);
     solve(js, thumbPad(pos[0], len, rest, face, h.pinchN, up, THUMB_FLESH, 0.6), 'pinch');
     // Suelto: a medio camino entre el reposo y el cierre.
-    for (const j of js) j.soft.copy(j.rest).slerp(j.grip[1], 0.25);
+    for (const j of js) j.soft.copy(j.rest).slerp(j.grip[1], 0.36);
   }
   return h;
 }

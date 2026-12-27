@@ -305,8 +305,6 @@ if __name__ == "__main__":
     a = view_crop(full, CAM_BATTER, expo=ex)
     b = view_crop(full, CAM_PITCHER, expo=ex)
     hh, ww, _ = full.shape
-    for azd in (0.0, 13.0, -30.0, 180.0):
-        a_ = math.atan2(info["sun_dir_game"][2], info["sun_dir_game"][0]) - math.radians(13.2 - azd) * -1 if False else None
     sdg = info["sun_dir_game"]; az_sun = math.atan2(sdg[2], sdg[0])
     for name, daz_ in (("toward +Z (pitcher axis)", math.atan2(1.0, 0.0) - az_sun), ("sun azimuth", 0.0), ("opposite", math.pi)):
         uu = ((az_sun + daz_) / (2 * math.pi) + 0.5) % 1.0

@@ -165,6 +165,12 @@ export class Game {
       if (document.hidden && this.phase !== 'menu' && this.phase !== 'final' && this.mode !== 'online') this.pause();
       audio.suspend(document.hidden);
     });
+    world.alPasarGuacamayas = () => this.audio.sfx('guacamayas', { gain: 0.55, pan: Math.random() * 0.8 - 0.4, wet: 0.2, delay: 0.4 + Math.random() });
+    world.onPaso = (p, f) => {
+      const d = this.gfx.camera.position.distanceTo(p);
+      const k = (0.12 + 0.5 * f) * Math.min(1, 5 / Math.max(2, d));
+      if (k > 0.03) this.audio.sfx('zapatos', { gain: k, pan: this.lado(p), rate: 0.94 + 0.12 * Math.random(), wet: 0.12 });
+    };
     world.onStick = (what, k) => {
       const g = this.phase === 'menu' ? 0.3 : 1;
       if (what === 'piso') this.audio.sfx(audio.has('palo_piso') ? 'palo_piso' : 'hit_weak', { gain: k * g });
@@ -609,6 +615,7 @@ export class Game {
     this.ringDir = 1;
     const def = PITCH_BY_ID[this.selected];
     this.envio = this.world.envio(def, mixSeed(this.seed, this.pitchNo + 1), true);
+    this.world.aRaya();
     this.world.pitcher?.pitch.halar(this.envio, 0);
     this.world.batterReady();
     this.world.cam.go(SHOTS.pitcher, 0.45);
@@ -764,6 +771,7 @@ export class Game {
     }
     if (this.netSwing && bc === 'remote') sim.queueSwing(this.netSwing);
     // El pitcher arranca o sigue su impulso.
+    w.aRaya();
     const p = w.pitcher;
     if (p) {
       p.pitch.tirar(envio);
@@ -901,6 +909,7 @@ export class Game {
         this.at(4.1, () => this.audio.sfx('alarma_off', { gain: g }));
         break;
       case 'zapatos':
+        w.vida.golpeaZapatos(sim.chapa.v);
         this.audio.sfx('zapatos', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         break;
       default:
@@ -951,8 +960,8 @@ export class Game {
     const goodFor = (team: 0 | 1): 'bueno' | 'malo' => (my === -1 || my === team ? 'bueno' : 'malo');
     let hold = 1.4;
     type Gesto = Parameters<NonNullable<typeof w.pitcher>['face']['set']>[0];
-    const pitcherDo = (como: 'mira' | 'rodillas' | 'celebra' | 'lamenta', face: Gesto, move: 'no' | 'si' | null = null) => {
-      w.pitcherReact(como);
+    const pitcherDo = (como: 'mira' | 'rodillas' | 'celebra' | 'lamenta', face: Gesto, move: 'no' | 'si' | null = null, gesto: string | null = null) => {
+      w.pitcherReact(como, gesto);
       w.pitcher?.face.set(face, 2.4);
       if (move) this.at(0.5, () => w.pitcher?.gesture(move, 1.1));
     };
@@ -976,16 +985,16 @@ export class Game {
     };
     const benchDo = (clip: string, face: 'sonrisa' | 'pena' | 'grito') => {
       w.bench.forEach((a, i) => {
-        this.at(i * 0.12, () => {
-          w.play(a, clip, { fade: 0.2 });
+        this.at(i * 0.1 + Math.random() * 0.35, () => {
+          w.benchReact(a, clip);
           a.face.set(face, 2.2);
         });
       });
     };
     const fieldDo = (clip: string, face: 'sonrisa' | 'pena' | 'grito') => {
       w.fielders.forEach((a, i) => {
-        this.at(0.1 + i * 0.1, () => {
-          w.play(a, clip, { fade: 0.25 });
+        this.at(0.1 + i * 0.13, () => {
+          w.fieldReact(i, clip);
           a.face.set(face, 2);
         });
       });
@@ -1011,7 +1020,7 @@ export class Game {
           this.ui.banner('¡Ponchao!', { kind: goodFor(fld), size: 'grande', sub: o.type === 'strike_abanicado' ? 'abanicando' : 'se quedó mirando', ms: 1900 });
           this.voice('ponche', 'narrador');
           this.audio.sting('sting_ponche');
-          pitcherDo('celebra', 'burla');
+          pitcherDo('celebra', 'burla', null, 'taunt');
           batterDo('react_ponche_bat', 'pena', 'mano', o.type === 'strike_abanicado' ? 0.35 : 0.1);
           this.at(0.9, () => this.shout(['tomate_otra', 'chupalo', 'burla_bate'], fld));
           this.at(1.5, () => this.palmas(5));
@@ -1034,7 +1043,7 @@ export class Game {
         if (has('base_bolas')) {
           this.ui.banner('Base por bolas', { kind: goodFor(bat), size: 'chico', ms: 1500 });
           this.voice('base_bolas', 'narrador');
-          pitcherDo('rodillas', 'rabia');
+          pitcherDo('rodillas', 'rabia', null, 'complain');
           batterDo('react_hit_bat', 'sonrisa');
           hold = 2.0;
         } else {
@@ -1058,8 +1067,8 @@ export class Game {
       }
       case 'golpeado': {
         this.ui.banner('¡Golpeado!', { kind: goodFor(bat), size: 'chico', sub: 'toma tu base', ms: 1500 });
-        pitcherDo('lamenta', 'pena');
-        batterDo('lament', 'rabia', 'mano', 0);
+        pitcherDo('lamenta', 'pena', null, 'lament');
+        batterDo('complain', 'rabia', 'mano', 0);
         hold = 2.0;
         break;
       }
@@ -1072,8 +1081,9 @@ export class Game {
         if (o.type === 'out_rolin' && !o.corta) this.at(0.75, () => this.shout(['rolin'], fld));
         else if (o.type === 'out_techo') this.at(0.75, () => this.shout(['chupalo', 'burla_bate', 'casi'], fld));
         this.audio.sting('sting_out', 0.8);
-        pitcherDo('celebra', 'sonrisa');
+        pitcherDo('celebra', 'sonrisa', null, 'cheer');
         batterDo('react_ponche_bat', 'rabia');
+        fieldDo('cheer', 'sonrisa');
         benchDo('lament', 'pena');
         hold = 2.1;
         break;
@@ -1087,7 +1097,7 @@ export class Game {
         else if (o.bases > 1) this.at(0.8, () => this.shout(['epa_chamo', 'batazo', 'chupalo'], bat));
         this.palmas(3 + o.bases * 2, 0.5);
         this.audio.sting('sting_hit', 0.8);
-        pitcherDo(o.bases > 1 ? 'lamenta' : 'rodillas', 'rabia', 'no');
+        pitcherDo(o.bases > 1 ? 'lamenta' : 'rodillas', 'rabia', 'no', o.bases > 1 ? 'lament' : 'complain');
         batterDo('react_hit_bat', 'sonrisa');
         benchDo('cheer', 'grito');
         hold = 2.4;
@@ -1100,7 +1110,7 @@ export class Game {
         this.at(2.0, () => this.shout(['chupalo', 'epa_chamo', 'tomate_otra'], bat));
         this.palmas(12, 0.9);
         this.audio.sting('sting_jonron');
-        pitcherDo('lamenta', 'pena');
+        pitcherDo('lamenta', 'pena', null, 'lament');
         batterDo('react_jonron', 'grito', 'lanza', 0.2);
         this.at(1.2, () => w.fx.confetti({ x: FIELD.batterRoot.x + 0.4, y: 3.1, z: FIELD.batterRoot.z }, 2.4, 170));
         benchDo('cheer', 'grito');

@@ -24,8 +24,8 @@ import bpy
 from common import *
 import bl, scene, matlib, stage_export
 
-SAMPLES_A = int(os.environ.get("BAKE_SA", "160"))
-SAMPLES_B = int(os.environ.get("BAKE_SB", "128"))
+SAMPLES_A = int(os.environ.get("BAKE_SA", "200"))
+SAMPLES_B = int(os.environ.get("BAKE_SB", "160"))
 PROBE_RES = (64, 32)
 PROBE_SAMPLES = 192
 RESULTS = os.path.join(WORK, "stage_results.json")
@@ -164,7 +164,7 @@ def read_px(img):
 def build_scene(B, samples):
     sc, obs, sun = scene.make(B["mb"], B["lmuv"], samples=samples)
     c = sc.cycles
-    ad = float(os.environ.get("BAKE_ADAPT", "0"))
+    ad = float(os.environ.get("BAKE_ADAPT", "0.03"))
     c.use_adaptive_sampling = ad > 0; c.use_denoising = False
     if ad > 0:
         c.adaptive_threshold = ad; c.adaptive_min_samples = 16
@@ -398,4 +398,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(3 if main() is False else 0)

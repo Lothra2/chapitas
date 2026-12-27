@@ -18,6 +18,8 @@ type Node = any;
 export interface Spot {
   p: V3;
   facing: number;
+  /** Hay donde sentarse. */
+  sit?: boolean;
 }
 
 export interface StageInfo {
@@ -241,6 +243,8 @@ function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked:
       m.depthWrite = false;
     }
     mesh.receiveShadow = !far;
+    // El valle va de primero: es una tarima con transparencia y la calle se dibuja encima.
+    if (far) mesh.renderOrder = -10;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
   });
@@ -256,7 +260,7 @@ function readLandmarks(json: FullStageJson): { spots: Spot[]; landmarks: Record<
     landmarks[name] = p;
     if (/^spot_/.test(name)) {
       const facing = typeof raw?.facing === 'number' ? raw.facing : typeof raw?.rotY === 'number' ? raw.rotY : Math.atan2(-p.x, -2 - p.z);
-      spots.push({ p, facing });
+      spots.push({ p, facing, sit: raw?.sit === true });
     }
   };
   const lm: any = json.landmarks;
@@ -272,7 +276,7 @@ function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity
   sun.name = 'sol';
   // La caja de sombra se ajusta a la calle vista desde el sol. Como el sol esta
   // casi alineado con la calle, un solo mapa la cubre con buen detalle.
-  const center = new THREE.Vector3(0, 3, -20);
+  const center = new THREE.Vector3(0, 3, -27);
   sun.position.copy(center).addScaledVector(sunDir, 120);
   sun.target.position.copy(center);
   sun.castShadow = true;
@@ -289,8 +293,8 @@ function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity
   const box = new THREE.Box3();
   const p = new THREE.Vector3();
   for (const x of [-6.2, 6.2])
-    for (const y of [-0.3, 11])
-      for (const z of [-50, 7]) {
+    for (const y of [-0.3, 13.5])
+      for (const z of [-62, 8]) {
         p.set(x, y, z).applyMatrix4(inv);
         box.expandByPoint(p);
       }

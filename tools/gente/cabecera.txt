@@ -1,0 +1,8 @@
+// Movimiento de gente real para la banca, los que fildean y las reacciones.
+//
+// The data used in this project was obtained from mocap.cs.cmu.edu. The database
+// was created with funding from NSF EIA-0196217. Uso libre, segun Carnegie Mellon.
+// Conversion a BVH de B. Hahne (cgspeed.com).
+// Cambios: tramos escogidos, filtrados, con los pies clavados al piso, escalados a
+// un cuerpo comun y remuestreados.
+// Se genera con tools/gente/export.py. No editar a mano.

@@ -319,6 +319,57 @@ def palma(i):
     return fade(hp(y, 300.0, 2), 0.0002, 0.03)
 
 
+# ---------------------------------------------------------------------------
+# a pair of macaws crossing the sky over Baruta
+# ---------------------------------------------------------------------------
+def _graznido(dur, f0, s, ronca=1.0):
+    """One macaw squawk: a rough voice (the folds beat irregularly, so there is a
+    strong sub-octave and noise riding on every pulse) through a wide open beak."""
+    r = rng(s)
+    n = secs(dur)
+    u = np.linspace(0.0, 1.0, n)
+    jit = lp(white(n, s + 1), 55.0, 2)
+    jit = jit / (np.max(np.abs(jit)) + 1e-12)
+    f = f0 * (0.86 + 0.20 * np.sin(np.pi * np.clip(u * 1.25, 0, 1)) - 0.10 * u ** 2) * (1.0 + 0.035 * ronca * jit)
+    ph = TWO_PI * np.cumsum(f) / SR
+    src = np.zeros(n)
+    for k in range(1, 14):
+        src += np.sin(k * ph + r.uniform(0, 6.28)) / k ** 0.55
+    sub = 0.5 + 0.5 * np.sin(ph * 0.5 + 1.1 * jit)                 # every other pulse is weaker
+    roll = 0.62 + 0.38 * np.sin(TWO_PI * r.uniform(62, 78) * np.arange(n) / SR + 2.0 * jit)
+    src = _norm(src) * (1.0 - 0.55 * ronca * sub) * roll
+    src += 0.75 * white(n, s + 2) * np.clip(np.sin(ph), 0, 1) ** 2 * (0.4 + 0.6 * roll)
+    gape = 1.0 + 0.16 * np.sin(np.pi * u)                          # the beak opens and closes
+    g = float(np.mean(gape))
+    y = 1.0 * reson(src, 1180.0 * g, 3.2) + 0.95 * reson(src, 2250.0 * g, 4.2) + 0.6 * reson(src, 3500.0 * g, 5.0) + 0.05 * src
+    env = env_points(n, [(0.0, 0.0), (0.018, 0.9), (0.30 * dur, 1.0), (0.72 * dur, 0.75), (dur, 0.0)])
+    return saturate(_norm(y * env), 7.0, "tanh", oversample=2)
+
+
+def guacamayas(i):
+    """Two birds answering each other far above the roofs, with the hill's echo."""
+    s = seed_of("guacamayas", i)
+    r = rng(s)
+    y = np.zeros(secs(3.1))
+    t = 0.03
+    for k in range((5, 4, 6)[i]):
+        otra = k % 2 == 1
+        d = r.uniform(0.24, 0.46)
+        g = _graznido(d, r.uniform(470, 520) if otra else r.uniform(385, 430), s + 11 * k + 3, r.uniform(0.75, 1.0))
+        place(y, g, t, (0.62 if otra else 1.0) * r.uniform(0.75, 1.0))
+        t += d * r.uniform(0.72, 0.95) + r.uniform(0.04, 0.24)
+        if t > 2.1:
+            break
+    seco = lp(hp(y, 420.0, 2), 5200.0, 2)                          # the air eats the top end
+    out = 0.8 * seco
+    for dt, a, fc in ((0.074, 0.34, 3400.0), (0.131, 0.26, 2700.0), (0.213, 0.20, 2100.0), (0.347, 0.13, 1600.0), (0.52, 0.08, 1200.0)):
+        k = secs(dt)
+        eco = np.zeros(len(y))
+        eco[k:] = lp(seco[:-k], fc, 2)
+        out += a * eco
+    return fade(trim_tail(out, -52.0), 0.004, 0.25)
+
+
 FAMILIES = {
     # key: (function, n_variants, quality class, suggested gain[, peak dBFS of the loudest variant])
     "chapa_pared": (chapa_pared, 3, 160, 0.85),
@@ -330,6 +381,7 @@ FAMILIES = {
     "palo_piso": (palo_piso, 3, 160, 0.75),
     "palo_toque": (palo_toque, 2, 128, 0.45, -9.0),      # a quiet detail: baked 6 dB under the other families
     "palma": (palma, 2, 160, 0.7),
+    "guacamayas": (guacamayas, 3, 128, 0.4),
 }
 
 

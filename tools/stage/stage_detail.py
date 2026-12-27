@@ -546,8 +546,9 @@ def antenna(mb, c, h, az, rng):
 CLOTHES = [(0.85, 0.84, 0.8), (0.75, 0.15, 0.13), (0.12, 0.25, 0.55), (0.9, 0.75, 0.2), (0.2, 0.5, 0.35), (0.85, 0.5, 0.6), (0.3, 0.3, 0.33), (0.55, 0.75, 0.85), (0.9, 0.45, 0.15)]
 
 
-def laundry(mb, a, b, rng, sag=0.12):
-    """Clothes line with drying laundry between two points (no lightmap; lit by IBL / probes in the game)."""
+def laundry(mb, a, b, rng, sag=0.12, x0=0.25, x1=None, hmax=1.0, cols=None):
+    """Clothes line with drying laundry between two points (no lightmap; lit by IBL / probes in the game).
+    Garments hang between x0 and x1 metres along the line (default: all of it)."""
     a = np.asarray(a, float); b = np.asarray(b, float)
     old = (mb.mat, mb.col.copy(), mb.nolm, mb.node)
     mb.set(mat="negro", col=(1, 1, 1), nolm=True)
@@ -561,13 +562,15 @@ def laundry(mb, a, b, rng, sag=0.12):
     # the garments live in their own node: the game hangs each one (a separate piece of mesh) from its top edge and moves it in the wind
     mb.set(node="ropa", mat="tela")
     s = matlib.uvs("tela")
-    x = 0.25
-    while x < L - 0.5:
-        wd = rng.uniform(0.35, 0.85); ht = rng.uniform(0.45, 1.0)
+    x = x0; ng = 0
+    while x < (L - 0.5 if x1 is None else x1):
+        wd = rng.uniform(0.35, 0.85); ht = rng.uniform(0.45, hmax)
         if rng.random() < 0.2:
             x += wd * 0.6
             continue
         col = np.array(rng.choice(CLOTHES)) * rng.uniform(0.8, 1.05)
+        if cols:
+            col = np.array(cols[ng % len(cols)], float); ng += 1
         sway = rng.uniform(-0.12, 0.12)
         nu, nv = 3, 3
         Pn = []; UV = []

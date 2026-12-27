@@ -111,7 +111,8 @@ export function defaultFielders(skill: number): FielderSetup[] {
   return [
     // Despues de tirar queda parado un paso adelante de la raya.
     { home: v3(-0.05, 0, FIELD.rubberZ + 1.3), skill, isPitcher: true },
-    { home: v3(-1.5, 0, -15.5), skill },
+    // Delante del carro, no adentro.
+    { home: v3(-1.15, 0, -14.1), skill },
     { home: v3(1.55, 0, -22.5), skill },
     { home: v3(-0.4, 0, -30.5), skill },
   ];
@@ -147,6 +148,11 @@ const MAX_INPLAY = 9;
 export const ADELANTO = 0.008;
 /** Mas alla de esto ya esta detras de las casas. */
 const PERDIDA_X = FIELD.facadeX + 1.4;
+/** Hasta donde llega alguien de lado: las paredes no se atraviesan. */
+const PARED_X = FIELD.facadeX - 0.4;
+/** Mas alto que esto no se recoge nada, aunque este quieta. */
+const ALCANCE_Y = 2.15;
+const enCalle = (x: number): number => Math.max(-PARED_X, Math.min(PARED_X, x));
 
 export class PlaySim {
   readonly cfg: PlayConfig;
@@ -178,6 +184,8 @@ export class PlaySim {
   private settleTick = -1;
   private chaser = -1;
   private path: PathSample[] = [];
+  /** El recorrido previsto deja de valer cuando a alguien se le cae la chapa. */
+  private pathOk = false;
   private fumbleUntil = -1;
   private batterRoot: V3;
 
@@ -379,13 +387,14 @@ export class PlaySim {
       }
     }
     this.path = path;
+    this.pathOk = true;
 
     let bestI = Infinity;
     let best = -1;
     for (const f of this.fielders) {
       for (let i = 0; i < path.length && i < bestI; i++) {
         const s = path[i];
-        if (s.p.y > 2.35) continue;
+        if (s.p.y > 2.35 || Math.abs(s.p.x) > PARED_X + 0.6) continue;
         if (s.p.z > -1.5) continue; // nadie se mete encima del bateador
         const run = Math.max(0, s.t - f.react) * f.speed * 0.92;
         if (distXZ(f.p, s.p) <= f.reach + run) {
@@ -414,13 +423,14 @@ export class PlaySim {
       f.stateT = 0;
       if (f.id === best) {
         const s = path[Math.min(bestI, path.length - 1)];
-        f.target = v3(s.p.x, 0, s.p.z);
+        f.target = v3(enCalle(s.p.x), 0, s.p.z);
         f.catchY = s.p.y;
       } else {
         // Los demas apoyan: se acercan a la jugada sin estorbar.
         const to = sub(v3(end.x, 0, end.z), f.home);
         const d = len(to) || 1;
         f.target = addScaled(f.home, to, Math.min(1, 2.2 / d));
+        f.target.x = enCalle(f.target.x);
       }
     }
   }
@@ -464,26 +474,99 @@ export class PlaySim {
     if (imp.kind === 'carro' && imp.speed > 3) this.events.push({ tick: this.tick, type: 'alarma', p: imp.p });
     const first = !this.touched;
     this.touched = true;
-    if (!first || this.outcome) return;
+    if (this.outcome) return;
     const fair = isFair(imp.p);
-    this.firstTouchFair = fair;
-    this.firstTouchGround = imp.kind === 'piso' || imp.kind === 'acera';
-    if (!fair) {
-      this.finish('foul', 0, { contact: this.contact!, where: imp.p }, 1.8);
-      return;
+    if (first) {
+      this.firstTouchFair = fair;
+      this.firstTouchGround = imp.kind === 'piso' || imp.kind === 'acera';
+      if (!fair) {
+        this.finish('foul', 0, { contact: this.contact!, where: imp.p }, 1.8);
+        return;
+      }
     }
     if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > PERDIDA_X)) {
-      // Se embarco (en un techo o detras de las casas): despues de la raya de
-      // jonron la boto, antes es out.
+      // Se embarco (en un techo o detras de las casas), de una o despues de pegar en
+      // una pared: despues de la raya de jonron la boto, antes es out.
       if (imp.p.z <= FIELD.lines.jonron) this.finish('jonron', 4, { contact: this.contact!, where: imp.p }, 2.4);
       else this.finish('out_techo', 0, { contact: this.contact!, where: imp.p }, 2.0);
       return;
     }
-    if (imp.kind === 'carro') {
+    if (first && imp.kind === 'carro') {
       this.finish('hit', 2, { contact: this.contact!, where: imp.p, carro: true }, 2.4);
       return;
     }
-    if (imp.kind === 'pared' || imp.kind === 'poste' || imp.kind === 'cosa') this.wallTouched = true;
+    if (first && (imp.kind === 'pared' || imp.kind === 'poste' || imp.kind === 'cosa')) this.wallTouched = true;
+  }
+
+  /**
+   * Donde y dentro de cuanto le llega la chapa al que la persigue, si todo sigue como
+   * va, y donde va a estar parado el (x, z). No toca la jugada: sirve para que el
+   * cuerpo salga a buscarla con tiempo.
+   */
+  encuentro(id: number, hasta = 1): { p: V3; v: V3; t: number; x: number; z: number } | null {
+    const f = this.fielders[id];
+    const c = this.chapa;
+    if (!f || id !== this.chaser || this.phase !== 'en_juego' || c.mode === 'held' || f.state === 'la_tiene') return null;
+    const paso = 4 * DT;
+    const i0 = ((this.tick - this.contactTick) * DT) / paso;
+    const at = (t: number, out: V3): boolean => {
+      if (this.pathOk) {
+        const s = this.path[Math.min(this.path.length - 1, Math.round(i0 + t / paso))];
+        out.x = s.p.x;
+        out.y = s.p.y;
+        out.z = s.p.z;
+        return s.air;
+      }
+      // Ya se le cayo a alguien: de memoria, como caeria una moneda.
+      out.x = c.p.x + c.v.x * Math.min(t, 0.5);
+      out.z = c.p.z + c.v.z * Math.min(t, 0.5);
+      const y = c.p.y + c.v.y * t - 4.905 * t * t;
+      out.y = Math.max(0.01, y);
+      return y > 0.02;
+    };
+    const q = v3();
+    const antes = v3();
+    let x = f.p.x;
+    let z = f.p.z;
+    let vx = f.vel.x;
+    let vz = f.vel.z;
+    let espera = f.state === 'reacciona' ? f.react - f.stateT : f.state === 'falla' ? 0.45 - f.stateT : 0;
+    let tx = f.target.x;
+    let tz = f.target.z;
+    at(0, q);
+    for (let t = 0; t <= hasta; t += paso) {
+      antes.x = q.x;
+      antes.y = q.y;
+      antes.z = q.z;
+      const aire = at(t, q);
+      const d = Math.hypot(x - q.x, z - q.z);
+      const rapida = this.touched && len(c.v) >= 9 && t < 0.1;
+      if (this.tick + t / DT >= this.fumbleUntil && espera <= 0 && !rapida && (aire ? d < f.reach && q.y < 2.4 && q.y > 0.05 && q.z < -1.2 : d < f.reach * 0.75 && q.y < ALCANCE_Y)) {
+        const v = t > 0 ? mul(sub(q, antes), 1 / paso) : { ...c.v };
+        return { p: { ...q }, v, t, x, z };
+      }
+      if (espera > 0) {
+        espera -= paso;
+        continue;
+      }
+      if (!aire || d < 2.5) {
+        tx = enCalle(q.x);
+        tz = q.z;
+      }
+      const ex = tx - x;
+      const ez = tz - z;
+      const l = Math.hypot(ex, ez);
+      const k = l > 0.05 ? Math.min(f.speed, l / 0.12) / l : 0;
+      const ax = ex * k - vx;
+      const az = ez * k - vz;
+      const al = Math.hypot(ax, az);
+      const m = al > 11 * paso ? (11 * paso) / al : 1;
+      vx += ax * m;
+      vz += az * m;
+      x = enCalle(x + vx * paso);
+      z += vz * paso;
+    }
+    return null;
   }
 
   private stepFielders(): void {
@@ -512,7 +595,7 @@ export class PlaySim {
       }
       // El que persigue corrige hacia la chapa cuando ya esta cerca o en el piso.
       if (f.id === this.chaser && (c.mode !== 'air' || distXZ(f.p, c.p) < 2.5)) {
-        f.target = v3(c.p.x, 0, c.p.z);
+        f.target = v3(enCalle(c.p.x), 0, c.p.z);
       }
       const to = v3(f.target.x - f.p.x, 0, f.target.z - f.p.z);
       const d = len(to);
@@ -524,6 +607,7 @@ export class PlaySim {
       const maxDv = 11 * dt;
       f.vel = dvl > maxDv ? addScaled(f.vel, dv, maxDv / dvl) : want;
       f.p = addScaled(f.p, f.vel, dt);
+      f.p.x = enCalle(f.p.x);
       const sp = len(f.vel);
       if (sp > 0.4) f.facing = Math.atan2(f.vel.x, f.vel.z);
 
@@ -532,7 +616,7 @@ export class PlaySim {
       const dxz = distXZ(f.p, c.p);
       if (c.mode === 'air') {
         if (dxz < f.reach && c.p.y < 2.4 && c.p.y > 0.05 && c.p.z < -1.2) this.tryCatch(f, sp);
-      } else if (dxz < f.reach * 0.75) {
+      } else if (dxz < f.reach * 0.75 && c.p.y < ALCANCE_Y) {
         this.fieldIt(f);
       }
     }
@@ -563,6 +647,7 @@ export class PlaySim {
       c.v = v3(away.x * sp * 0.18 + this.rngField.gauss() * 0.8, 1.2 + this.rngField.next(), away.z * sp * 0.18 + this.rngField.gauss() * 0.8);
       c.w *= 0.2;
       this.touched = true;
+      this.pathOk = false;
       if (this.firstTouchFair === null) {
         this.firstTouchFair = isFair(c.p);
         this.firstTouchGround = false;

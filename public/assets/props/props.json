@@ -44,14 +44,24 @@
   },
   "chapa": {
    "file": "chapa.glb",
-   "bytes": 574376,
+   "bytes": 924344,
    "nodes": [
     "chapa_hi",
-    "chapa_lo"
+    "chapa_lo",
+    "chapa_1",
+    "chapa_2",
+    "chapa_3",
+    "chapa_4",
+    "chapa_5"
    ],
    "tris": {
     "chapa_hi": 2772,
-    "chapa_lo": 160
+    "chapa_lo": 160,
+    "chapa_1": 2772,
+    "chapa_2": 2772,
+    "chapa_3": 2772,
+    "chapa_4": 2772,
+    "chapa_5": 2772
    },
    "bbox": {
     "min": [
@@ -65,7 +75,7 @@
      0.016
     ]
    },
-   "notes": "Crown cap, 32 mm across the crimps, 6 mm high, 21 crimps, axis +Y (printed top toward +Y), origin at the centre of mass. chapa_hi has modelled crimps (detail normal map only); chapa_lo is a 20-gon whose normal map carries the crimps (TANGENT attribute exported). Both use the same base colour / ORM atlas: 6 caps in a 3 x 2 grid. The mesh UVs address design 0; add uv_offsets[k] to TEXCOORD_0 (glTF convention, i.e. texture.offset with flipY=false) to select design k. The underside (gold lacquer + grey liner) is part of each cell.",
+   "notes": "Crown cap, 32 mm across the crimps, 6 mm high, 21 crimps, axis +Y (printed top toward +Y), origin at the centre of mass. chapa_hi has modelled crimps (detail normal map only); chapa_lo is a 20-gon whose normal map carries the crimps (TANGENT attribute exported). Both use the same base colour / ORM atlas: 6 caps in a 3 x 2 grid. The mesh UVs address design 0; add uv_offsets[k] to TEXCOORD_0 (glTF convention, i.e. texture.offset with flipY=false) to select design k. The underside (gold lacquer + grey liner) is part of each cell. Brand variants without touching UVs: nodes chapa_hi, chapa_1 .. chapa_5 are the high mesh with designs 0 .. 5 (same order as `designs`); show one of them. They share one material and one set of textures.",
    "designs": [
     "Guacamaya",
     "Turpial",
@@ -105,7 +115,15 @@
     4
    ],
    "diameter": 0.032,
-   "height": 0.006
+   "height": 0.006,
+   "variants": [
+    "chapa_hi",
+    "chapa_1",
+    "chapa_2",
+    "chapa_3",
+    "chapa_4",
+    "chapa_5"
+   ]
   },
   "palo": {
    "file": "palo.glb",

@@ -106,14 +106,17 @@ const PAPELILLO: [number, number, number][] = [
   [0.05, 0.42, 0.2],
 ];
 
+/** Segundos que tarda en borrarse la estela de la chapa. */
+const ESTELA = 0.5;
+
 export class Fx {
   readonly group = new THREE.Group();
   readonly gpu: Particles;
   private ribbon: QuadBatch;
-  private trail: THREE.Vector3[] = [];
+  /** Por donde paso la chapa, cuando y que tan rapido iba. */
+  private trail: { p: THREE.Vector3; t: number; k: number }[] = [];
   private trailColor = new THREE.Color(1, 0.9, 0.6);
   private trailOn = false;
-  private trailFade = 0;
   /** Barrido del palo: pares (cerca de la mano, punta) de los ultimos instantes. */
   private sweep: { a: THREE.Vector3; b: THREE.Vector3; t: number }[] = [];
   private time = 0;
@@ -259,19 +262,19 @@ export class Fx {
     this.trail.length = 0;
     this.trailColor.setHex(color);
     this.trailOn = true;
-    this.trailFade = 1;
   }
 
   trailStop(): void {
     this.trailOn = false;
   }
 
-  trailPoint(p: { x: number; y: number; z: number }): void {
+  /** Un punto mas de la estela. `v` son los metros por segundo que lleva la chapa. */
+  trailPoint(p: { x: number; y: number; z: number }, v: number): void {
     if (!this.trailOn) return;
     const last = this.trail[this.trail.length - 1];
-    if (last && last.distanceToSquared(p as THREE.Vector3) < 0.0009) return;
-    this.trail.push(new THREE.Vector3(p.x, p.y, p.z));
-    if (this.trail.length > 44) this.trail.shift();
+    if (last && last.p.distanceToSquared(p as THREE.Vector3) < 0.0009) return;
+    this.trail.push({ p: new THREE.Vector3(p.x, p.y, p.z), t: this.time, k: Math.min(1, Math.max(0, (v - 3) / 11)) });
+    if (this.trail.length > 60) this.trail.shift();
   }
 
   setMarker(p: { x: number; z: number } | null, alpha = 1): void {
@@ -291,26 +294,26 @@ export class Fx {
 
     // Estela: cinta que mira a la camara.
     this.ribbon.begin();
-    if (!this.trailOn) this.trailFade = Math.max(0, this.trailFade - dt * 2.2);
+    while (this.trail.length && this.time - this.trail[0].t > ESTELA) this.trail.shift();
     const n = this.trail.length;
-    if (n > 2 && this.trailFade > 0.01) {
+    if (n > 2) {
       const c = this.trailColor;
       let prevL: THREE.Vector3 | null = null;
       let prevR: THREE.Vector3 | null = null;
       let prevA = 0;
       for (let i = 0; i < n; i++) {
-        const p = this.trail[i];
-        const q = this.trail[Math.min(n - 1, i + 1)];
-        const o = this.trail[Math.max(0, i - 1)];
+        const { p, t, k } = this.trail[i];
+        const q = this.trail[Math.min(n - 1, i + 1)].p;
+        const o = this.trail[Math.max(0, i - 1)].p;
         const tan = q.clone().sub(o);
         const view = p.clone().sub(cp);
         const side = tan.cross(view).normalize();
-        const f = i / (n - 1);
+        const f = Math.max(0, 1 - (this.time - t) / ESTELA);
         const d = view.length();
         const w = (0.004 + 0.011 * f) * Math.max(1, d * 0.16);
         const L = p.clone().addScaledVector(side, w);
         const R = p.clone().addScaledVector(side, -w);
-        const a = f * f * 0.85 * this.trailFade;
+        const a = f * f * 0.85 * k;
         if (prevL && prevR) this.ribbon.strip(prevL, prevR, R, L, c.r, c.g, c.b, prevA, a);
         prevL = L;
         prevR = R;

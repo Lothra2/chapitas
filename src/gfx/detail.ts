@@ -633,6 +633,38 @@ function brisa(root: THREE.Object3D, t: Node): number {
   return n;
 }
 
+/** Los zapatos guindados del cable: un pendulo que se mece con la brisa y salta si le pegan. */
+class Zapatos {
+  private ang = new THREE.Vector2();
+  private vel = new THREE.Vector2();
+  private t = 0;
+  constructor(private o: THREE.Object3D) {}
+
+  golpe(v: { x: number; z: number }): void {
+    this.vel.x += v.z * 0.5;
+    this.vel.y -= v.x * 0.5;
+  }
+
+  update(dt: number): void {
+    this.t += dt;
+    const t = this.t;
+    const raf = 0.55 + 0.45 * Math.sin(t * 0.31) * Math.sin(t * 0.083 + 1);
+    const wx = Math.sin(t * 1.7) * 0.9 + Math.sin(t * 0.63 + 2) * 0.7;
+    const wy = Math.sin(t * 1.21 + 1) * 1.1;
+    const n = Math.max(1, Math.ceil(dt / 0.02));
+    for (let i = 0; i < n; i++) {
+      const h = dt / n;
+      this.vel.x += (-21 * Math.sin(this.ang.x) - 0.5 * this.vel.x + wx * raf) * h;
+      this.vel.y += (-21 * Math.sin(this.ang.y) - 0.5 * this.vel.y + wy * raf) * h;
+      this.ang.x += this.vel.x * h;
+      this.ang.y += this.vel.y * h;
+    }
+    this.o.rotation.set(this.ang.x, Math.sin(t * 0.37) * 0.25 * raf, this.ang.y);
+    this.o.updateMatrix();
+    this.o.matrixWorldNeedsUpdate = true;
+  }
+}
+
 // ------------------------------------------------------------------- todo junto
 
 export class Detalle {
@@ -640,6 +672,7 @@ export class Detalle {
   private t = uniform(0);
   private guaca: Guacamayas | null = null;
   private zamuros: Zamuros | null = null;
+  private zapatos: Zapatos | null = null;
 
   constructor(stage: StageInfo, tier: TierSpec, probe: ProbeLight, canto: () => void) {
     const bajo = tier.id === 'bajo';
@@ -657,11 +690,19 @@ export class Detalle {
     this.group.add(papagayo(this.t, { p: new THREE.Vector3(9.5, 21, 62), cols: [0xe8432e, 0xf4e7c8, 0x2a8f5b], esc: 1.4, fase: 2.4 }, stage));
     if (!bajo) this.group.add(papagayo(this.t, { p: new THREE.Vector3(-15, 25, 80), cols: [0x7b3fb0, 0xf2c21b, 0x2fa7c4], esc: 1.4, fase: 4.1 }, stage));
     if (!bajo) brisa(stage.group, this.t);
+    const z = stage.group.getObjectByName('zapatos_tela');
+    if (z) this.zapatos = new Zapatos(z);
+  }
+
+  /** La chapa le dio a los zapatos del cable. */
+  golpeaZapatos(v: { x: number; z: number }): void {
+    this.zapatos?.golpe(v);
   }
 
   update(dt: number): void {
     this.t.value += dt;
     this.guaca?.update(dt);
     this.zamuros?.update(dt);
+    this.zapatos?.update(dt);
   }
 }
