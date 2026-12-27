@@ -88,12 +88,9 @@ def _whorl_coords(P, fr, swirl):
     return al + swirl * rho, rho, d
 
 
-def build(head, info, paint, opts, log=print, pre='mixamorig:'):
-    """head: the head skin (object, still with the 'scalp' vertex group).  Returns (object, textures) where
-    textures = dict(rgba (2S,S,4), normal (2S,S,3), rough (2S,S)) for the hair rectangle of the atlas."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import dijkstra
-    rng = np.random.default_rng(opts.get('seed', 5))
+def _scalp(head, info, paint, opts, only=None, thmax=None):
+    """The part of the head the hair grows on, as triangles, with its azimuthal disk map.  only: mask of the
+    vertices that count (the body without helper geometry); thmax: the scale of a map made before."""
     me = head.data
     nv = len(me.vertices)
     co = np.empty(nv * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
@@ -108,7 +105,7 @@ def build(head, info, paint, opts, log=print, pre='mixamorig:'):
     eye = info['eye']
     m, _, frontal = SK.hair_mask(np.abs(co[:, 0]), co[:, 1], co[:, 2], scalp, info, paint)
     m = m * (co[:, 2] > eye[2] - 0.22)
-    keep = [p for p in me.polygons if max(m[v] for v in p.vertices) > 0.02]
+    keep = [p for p in me.polygons if max(m[v] for v in p.vertices) > 0.02 and (only is None or all(only[v] for v in p.vertices))]
     vids = sorted(set(v for p in keep for v in p.vertices))
     remap = {v: i for i, v in enumerate(vids)}
     V0 = co[vids]; N0 = _unit(vn[vids]); mm = m[vids]; fro = frontal[vids]; sc = scalp[vids]
@@ -120,6 +117,90 @@ def build(head, info, paint, opts, log=print, pre='mixamorig:'):
             faces.append([f[i] for i in (k - 1, k, (k + 1) % len(f))])
             f.pop(k)
         faces.append(f)
+    # azimuthal UVs of the skull
+    fr = _frame(info, opts)
+    th, ph = _disk_angles(V0, fr)
+    if thmax is None:
+        thmax = float(th.max()) * 1.03
+    r = np.minimum(th / thmax, 1.0)
+    uvd = np.stack([0.5 + 0.5 * r * np.sin(ph), 0.5 - 0.5 * r * np.cos(ph)], axis=1)     # face at the bottom of the disk
+    R = float(np.median(np.linalg.norm(V0 - fr[0], axis=1)))
+    return dict(vids=vids, V0=V0, N0=N0, mm=mm, fro=fro, sc=sc, faces=faces, fr=fr, thmax=thmax, uvd=uvd, R=R)
+
+
+def _disk_angles(P, fr):
+    c, axis = fr[0], fr[1]
+    d = _unit(P - c)
+    th = np.arccos(np.clip(d @ axis, -1, 1))
+    e_f = np.cross(axis, np.array([1.0, 0.0, 0.0]))                 # back
+    return th, np.arctan2(d[..., 0], -(d @ e_f))                    # angle from the crown, angle around it (0 at the face)
+
+
+def _raster(sp, S):
+    faces = sp['faces']
+    lv = np.array([v for f in faces for v in f], np.int64)
+    pl = [(3 * i, 3) for i in range(len(faces))]
+    uvl = np.array([sp['uvd'][v] for f in faces for v in f], np.float32)
+    return SK.raster(uvl, lv, pl, np.concatenate([sp['V0'], sp['sc'][:, None], sp['fro'][:, None]], axis=1), S)
+
+
+def _border(A, cov, info, paint, opts, R, thmax, S):
+    """Per texel of the disk: distance to the hairline inside and outside the hair (metres), how frontal the
+    texel is, and where the shell becomes visible behind the line (start, width of the teeth)."""
+    import cv2
+    eye = info['eye']
+    Pm = A[..., :3].astype(np.float64)
+    m, _, _ = SK.hair_mask(np.abs(Pm[..., 0]), Pm[..., 1], Pm[..., 2], A[..., 3], info, paint)
+    m = np.where(cov, m * (Pm[..., 2] > eye[2] - 0.22), 0).astype(np.float32)
+    # how frontal a texel is: a wide ramp, so the border has no step where the forehead ends and the temple begins
+    fro = np.clip(cv2.GaussianBlur(SK.bleed(np.where(cov, A[..., 4], 0).astype(np.float32), cov, 40), (0, 0), 14.0), 0, 1)
+    mb = cv2.GaussianBlur(m, (0, 0), 6.0)       # the vertex mask is polygonal: round its corners
+    px = R * thmax / (S / 2)                                         # metres per texel along a radius
+    hair = (mb >= 0.5).astype(np.uint8)
+    dist = cv2.distanceTransform(hair, cv2.DIST_L2, 5) * px
+    dout = cv2.distanceTransform(1 - hair, cv2.DIST_L2, 5) * px
+    d0 = EDGE_SIDE[0] * (1 - fro) + EDGE_FRONT[0] * fro
+    # the taller the front, the shorter the teeth on the scalp: they are seen on the steep front wall
+    wd = EDGE_SIDE[1] * (1 - fro) + EDGE_FRONT[1] * min(1.0, 0.022 / max(opts.get('front', 0.023), 1e-3)) * fro
+    return dict(Pm=Pm, fro=fro, dist=dist, dout=dout, d0=d0, wd=wd, px=px)
+
+
+def field(head, info, paint, opts, only=None):
+    """The border of the shell as a function of the position on the head, for the skin painter: sample() gives
+    the distance to where the shell begins.  Same code path as build(), which takes the scale of this map, so
+    the two always agree."""
+    S = opts.get('size', 512)
+    sp = _scalp(head, info, paint, opts, only=only)
+    A, cov = _raster(sp, S)
+    bd = _border(A, cov, info, paint, opts, sp['R'], sp['thmax'], S)
+    # signed distance to the outermost point the shell reaches (its longest teeth), positive inside
+    edge = bd['d0'] - 0.3 * bd['wd']
+    sd = np.where(bd['dist'] > 0, bd['dist'], -bd['dout']) - edge
+    return dict(fr=sp['fr'], thmax=sp['thmax'], sd=sd.astype(np.float32), S=S)
+
+
+def sample(fld, P):
+    """Signed distance (metres, positive under the shell) of points on the head to the border of the shell."""
+    import cv2
+    th, ph = _disk_angles(P.reshape(-1, 3).astype(np.float64), fld['fr'])
+    r = np.minimum(th / fld['thmax'], 1.2)
+    S = fld['S']
+    mx = ((0.5 + 0.5 * r * np.sin(ph)) * S - 0.5).astype(np.float32).reshape(P.shape[:-1])
+    my = ((1.0 - (0.5 - 0.5 * r * np.cos(ph))) * S - 0.5).astype(np.float32).reshape(P.shape[:-1])
+    return cv2.remap(fld['sd'], mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=-0.05)
+
+
+def build(head, info, paint, opts, log=print, pre='mixamorig:', fld=None):
+    """head: the head skin (object, still with the 'scalp' vertex group).  fld: the field() the skin was painted
+    with.  Returns (object, textures) where textures = dict(rgba (2S,S,4), normal (2S,S,3), rough (2S,S)) for
+    the hair rectangle of the atlas."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    rng = np.random.default_rng(opts.get('seed', 5))
+    me = head.data
+    eye = info['eye']
+    sp = _scalp(head, info, paint, opts, thmax=fld['thmax'] if fld else None)
+    vids, V0, N0, mm, fro, sc, faces = sp['vids'], sp['V0'], sp['N0'], sp['mm'], sp['fro'], sp['sc'], sp['faces']
     n = len(V0)
 
     # ---- distance to the hairline along the scalp
@@ -171,17 +252,7 @@ def build(head, info, paint, opts, log=print, pre='mixamorig:'):
     D = _unit(N0 * (1 - k[:, None]) + k[:, None] * _unit(np.array([0.0, 0.30, 1.0])))
     P = V0 + D * L[:, None]
 
-    # ---- azimuthal UVs of the skull
-    fr = _frame(info, opts)
-    c, axis = fr[0], fr[1]
-    d = _unit(V0 - c)
-    th = np.arccos(np.clip(d @ axis, -1, 1))
-    e_f = np.cross(axis, np.array([1.0, 0.0, 0.0]))                 # back
-    ph = np.arctan2(d[:, 0], -(d @ e_f))                             # 0 at the face
-    thmax = float(th.max()) * 1.03
-    r = th / thmax
-    uvd = np.stack([0.5 + 0.5 * r * np.sin(ph), 0.5 - 0.5 * r * np.cos(ph)], axis=1)     # face at the bottom of the disk
-    R = float(np.median(np.linalg.norm(V0 - c, axis=1)))
+    fr, uvd, R, thmax = sp['fr'], sp['uvd'], sp['R'], sp['thmax']
 
     # ---- smooth normals of the shell
     FN = np.zeros((n, 3))
@@ -297,13 +368,7 @@ def build(head, info, paint, opts, log=print, pre='mixamorig:'):
 
     # ---- textures
     S = opts.get('size', 512)
-    lv = np.array([v for f in faces for v in f], np.int64)
-    pl = []
-    k0 = 0
-    for f in faces:
-        pl.append((k0, len(f))); k0 += len(f)
-    uvl_d = np.array([uvd[v] for f in faces for v in f], np.float32)
-    A, cov = SK.raster(uvl_d, lv, pl, np.concatenate([V0, sc[:, None], fro[:, None]], axis=1), S)
+    A, cov = _raster(sp, S)
     tex = _textures(A, cov, info, paint, opts, fr, R, thmax, S, rng, cards=nfront + ntop > 0)
     return obj, tex
 
@@ -331,15 +396,8 @@ def _one_piece(alpha, cut=0.35, small=150):
 
 def _textures(A, cov, info, paint, opts, fr, R, thmax, S, rng, cards=False):
     import cv2
-    eye = info['eye']
-    Pm = A[..., :3].astype(np.float64)
-    m, _, _ = SK.hair_mask(np.abs(Pm[..., 0]), Pm[..., 1], Pm[..., 2], A[..., 3], info, paint)
-    m = np.where(cov, m * (Pm[..., 2] > eye[2] - 0.22), 0).astype(np.float32)
-    # how frontal a texel is: a wide ramp, so the border has no step where the forehead ends and the temple begins
-    fro = np.clip(cv2.GaussianBlur(SK.bleed(np.where(cov, A[..., 4], 0).astype(np.float32), cov, 40), (0, 0), 14.0), 0, 1)
-    mb = cv2.GaussianBlur(m, (0, 0), 6.0)       # the vertex mask is polygonal: round its corners
-    px = R * thmax / (S / 2)                                         # metres per texel along a radius
-    dist = cv2.distanceTransform((mb >= 0.5).astype(np.uint8), cv2.DIST_L2, 5) * px
+    bd = _border(A, cov, info, paint, opts, R, thmax, S)
+    Pm, fro, dist, d0, wd = bd['Pm'], bd['fro'], bd['dist'], bd['d0'], bd['wd']
     swirl = opts.get('swirl', 0.5)
     q, rho, _ = _whorl_coords(Pm.reshape(-1, 3), fr, swirl)
     q = q.reshape(S, S); rho = rho.reshape(S, S)
@@ -359,9 +417,6 @@ def _textures(A, cov, info, paint, opts, fr, R, thmax, S, rng, cards=False):
         mid = mid * (1 - curl) + g2 * curl
     teeth = 0.75 * strands(q, rho, R, 0.0016, 53, along=0.007) + 0.25 * strands(q, rho, R, 0.0040, 59, along=0.016)
     fine = SK.sstep(fine, 0.2, 0.8)
-    d0 = EDGE_SIDE[0] * (1 - fro) + EDGE_FRONT[0] * fro
-    # the taller the front, the shorter the teeth on the scalp: they are seen on the steep front wall
-    wd = EDGE_SIDE[1] * (1 - fro) + EDGE_FRONT[1] * min(1.0, 0.022 / max(opts.get('front', 0.023), 1e-3)) * fro
     alpha = SK.sstep((dist - d0) / wd + (teeth - 0.5) * (1.2 + 0.1 * fro), 0.30, 0.62) * SK.sstep(dist, 0.0004, 0.002)
     alpha = _one_piece(np.where(cov, alpha, 0))
     col = np.array(paint.get('hair_color', (0.07, 0.06, 0.05)), np.float32) * opts.get('lift', 1.35)

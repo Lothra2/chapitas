@@ -105,7 +105,7 @@ def cmd_compare(names, char='chamo'):
         ok = np.nonzero(np.isfinite(clip['src_times']))[0]          # the part of the clip that follows the video
         frames = [f for f in pick_frames(int(ok[-1]) + 1, meta, 12) if np.isfinite(clip['src_times'][f])]
         tiles, labels = [], []
-        tmp = os.path.join(C.WORK, 'tmp_render.jpg')
+        tmp = os.path.join(C.WORK, 'tmp_render_%s.jpg' % name)
         for fi in frames:
             apply_pose(rig, clip, fi, ls)
             set_camera_from_char(sc.camera, clip['cam_pos'], clip['cam_R'], float(clip['focal']), 1920)

@@ -948,6 +948,21 @@ body {
   line-height: 1.3;
   letter-spacing: -0.015em;
 }
+.carta .leida {
+  position: absolute;
+  left: calc(var(--u) * 2.4);
+  bottom: calc(var(--u) * 0.8);
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 1.1);
+  background: #c8281e;
+  color: #fff6e3;
+  font-style: normal;
+  font-weight: 700;
+  font-size: calc(var(--u) * 2.7);
+  line-height: 1.1;
+  border-radius: calc(var(--u) * 0.7);
+  transform: rotate(-3deg);
+  z-index: 1;
+}
 .carta .costo {
   display: flex;
   justify-content: flex-end;

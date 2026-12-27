@@ -92,7 +92,7 @@ SPECS = {
         skin='skins/toigo_light_skin_male_bronze/toigo_light_skin_male_bronze.mhmat',
         skin_rgb=(172, 122, 92),
         paint=dict(scalp=0.92, hairline_drop=0.016, fade=0.25, stubble=0.40, stubble_hairs=0.16, moustache=0.0, hair_color=(0.075, 0.06, 0.05),
-                   brows=dict(thick=0.0040, straight=0.35, tilt=0.003, lift=0.0025, density=0.9)),
+                   brows=dict(thick=0.0040, straight=0.35, tilt=0.0005, lift=0.003, density=0.9)),
         iris=(0.20, 0.115, 0.06),
         eyebrows=('eyebrows/eyebrow009/eyebrow009.mhclo', dict(tint=(0.42, 0.36, 0.33))),
         hair=None,
@@ -119,7 +119,7 @@ SPECS = {
         skin='skins/young_african_male/young_african_male.mhmat',
         skin_rgb=(122, 82, 58),
         paint=dict(scalp=0.92, hairline_drop=0.012, fade=0.30, soft_sides=1.0, stubble=0.0, moustache=0.95, hair_color=(0.045, 0.038, 0.033),
-                   brows=dict(thick=0.0048, straight=0.5, tilt=-0.001, lift=0.002, density=0.95)),
+                   brows=dict(thick=0.0044, straight=0.35, tilt=-0.0005, lift=0.003, density=0.95)),
         iris=(0.14, 0.08, 0.045),
         eyebrows=('eyebrows/mindfront_eyebrows_06/mindfront_eyebrows_06.mhclo', dict(tint=(0.6, 0.55, 0.5))),
         hair=None,
@@ -145,7 +145,7 @@ SPECS = {
         skin='skins/young_caucasian_male/young_caucasian_male.mhmat',
         skin_rgb=(148, 102, 74),
         paint=dict(scalp=0.9, hairline_drop=0.012, fade=0.0, soft_sides=0.8, stubble=0.14, moustache=0.0, hair_color=(0.15, 0.105, 0.07),
-                   brows=dict(thick=0.0034, straight=0.1, tilt=0.004, lift=0.003, density=0.85, shade=0.55)),
+                   brows=dict(thick=0.0034, straight=0.1, tilt=0.0005, lift=0.0035, density=0.85, shade=0.55)),
         iris=(0.26, 0.16, 0.07),
         eyebrows=('eyebrows/mindfront_eyebrows_10/mindfront_eyebrows_10.mhclo', dict(tint=(0.6, 0.55, 0.5))),
         hair=None,
@@ -153,7 +153,7 @@ SPECS = {
         hairgen=dict(side=0.009, top=0.028, front=0.036, sweep=0.7, swirl=0.25, whorl_x=0.25, lumps=0.10, taper_front=0.016, lift=1.0),
         clothes=[
             (CL + 'namuhekam_male_polo_shirt/namuhekam_male_polo_shirt.mhclo',
-             dict(slot='top', neutral=0.90, buttons=0.72)),
+             dict(slot='top', neutral=0.90, buttons=0.72, drop_band=True, hem=0.0, lengthen=True)),
             (CL + 'punkduck_male_classic_jeans/punkduck_male_classic_jeans.mhclo',
              dict(slot='bottom', relight=((0.46, 0.58, 0.74), 0.55), under_top='cut')),
             (CL + 'punkduck_comfortable_sneakers/punkduck_comfortable_sneakers.mhclo',
@@ -172,7 +172,8 @@ SPECS['yo'].update(
     hat=None, hair=None,
     attitude={'eyeWideLeft': 0.30, 'eyeWideRight': 0.30, 'mouthSmileLeft': 0.2, 'mouthSmileRight': 0.17},
     hairgen=dict(side=0.005, top=0.014, front=0.025, sweep=0.35, swirl=0.3, grey=0.02),
-    paint=dict(scalp=1.0, hairline_drop=0.008, fade=0.12, soft_sides=1.0, stubble=0.0, moustache=0.0, hair_color=(0.075, 0.06, 0.05)),
+    paint=dict(scalp=1.0, hairline_drop=0.008, fade=0.12, soft_sides=1.0, stubble=0.0, moustache=0.0, hair_color=(0.075, 0.06, 0.05),
+               brow_relax=(0.003, -0.001, 0.25)),
     clothes=[
         (CL + 'drednicolson_short-tail_camo_tee/drednicolson_short-tail_camo_tee.mhclo',
          dict(slot='top', flat=(0.88, 0.88, 0.88), heather=0.075, lengthen=True)),
@@ -850,6 +851,57 @@ def mesh_islands(obj):
     return lab, n
 
 
+def drop_hem_band(obj):
+    """A loose band sewn over the hem (a separate ring that fits badly and gapes): removed, the cloth under it
+    is the hem."""
+    lab, n = mesh_islands(obj)
+    if n < 2:
+        return 0
+    co = coords(obj)
+    size = np.bincount(lab, minlength=n)
+    main = int(np.argmax(size))
+    z0 = float(co[lab == main][:, 2].min()); wx = float(np.ptp(co[lab == main][:, 0]))
+    gone = np.zeros(len(co), bool)
+    for i in range(n):
+        if i == main:
+            continue
+        c = co[lab == i]
+        if c[:, 2].max() < z0 + 0.14 and np.ptp(c[:, 0]) > 0.5 * wx * 0.6:
+            gone |= lab == i
+    if gone.any():
+        delete_verts(obj, gone)
+    return int(gone.sum())
+
+
+def smooth_hem(obj, axis, extend=0.0, reach=0.07, sigma=0.22):
+    """A garment fitted on a body it was not made for ends in a ragged hem.  The lowest open edge becomes a
+    smooth ring (its height averaged around the body, `extend` metres lower), and the cloth above follows over
+    `reach` metres."""
+    me = obj.data
+    b = bmesh.new()
+    b.from_mesh(me)
+    zmin = min(v.co.z for v in b.verts)
+    rim = [v.index for v in b.verts if v.is_boundary and v.co.z < zmin + 0.12]
+    b.free()
+    if len(rim) < 8:
+        return 0.0
+    co = coords(obj)
+    ang = np.arctan2(co[:, 1] - axis[1], co[:, 0] - axis[0])
+    ra = ang[rim]; rz = co[rim, 2]
+    order = np.argsort(ra); ra = ra[order]; rz = rz[order]
+    d = ra[:, None] - ra[None, :]
+    d = (d + np.pi) % (2 * np.pi) - np.pi
+    w = np.exp(-(d / sigma) ** 2)
+    target = (w * rz[None, :]).sum(1) / w.sum(1) - extend
+    ext = lambda a, v: (np.r_[a[-3:] - 2 * np.pi, a, a[:3] + 2 * np.pi], np.r_[v[-3:], v, v[:3]])
+    z0 = np.interp(ang, *ext(ra, rz)); zt = np.interp(ang, *ext(ra, target))
+    wv = np.clip(1 - (co[:, 2] - z0) / reach, 0, 1)
+    wv = np.where(co[:, 2] < zmin + 0.25, wv, 0.0)
+    co[:, 2] += (zt - z0) * wv
+    set_coords(obj, co)
+    return float(np.abs(rz - (target + extend)).max())
+
+
 def round_buttons(obj, radius=0.0055, lift=0.0012, sides=10):
     """The buttons of the garment are little boxes: each becomes a small round disc lying on the cloth.  The
     new vertices take the weights and the UVs of the box they replace (one flat colour in the texture)."""
@@ -901,7 +953,7 @@ def round_buttons(obj, radius=0.0055, lift=0.0012, sides=10):
     return made
 
 
-def cut_under(bottom, top, axis, keep=0.045, loose=90):
+def cut_under(bottom, top, axis, keep=0.03, loose=90):
     """Trousers with a thick waistband and belt loops under a shirt that hangs over them: the loops come through
     the cloth.  Whatever the shirt covers goes when it lies more than `keep` above the hem, and loose parts
     (loops, a button) go when the shirt covers them at all.  axis: (x, y) of the pelvis."""
@@ -985,9 +1037,7 @@ def lengthen_top(top, body, under, rig, band=0.24, clear=0.008):
     co = coords(top)
     z_hem = float(co[:, 2].min())
     z_goal = float(rig.data.bones['mixamorig:LeftUpLeg'].head_local.z) - 0.02
-    drop = z_hem - z_goal
-    if drop < 0.015:
-        return
+    drop = max(z_hem - z_goal, 0.0)     # long enough already: the band is still cleared and takes the body weights
     u = np.clip((z_hem + band - co[:, 2]) / band, 0, 1)
     new = co.copy()
     new[:, 2] -= drop * u
@@ -1328,7 +1378,7 @@ def build(name, base_only=False):
             b = met['brow']
             # the measured brow, relaxed for the neutral face: (lift of the inner end, lift of the outer end, thinning of
             # the outer third); browDown still brings the stern look
-            rl = pt.get('brow_relax', SK.BROW_RELAX)
+            rl = pt.get('brow_relax', (0.0, 0.0, 0.0))
             def station(a, h, t):
                 u = min(max((a - b['x0']) / max(b['x1'] - b['x0'], 1e-6), 0.0), 1.0)
                 thin = 1 - rl[2] * float(SK.sstep(u, 0.6, 1.0))
@@ -1347,7 +1397,10 @@ def build(name, base_only=False):
             pt['stubble_line'] = [q for i, q in enumerate(line) if i == 0 or q[0] > line[i - 1][0]]
         spec['paint'] = pt
     if spec.get('hairgen'):                       # the scalp under the shell takes the colour of the shell
-        spec['paint'] = dict(spec['paint'], shell=dict(lift=spec['hairgen'].get('lift', 1.35)))
+        body_mask = np.zeros(len(bm.data.vertices), bool)
+        body_mask[body_idx_arr] = True
+        spec['paint'] = dict(spec['paint'], shell=dict(lift=spec['hairgen'].get('lift', 1.35),
+                                                       field=HAIR.field(bm, info, spec['paint'], spec['hairgen'], only=body_mask)))
     skin_rgb, rough = SK.paint_skin(skin[..., :3], PM[..., :3], cov, PM[..., 3:7], info, spec)
     if spec['paint'].get('brows'):                # painted brows: the eyebrow cards are not used
         bpy.data.objects.remove(parts.pop('eyebrows')[0], do_unlink=True)
@@ -1376,6 +1429,11 @@ def build(name, base_only=False):
             weld(o)
         if role == 'top' and opts.get('buttons'):
             log('  round buttons: %d' % round_buttons(o))
+        if role == 'top' and opts.get('drop_band'):
+            log('  hem band: %d vertices removed' % drop_hem_band(o))
+        if role == 'top' and opts.get('hem') is not None:
+            hp = rig.data.bones['mixamorig:Hips'].head_local
+            log('  hem smoothed: it was up to %.1f mm off' % (1000 * smooth_hem(o, (hp.x, hp.y), extend=opts['hem'])))
         if opts.get('decimate'):
             decimate_to(o, opts['decimate'])
         o.name = role
@@ -1494,7 +1552,7 @@ def build(name, base_only=False):
         o.data.attributes.remove(o.data.attributes['chapi_vn'])
 
     if spec.get('hairgen'):
-        ho, htex = HAIR.build(head, info, spec['paint'], spec['hairgen'], log=log)
+        ho, htex = HAIR.build(head, info, spec['paint'], spec['hairgen'], log=log, fld=spec['paint']['shell']['field'])
         ho['chapi_role'] = 'hair'
         parts['hair'] = (ho, dict(gen=htex))
 
@@ -1719,8 +1777,14 @@ def stripes_texture(obj, opts, dst, size, bones, pre='mixamorig:'):
             x0 += w
         return out
 
-    # counted from the hem and from each cuff: the edge itself is light, the first stripe sits a finger above it
-    img = pattern(P[..., 2] - float(co[:, 2].min()) + seg[0][0] - 0.020)
+    # counted from the hem and from each cuff: the edge itself is light, the first stripe sits a finger above it.
+    # Above the chest the shirt is plain (a yoke): rings by height spread wide over the slope of the shoulders,
+    # and a sleeve carries one ring.
+    zh = float(co[:, 2].min())
+    arm_z = float(bones[pre + 'LeftArm'].head_local.z)
+    nb = int(np.floor((arm_z - 0.085 - zh - 0.020 + seg[0][0]) / period))          # whole periods below the armpits
+    zy = zh + 0.020 - seg[0][0] + nb * period
+    img = np.where(P[..., 2] < zy, pattern(P[..., 2] - zh + seg[0][0] - 0.020), seg[0][1]).astype(np.float32)
     for side in ('Left', 'Right'):
         a = np.array(bones[pre + side + 'Arm'].head_local); f = np.array(bones[pre + side + 'ForeArm'].head_local)
         d = (f - a) / np.linalg.norm(f - a)
@@ -1729,7 +1793,8 @@ def stripes_texture(obj, opts, dst, size, bones, pre='mixamorig:'):
         hem = float(sv[mine].max()) if mine.any() else 0.2
         st = (P - a) @ d
         sleeve = (st > -0.012) & (P[..., 2] > a[2] - 0.125) & (P[..., 0] * a[0] > 0)
-        img = np.where(sleeve, pattern(hem - st + seg[0][0] - 0.016), img)
+        cs = hem - st + seg[0][0] - 0.016
+        img = np.where(sleeve, np.where(cs < period, pattern(cs), seg[0][1]), img)
     rng = np.random.default_rng(5)
     img = img * (1 + rng.normal(0, 0.02, (size, size)).astype(np.float32))
     img = np.where(P[..., 2] == 0, seg[0][1], img)

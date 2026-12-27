@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Stage 02: reference videos -> pitching clips on the shared skeleton.
 
-  python3 02_retarget.py            builds pitch_idle, pitch_a, pitch_b (+ measured swing timings)
+  python3 02_retarget.py            builds pitch_yo_idle, pitch_yo_a, pitch_yo_b (+ measured swing timings)
 
 Reads  work/pose/<video>.npz (2D + world landmarks from stage 01) and work/chars/chamo_skeleton.json
 Writes work/solve/solve_<video>.npz   cached monocular 3D solve (chapi_solve)
        work/clips/<clip>.npz / .json  60 fps tracks + events
-       work/clips/_stances.npz        frame 0 of pitch_idle (used by the keyed clips)
+       work/clips/_stances.npz        frame 0 of pitch_yo_idle
        work/clips/_reference.json     timings measured on the two batting reference videos
 
 Method: 3D joints (chapi_solve) -> zero-phase adaptive low-pass -> 60 fps -> control tracks of the rig
 (pelvis, chest, head, wrists, ankles; chapi_rig) -> feet locked to the ground during the annotated
-contacts -> analytic IK.  Every pitch starts and ends on frame 0 of pitch_idle: the capture is blended
+contacts -> analytic IK.  Every pitch starts and ends on frame 0 of pitch_yo_idle: the capture is blended
 in from the idle pose, and after the follow-through the character steps back to the stance.
 (Batting is procedural in the game; the batting videos are only measured.)
 """
@@ -44,6 +44,7 @@ VIDEOS = {
                  contacts=dict(L=[(0, 44, 'flat'), (50, 73, 'flat')], R=[(0, 51, 'flat'), (52, 73, 'toe')])),
 }
 BODY = BODY_KEYS + ['knL', 'knR']
+IDLE = 'pitch_yo_idle'
 
 
 def log(*a):
@@ -416,7 +417,8 @@ def build_pitch(name, rig, idle, mt, vid, f0, f1):
     tog = v['together'][0]
     piv = bk['heads']['RightFoot'][0]; pl = bk['heads']['LeftFoot'][min(k_plant + 4, Tm - 1)]
     ev = dict(t_set=round(max(0.0, (tog[0] + 3 - f0) / SRC_FPS), 3), t_leg_peak=round(k_peak / FPS, 3), t_foot_plant=round(k_plant / FPS, 3),
-              t_release=round(t_rel, 3), t_end_follow=round((Tm - 1) / FPS, 3), t_recover=round((Tm - 1) / FPS, 3),
+              t_release=round(t_rel, 3), release_frame=round(t_rel * FPS, 2), leg_peak_frame=int(k_peak), foot_plant_frame=int(k_plant),
+              t_end_follow=round((Tm - 1) / FPS, 3), t_recover=round((Tm - 1) / FPS, 3),
               release_pos=r3(resample_track(pp, FPS, np.array([t_rel]))[0]), release_dir=r3(unit(vel[kr])),
               release_speed=round(float(sp[kr]), 2), t_peak_hand_speed=round(float(np.argmax(sp[k0:k1]) + k0) / FPS, 3), stride=r3([pl[0] - piv[0], 0.0, pl[2] - piv[2]]),
               stride_length=round(float(np.hypot(pl[0] - piv[0], pl[2] - piv[2])), 3), plant_pos=r3(pl))
@@ -424,7 +426,7 @@ def build_pitch(name, rig, idle, mt, vid, f0, f1):
     track = resample_track(pp, FPS, tt)
     raw_pk = float(mt['speed_raw'][f0:f1 + 1].max()); fil_pk = float(mt['speed_filtered'][f0:f1 + 1].max())
     hip_over = bk['root'][k_peak, [0, 2]] - bk['heads']['RightFoot'][k_peak, [0, 2]]
-    meta = dict(fps=60, loop=False, source='IMG_%s.mov' % vid, source_id=vid, idle='pitch_idle', events=ev,
+    meta = dict(fps=60, loop=False, source='IMG_%s.mov' % vid, source_id=vid, idle=IDLE, events=ev,
                 hand_track=[dict(t=round(float(a), 4), pos=r3(b)) for a, b in zip(tt, track)],
                 measured=dict(arm_accel_time=round((kr - kc) / FPS, 3), leg_peak_to_release=round(t_rel - k_peak / FPS, 3),
                               plant_to_release=round(t_rel - k_plant / FPS, 3),
@@ -467,10 +469,10 @@ def build_pitch_idle(rig, idle, L=4.8):
     P['wrL'] = P['wrL'] + (0.006 * (br - br[0]))[:, None] * np.array([0.3, 1.0, 0.2])
     rig.fix_reach(P)
     aim_head(rig, P, look=look)
-    meta = dict(fps=30, loop=True, idle='pitch_idle', events={}, props='cap', preview_angle=30.0,
+    meta = dict(fps=30, loop=True, idle=IDLE, events={}, props='cap', preview_angle=30.0,
                 face=[[0.0, {}], [1.4, {'squint': 0.3, 'browDown': 0.3}], [2.9, {'smirkL': 0.4}], [L, {}]])
-    bk = save_clip('pitch_idle', rig, P, meta)
-    check_feet(rig, bk, {sd: [dict(a=0, b=T - 1, kind='flat')] for sd in ('Left', 'Right')}, 'pitch_idle')
+    bk = save_clip(IDLE, rig, P, meta)
+    check_feet(rig, bk, {sd: [dict(a=0, b=T - 1, kind='flat')] for sd in ('Left', 'Right')}, IDLE)
 
 
 # --------------------------------------------------------------------------------------
@@ -521,7 +523,7 @@ def main():
     cdir = os.path.join(C.WORK, 'clips')
     os.makedirs(cdir, exist_ok=True)
     for f in os.listdir(cdir):              # clips of earlier versions that are no longer built
-        if f.startswith('bat_'):
+        if not f.startswith('_'):
             os.remove(os.path.join(cdir, f))
     mt = {vid: mocap_tracks(vid, rig) for vid in VIDEOS}
     for vid in VIDEOS:
@@ -529,8 +531,8 @@ def main():
     pitch = make_stance(rig, mt['2753'], 4, 20)
     save_stances(dict(pitch=pitch))
     build_pitch_idle(rig, pitch)
-    build_pitch('pitch_a', rig, pitch, mt['2753'], '2753', 20, 99)
-    build_pitch('pitch_b', rig, pitch, mt['2754'], '2754', 20, 92)
+    build_pitch('pitch_yo_a', rig, pitch, mt['2753'], '2753', 20, 99)
+    build_pitch('pitch_yo_b', rig, pitch, mt['2754'], '2754', 20, 92)
     ref = dict(swing_a=measure_swing(mt['2756'], '2756', 30, 73), swing_b=measure_swing(mt['2755'], '2755', 24, 51),
                note='mimed swings without a stick, right-handed; x = toward the pitcher, z = toward the plate, origin between the feet at the start')
     C.save_json(os.path.join(cdir, '_reference.json'), dict(reference_swings=ref), indent=1)

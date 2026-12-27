@@ -16,7 +16,7 @@ import { PITCHES, PITCH_BY_ID, PitchCall, strikeWindow } from '../sim/pitches';
 import type { Envio } from '../sim/pitcheo';
 import { estiloDe } from '../sim/bateo';
 import { CUADRA } from '../gfx/pitcher';
-import { DIFFICULTY, Difficulty, cpuPitch, cpuSwing, humanPitchError } from '../sim/ai';
+import { DIFFICULTY, Difficulty, Memoria, cpuPitch, cpuSwing, humanPitchError, lectura, recuerda } from '../sim/ai';
 import { DT, FIELD, GRAVITY } from '../sim/field';
 import { Rng, mixSeed } from '../sim/rng';
 import type { SwingInput } from '../sim/swing';
@@ -49,13 +49,12 @@ function teamsFor(mode: Mode | 'demo', localHome: boolean): [TeamDef, TeamDef] {
     short: 'Minas',
     css: '#d8432b',
     top: 0xc23a26,
-    bottom: 0x2a2a2e,
     control: c0,
     roster: [
-      { name: 'Cabilla', char: 'gian', voice: 'pana3' },
-      { name: 'El Menor', char: 'goleo', voice: 'pana2' },
-      { name: 'Pichón', char: 'chamo', voice: 'pana1' },
-      { name: 'Tuerca', char: 'gian', voice: 'pana3' },
+      { name: 'Cabilla', char: 'gian', voice: 'pana3', piel: [0.6, 0.55, 0.52], cabeza: [0.95, 1.035, 1], pantalon: 0x7f858c },
+      { name: 'El Menor', char: 'goleo', voice: 'pana2', piel: [1.42, 1.38, 1.3], cabeza: [0.95, 1.02, 0.98], pantalon: 0x6f7470 },
+      { name: 'Pichón', char: 'chamo', voice: 'pana1', piel: [0.66, 0.6, 0.57], cabeza: [1.03, 0.975, 1.02], pantalon: 0xb9a07c },
+      { name: 'Tuerca', char: 'gian', voice: 'pana3', piel: [1.16, 1.14, 1.12], cabeza: [1.055, 0.975, 1.03] },
     ],
   };
   const panas: TeamDef = {
@@ -63,13 +62,12 @@ function teamsFor(mode: Mode | 'demo', localHome: boolean): [TeamDef, TeamDef] {
     short: 'Panas',
     css: '#f2b233',
     top: 0xe9b23a,
-    bottom: 0x25355a,
     control: c1,
     roster: [
       { name: 'El Jefe', char: 'yo', voice: 'pana1' },
       { name: 'Goleo', char: 'goleo', voice: 'pana2' },
-      { name: 'Gian', char: 'gian', voice: 'pana3' },
-      { name: 'El Catire', char: 'chamo', voice: 'pana1' },
+      { name: 'Gian', char: 'gian', voice: 'pana3', pantalon: 0xc4c9d2 },
+      { name: 'El Catire', char: 'chamo', voice: 'pana1', piel: [1.36, 1.34, 1.32], cabeza: [0.975, 1.02, 1] },
     ],
   };
   return [minas, panas];
@@ -94,9 +92,12 @@ export class Game {
   private view: 'pitcher' | 'batter' = 'batter';
   private sideKey = '';
   private lastPitchId: string | undefined;
+  /** Con que viene trabajando el pitcher al bateador de la maquina, y como le cae este pitcheo. */
+  private memoria: Memoria | null = null;
+  private lee = { error: 1, ritmo: 0 };
   private pitchNo = 0;
   // pitcheo humano
-  private selected = 'guajiro';
+  private selected = 'goldo';
   private aim = { u: 0, v: 0 };
   private pull = 0;
   private side = 0;
@@ -370,6 +371,7 @@ export class Game {
     this.pitchNo = 0;
     this.plan = [];
     this.lastPitchId = undefined;
+    this.memoria = null;
     this.ui.menuHide();
     this.ui.closeSheet();
     this.ui.hudShow(true);
@@ -424,6 +426,9 @@ export class Game {
     const newHalf = key.split(':').slice(0, 2).join(':') !== this.sideKey.split(':').slice(0, 2).join(':');
     this.sideKey = key;
     this.world.setSides(this.teams, bat, m.order[bat], this.pitcherIdx(this.fldTeam));
+    // El que entra algo vio desde la acera, pero no todo.
+    if (this.memoria) this.memoria.seguidas = Math.min(1, this.memoria.seguidas);
+    if (newHalf) this.memoria = null;
     this.plan = [];
     this.planAt = 0;
     if (this.phase !== 'menu' && !callado) this.presenta(newHalf);
@@ -578,6 +583,7 @@ export class Game {
       pitches: PITCHES,
       power: this.match.power[this.fldTeam],
       selected: this.selected,
+      leida: this.teams[this.batTeam].control === 'cpu' && this.memoria && this.memoria.seguidas >= 2 ? this.memoria.id : null,
       onSelect: (id) => {
         this.selected = id;
         this.audio.sfx('ui_elegir');
@@ -766,8 +772,10 @@ export class Game {
     this.phase = demo ? 'menu' : 'vivo';
     this.swung = false;
     if (bc === 'cpu') {
-      const sw = cpuSwing(sim.launch, m, d, this.rng, sim.tRelease);
+      this.lee = lectura(this.memoria, sim.launch, d);
+      const sw = cpuSwing(sim.launch, m, d, this.rng, sim.tRelease, this.memoria);
       if (sw) sim.queueSwing(sw);
+      this.memoria = recuerda(this.memoria, sim.launch);
     }
     if (this.netSwing && bc === 'remote') sim.queueSwing(this.netSwing);
     // El pitcher arranca o sigue su impulso.
@@ -1013,6 +1021,11 @@ export class Game {
       this.at(delay + len, () => w.cam.setPush(0));
     };
 
+    if (this.teams[bat].control === 'cpu') {
+      // Que se entienda por que: lo descuadro el cambio de velocidad, o ya se lo sabia.
+      if (o.type === 'strike_abanicado' && Math.abs(this.lee.ritmo) > 0.016) this.ui.timing(this.lee.ritmo < 0 ? '¡Lo adelantaste con la lenta!' : '¡No llegó a la rápida!', 1500);
+      else if ((o.type === 'hit' || o.type === 'jonron') && this.lee.error < 0.8) this.ui.timing('Se la sabía. Cambia el pitcheo', 1800);
+    }
     switch (o.type) {
       case 'strike_cantado':
       case 'strike_abanicado': {
@@ -1179,6 +1192,7 @@ export class Game {
     this.repe = { tc, parte: 0, luego };
     w.fx.limpia();
     w.fx.barrido = 0;
+    w.fx.estela = 0.22;
     w.cam.stopTrack();
     w.cam.setPush(0);
     w.rebobina(u.envio, sim);
@@ -1248,6 +1262,7 @@ export class Game {
     this.repe = null;
     this.ui.repite(false);
     this.world.fx.barrido = 1;
+    this.world.fx.estela = 1;
     this.world.cam.stopTrack();
   }
 
@@ -1259,6 +1274,7 @@ export class Game {
     this.simScale = 1;
     this.world.cam.stopTrack();
     this.world.fx.barrido = 1;
+    this.world.fx.estela = 1;
     this.gfx.post.flash.value = 0.3;
     this.ui.repite(false);
     R.luego();

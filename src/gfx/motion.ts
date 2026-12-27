@@ -26,6 +26,11 @@ export function cutCamera(): void {
   primed = false;
 }
 
+/** Si la camara acaba de cortar y todavia no se ha dibujado. */
+export function camaraCorto(): boolean {
+  return !primed;
+}
+
 /** El material solo aporta el movimiento de la camara al desenfoque. */
 export function cameraMotionOnly<T extends THREE.Material>(m: T): T {
   const v: Node = vec4(positionView, 1);

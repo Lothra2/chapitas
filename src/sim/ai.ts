@@ -33,6 +33,7 @@ export interface Difficulty {
   cpuEye: number; // 0..1, que tan bien distingue bola de strike
   cpuPower: number; // probabilidad de usar poder si lo tiene
   cpuBatR: number; // radio efectivo del palo de la maquina
+  cpuRitmo: number; // cuanto lo descuadra un cambio de velocidad, segundos por segundo
   cpuFieldSkill: number; // manos de sus fildeadores
   myFieldSkill: number; // manos de los fildeadores del humano
 }
@@ -53,6 +54,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuEye: 0.45,
     cpuPower: 0.25,
     cpuBatR: 0.04,
+    cpuRitmo: 0.26,
     cpuFieldSkill: 0.7,
     myFieldSkill: 0.95,
   },
@@ -71,6 +73,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuEye: 0.65,
     cpuPower: 0.5,
     cpuBatR: 0.04,
+    cpuRitmo: 0.2,
     cpuFieldSkill: 0.85,
     myFieldSkill: 0.85,
   },
@@ -89,6 +92,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuEye: 0.82,
     cpuPower: 0.75,
     cpuBatR: 0.036,
+    cpuRitmo: 0.13,
     cpuFieldSkill: 0.95,
     myFieldSkill: 0.75,
   },
@@ -149,6 +153,31 @@ export function cpuPitch(m: MatchState, d: Difficulty, rng: Rng, lastId?: string
   };
 }
 
+/** Lo que recuerda el bateador de la maquina: con que lo vienen trabajando. */
+export interface Memoria {
+  id: string;
+  /** Segundos que tardo la ultima en llegar al plato. */
+  llegada: number;
+  /** Cuantas iguales van seguidas. */
+  seguidas: number;
+}
+
+export function recuerda(mem: Memoria | null, launch: Launch): Memoria {
+  const id = launch.def.id;
+  return { id, llegada: launch.tToPlate, seguidas: mem && mem.id === id ? mem.seguidas + 1 : 1 };
+}
+
+/**
+ * Que le hace la memoria al swing. Si le repiten el pitcheo lo lee, y si le
+ * cambian la velocidad el cuerpo sale con el ritmo de la anterior: `ritmo`
+ * negativo es que se adelanta.
+ */
+export function lectura(mem: Memoria | null | undefined, launch: Launch, d: Difficulty): { error: number; ritmo: number } {
+  if (!mem) return { error: 1, ritmo: 0 };
+  const rep = mem.id === launch.def.id ? Math.min(3, mem.seguidas) : 0;
+  return { error: [1.08, 0.96, 0.86, 0.77][rep], ritmo: clamp((mem.llegada - launch.tToPlate) * d.cpuRitmo, -0.045, 0.03) };
+}
+
 /**
  * El bateador de la maquina mira el lanzamiento y decide. Devuelve el swing
  * programado o null si la deja pasar.
@@ -159,11 +188,13 @@ export function cpuSwing(
   d: Difficulty,
   rng: Rng,
   tRelease: number,
+  mem?: Memoria | null,
 ): SwingInput | null {
   const def = launch.def;
+  const { error: lee, ritmo } = lectura(mem, launch, d);
   // Donde cree que va a terminar: la verdad mas un error que crece con el engano.
   const loc = gaveraLocal(FIELD.gavera, launch.end);
-  const blur = (1 - d.cpuEye) * (0.5 + def.trick);
+  const blur = (1 - d.cpuEye) * (0.5 + def.trick) * lee;
   const u = loc.x / FIELD.gavera.hw + rng.gauss() * blur * 0.9;
   const v = loc.y / FIELD.gavera.hh + rng.gauss() * blur * 0.9;
   const out = Math.max(Math.abs(u), Math.abs(v));
@@ -174,8 +205,8 @@ export function cpuSwing(
 
   const power = m.strikes < 2 && rng.chance(0.22);
   const T = power ? 0.17 : 0.15;
-  const tErr = rng.gauss() * d.cpuTimingErr * (1 + 0.9 * def.trick);
-  const aErr = d.cpuAimErr * (1 + 0.8 * def.trick);
+  const tErr = rng.gauss() * d.cpuTimingErr * (1 + 0.9 * def.trick) * lee + ritmo;
+  const aErr = d.cpuAimErr * (1 + 0.8 * def.trick) * lee;
   const t0 = tRelease + launch.tToPlate - ADELANTO - T + tErr;
   return {
     tick: Math.max(1, Math.round(t0 / DT)),

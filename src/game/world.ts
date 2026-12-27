@@ -29,6 +29,10 @@ export interface PlayerDef {
   char: string;
   /** Voz que le toca, del manifiesto de sonido. */
   voice: string;
+  // Los que comparten molde no son gemelos: cambia la piel, la forma de la cabeza y el pantalon.
+  piel?: [number, number, number];
+  cabeza?: [number, number, number];
+  pantalon?: number;
 }
 
 export interface TeamDef {
@@ -36,7 +40,6 @@ export interface TeamDef {
   short: string;
   css: string;
   top: number;
-  bottom: number;
   control: Control;
   roster: PlayerDef[];
 }
@@ -223,8 +226,8 @@ export class World {
       const c = new THREE.Color(def.top);
       const hsl = { h: 0, s: 0, l: 0 };
       c.getHSL(hsl);
-      c.setHSL(hsl.h + (idx - 1.5) * 0.012, hsl.s, Math.min(0.9, hsl.l * (0.9 + idx * 0.06)));
-      a.setOutfit({ top: c.getHex(), bottom: def.bottom });
+      c.setHSL(hsl.h + (idx - 1.5) * 0.005, hsl.s * (1 - (idx % 2) * 0.08), Math.min(0.9, hsl.l * (0.88 + idx * 0.07)));
+      a.setOutfit({ top: c.getHex(), bottom: p.pantalon, piel: p.piel, cabeza: p.cabeza });
       a.root.userData.player = p;
       a.rig.estilo(estiloDe(p.char));
       a.gente.piso = altoPiso;

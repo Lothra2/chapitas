@@ -158,6 +158,7 @@ async function buildBaked(
     lightmaps,
     lmScale: Math.PI * Lmax,
     lmMax: Lmax,
+    sol: uniform(sunDir),
   };
   const baked = lightmaps.length > 0;
 
@@ -191,6 +192,7 @@ async function buildBaked(
   // La exposicion del horneado solo vale con sus mapas de luz puestos.
   const exposure = baked ? (json.exposure_hint ?? 1) : 0.95;
   gfx.setExposure(exposure);
+  gfx.sol = sunDir;
   onProgress?.(1);
   return {
     id,
@@ -521,7 +523,7 @@ function buildFallback(gfx: Gfx): StageInfo {
     sunIntensity: 4,
     exposure: 0.9,
     probes,
-    light: { env: null, envIntensity: uniform(1), lightmaps: [], lmScale: Math.PI, lmMax: 1 },
+    light: { env: null, envIntensity: uniform(1), lightmaps: [], lmScale: Math.PI, lmMax: 1, sol: uniform(sunDir) },
     spots,
     landmarks: { zapatos_cable: v3(0.4, 5.2, -36), carro: v3(-2.15, 0.7, -17) },
     group,

@@ -267,6 +267,7 @@ export class UI {
           h('b', null, 'Pitchear'),
           h('p', null, 'Escoge la carta del pitcheo. Arrastra el dedo para mover la mira sobre la boca de la gavera.'),
           h('p', null, 'Hala el botón LANZA hacia abajo y suéltalo cuando el aro cierre. Mientras más halas, más duro va y más se te escapa.'),
+          h('p', null, 'Mézclalos. Si repites, el bateador te lee. Una lenta después de una rápida lo deja abanicando.'),
         ),
         h(
           'div',
@@ -687,6 +688,8 @@ export class UI {
     pitches: PitchDef[];
     power: number;
     selected: string;
+    /** El pitcheo que el bateador ya leyo de tanto verlo. */
+    leida?: string | null;
     onSelect: (id: string) => void;
     onAim: (dx: number, dy: number) => void;
     onPadDown: () => void;
@@ -704,6 +707,7 @@ export class UI {
         'div',
         { class: 'carta' + (p.id === o.selected ? ' on' : '') + (p.cost > o.power ? ' no' : ''), role: 'button', style: { '--c': '#' + p.color.toString(16).padStart(6, '0') } as never },
         h('b', { class: p.name.length > 20 ? 'largo' : '' }, p.name),
+        p.id === o.leida ? h('i', { class: 'leida' }, 'Ya la leyó') : '',
         h('div', { class: 'dato' }, h('span', { class: 'traza', html: dibujo(p, '#' + p.color.toString(16).padStart(6, '0')) }), h('span', { class: 'km' }, p.cost ? cost : '', String(Math.round(p.speed * 3.6)), p.cost ? '' : h('small', null, 'km/h'))),
       );
       el.style.setProperty('--c', '#' + p.color.toString(16).padStart(6, '0'));

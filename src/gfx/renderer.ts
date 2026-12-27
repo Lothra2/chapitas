@@ -40,7 +40,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { Tier } from '../core/settings';
 import { menor } from '../core/motor';
-import { trackCamera } from './motion';
+import { camaraCorto, trackCamera } from './motion';
 import { Air, sunVolume, lensBlur, lensAt, motionTiles, motionResolve } from './air';
 
 type Node = any;
@@ -175,6 +175,10 @@ export class Gfx {
   private canvas: HTMLCanvasElement;
   dynamicRes = true;
   exposure = 1;
+  /** Hacia donde queda el sol. La pupila de la camara se adapta segun lo tenga de frente o de espaldas. */
+  sol: THREE.Vector3 | null = null;
+  private pasos = 0;
+  private mira = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -342,9 +346,25 @@ export class Gfx {
     this.pipeline = pipeline;
   }
 
+  /**
+   * Exposicion automatica, como la de una camara de verdad: con el sol detras de
+   * la camara todo le pega de frente y hay que cerrar; a contraluz se abre un pelo.
+   */
+  private pupila(dt: number): void {
+    if (!this.sol) return;
+    this.camera.getWorldDirection(this.mira);
+    const h = Math.hypot(this.mira.x, this.mira.z) || 1;
+    const s = Math.hypot(this.sol.x, this.sol.z) || 1;
+    const c = (this.mira.x * this.sol.x + this.mira.z * this.sol.z) / (h * s);
+    const quiere = c > 0 ? 0.14 * c : 0.46 * c;
+    this.pasos += (quiere - this.pasos) * (camaraCorto() ? 1 : 1 - Math.exp(-dt * 1.8));
+    this.renderer.toneMappingExposure = this.exposure * Math.pow(2, this.pasos);
+  }
+
   /** Dibuja un cuadro y ajusta la resolucion si el equipo no da. */
   render(frameMs: number): void {
     if (this.dynamicRes && !this.info.software) this.adapt(frameMs);
+    this.pupila(Math.min(0.1, frameMs / 1000));
     trackCamera(this.camera);
     if (this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);

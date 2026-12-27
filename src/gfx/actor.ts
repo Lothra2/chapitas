@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadGLB } from './props';
 import { ProbeLight, ProbeGrid, StageLight, applyDynamicLighting } from './lighting';
+import { vistePiel } from './piel';
 import { ArmGoal, Hand, HandPose, freeGoal, gripGoal, measureHand, moveArm, poseFingers, setSlope } from './grip';
 import { BatterRig } from './batter';
 import { PitcherRig } from './pitcher';
@@ -286,8 +287,14 @@ export interface PlayOpts {
 }
 
 export interface Outfit {
+  /** Color de la franela. */
   top?: number;
+  /** Tono del pantalon, encima de su propia tela. */
   bottom?: number;
+  /** Cuanto se aclara u oscurece la piel, por canal. */
+  piel?: [number, number, number];
+  /** Proporciones de la cabeza: ancho, alto y fondo. */
+  cabeza?: [number, number, number];
 }
 
 export class Actor {
@@ -379,7 +386,8 @@ export class Actor {
         }
       }
     });
-    applyDynamicLighting(this.model, this.probe, light);
+    applyDynamicLighting(this.model, this.probe, light, true);
+    vistePiel(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.face = new Face(this.model);
     this.scaleHips = asset.hips / db.refHips;
@@ -669,8 +677,10 @@ export class Actor {
         const a = mt as any;
         if (o.top !== undefined && /top|shirt|franela/i.test(mt.name + m.name)) a.color?.setHex(o.top);
         if (o.bottom !== undefined && /bottom|short|pant/i.test(mt.name + m.name)) a.color?.setHex(o.bottom);
+        if (o.piel && /skin/i.test(mt.name)) a.color?.setRGB(...o.piel);
       }
     });
+    if (o.cabeza) this.bones['Head']?.scale.set(...o.cabeza);
   }
 
   /** Un gesto con la cabeza, encima de lo que este haciendo. */

@@ -66,9 +66,10 @@ def srgb(c):
     return np.array(c, np.float32) / 255.0
 
 
-# The neutral brow is relaxed: (lift of the inner end, lift of the outer end, thinning of the outer third), metres.
-# A brow that slants down toward the nose reads as a frown; that look belongs to the browDown morph.
-BROW_RELAX = (0.003, -0.001, 0.25)
+# The neutral brow is relaxed.  paint['brow_relax'] = (lift of the inner end, lift of the outer end, thinning of
+# the outer third), metres: a brow that slants down toward the nose reads as a frown, and that look belongs to
+# the browDown morph.  The default only thins the tail; a measured brow gets its own values in the spec.
+BROW_RELAX = (0.0, 0.0, 0.2)
 
 
 def hair_mask(x, y, z, scalp, info, paint):
@@ -178,15 +179,16 @@ def paint_skin(rgb, P, cov, A, info, spec):
         grain = 0.78 + 0.22 * sstep(fine, 0.35, 0.65)
         sh = paint.get('shell')
         if sh:
-            # under a hair shell the scalp is painted in the colour of the hair: 85 to 90 % where the hair
-            # starts, gone 7 mm outside it (roots that fade into the forehead); the sides keep their fade
-            dz = np.where(cov, z - (hl - 0.003), -1.0)
-            dzu = up(bleed(dz, cov, 14), S)
-            op_f = sstep(dzu + (streak - 0.5) * 0.004 + (fine - 0.5) * 0.002, -0.0045, 0.0025)
-            fz = np.clip(up(bleed(frontal * head, cov, 14), S), 0, 1)
-            op = np.clip(op_f * fz + edge * (1 - fz), 0, 1)
-            mm = (op * (0.86 + 0.06 * (grain - 0.78) / 0.22))[..., None]
-            out = out * (1 - mm) + hair_col * sh.get('lift', 1.35) * sh.get('roots', 0.70) * mm
+            # under a hair shell the scalp has the colour of the roots of the hair: 85 to 90 % wherever the shell
+            # can reach (its longest teeth), fading to skin over the 7 mm outside it.  At the sideburns and the
+            # nape the soft fade of the cut goes on from there.
+            import chapi_hair
+            hd = chapi_hair.sample(sh['field'], P)                  # metres, positive under the shell
+            hdu = up(bleed(np.where(cov & head, hd, -0.05), cov, 14), S)
+            reach = sstep(hdu + (streak - 0.5) * 0.003 + (fine - 0.5) * 0.0015, -0.0075, -0.0005)
+            op = np.maximum(reach, edge * amount) * 0.90
+            mm = (op * (0.94 + 0.06 * (grain - 0.78) / 0.22))[..., None]
+            out = out * (1 - mm) + hair_col * sh.get('lift', 1.35) * sh.get('roots', 0.82) * mm
         else:
             mm = (edge * amount * grain)[..., None]
             if line:        # only the rim toward the forehead thins out
@@ -262,10 +264,11 @@ def paint_skin(rgb, P, cov, A, info, spec):
             bot = lip_top + 0.0008 - 0.0055 * t ** 2.2                 # lower edge follows the lip and drops at the ends
             lean = au + 0.45 * (zu - lip_top)                          # hairs lean outward
             n1 = vnoise(lean / 0.00055, zu / 0.007, seed=211); n2 = vnoise(lean / 0.0011 + 5.0, zu / 0.011, seed=213)
-            hang = bot + (n1 - 0.65) * 0.0026                          # every hair ends at its own height
+            hang = bot + (n1 - 0.65) * 0.0040                          # every hair ends at its own height
             m = sstep(top + (n2 - 0.5) * 0.0005 - zu, 0.0, 0.0007) * sstep(zu - hang, 0.0, 0.0010)
-            m = m * sstep(au, 0.0018, 0.0034) * sstep(wo - au, 0.0, 0.0035) * zo
-            mm = (np.clip(m * mo, 0, 1) * (0.86 + 0.14 * n1))[..., None]
+            gap = 0.0008 + 0.0016 * np.clip((zu - bot) / np.maximum(top - bot, 1e-4), 0, 1)     # a V under the nose
+            m = m * sstep(au, gap, gap + 0.0014) * sstep(wo - au, 0.0, 0.0035) * zo
+            mm = (np.clip(m * mo, 0, 1) * (0.74 + 0.26 * sstep(n1, 0.15, 0.6)))[..., None]
             blk = hair_col * (0.62 + 0.30 * n2[..., None])
             out[y0:y1, x0:x1] = out[y0:y1, x0:x1] * (1 - mm) + blk * mm
 

@@ -58,6 +58,8 @@ class SpecEnvNode extends (THREE as any).LightingNode {
 export interface StageLight {
   env: THREE.Texture | null;
   envIntensity: Node;
+  /** Hacia donde queda el sol. */
+  sol: Node;
   /** Mapas de luz por indice de atlas. */
   lightmaps: THREE.Texture[];
   lmScale: number; // PI * Lmax
@@ -233,15 +235,30 @@ export class ProbeLight {
   }
 }
 
+/**
+ * El rebote que se usa en cine para que una cara a contraluz se lea: luz del
+ * color de la calle que llega desde donde mira la camara. Va atada al brillo de
+ * la sonda, asi en la sombra honda tambien es poquita.
+ */
+export const RELLENO = uniform(0.62);
+
 /** Material de algo que se mueve: luz ambiente de sonda mas reflejo del cielo. */
-export function dynamicMaterial(src: THREE.Material, probe: ProbeLight, L: StageLight): THREE.Material {
+export function dynamicMaterial(src: THREE.Material, probe: ProbeLight, L: StageLight, relleno = false): THREE.Material {
   const m: any = (src as any).isNodeMaterial ? src.clone() : toNodeMaterial(src);
-  m.lightMapNode = (getShIrradianceAt as any)(normalWorld, probe.node).max(vec3(0));
+  let irr: Node = (getShIrradianceAt as any)(normalWorld, probe.node).max(vec3(0));
+  if (relleno) {
+    const haciaCam: Node = (normalView as any).dot(positionViewDirection as any).clamp(0, 1);
+    const media: Node = (probe.node as any).element(0).mul(0.886);
+    // Donde el sol ya pega de frente no hace falta.
+    const alSol: Node = (normalWorld as any).dot(L.sol as any).clamp(0, 1).mul(0.85).oneMinus();
+    irr = irr.add(media.mul(vec3(1.12, 1.0, 0.86)).mul(haciaCam.mul(haciaCam).mul(0.75).add(0.25)).mul(alSol).mul(RELLENO));
+  }
+  m.lightMapNode = irr;
   if (L.env) m.setupEnvironment = () => new SpecEnvNode(L.env!, probe.occ, L.envIntensity);
   return m;
 }
 
-export function applyDynamicLighting(root: THREE.Object3D, probe: ProbeLight, L: StageLight): void {
+export function applyDynamicLighting(root: THREE.Object3D, probe: ProbeLight, L: StageLight, relleno = false): void {
   const done = new Map<THREE.Material, THREE.Material>();
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -249,7 +266,7 @@ export function applyDynamicLighting(root: THREE.Object3D, probe: ProbeLight, L:
     const conv = (m: THREE.Material): THREE.Material => {
       let r = done.get(m);
       if (!r) {
-        r = dynamicMaterial(m, probe, L);
+        r = dynamicMaterial(m, probe, L, relleno);
         done.set(m, r);
       }
       return r;

@@ -14,12 +14,13 @@ class QuadBatch {
   readonly mesh: THREE.Mesh;
   private pos: Float32Array;
   private col: Float32Array;
+  private uvs: Float32Array;
   private geo: THREE.BufferGeometry;
   private n = 0;
   constructor(readonly max: number, additive: boolean, tex: THREE.Texture) {
     this.pos = new Float32Array(max * 4 * 3);
     this.col = new Float32Array(max * 4 * 4);
-    const uvs = new Float32Array(max * 4 * 2);
+    const uvs = (this.uvs = new Float32Array(max * 4 * 2));
     const idx = new Uint16Array(max * 6);
     for (let i = 0; i < max; i++) {
       uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8);
@@ -29,7 +30,7 @@ class QuadBatch {
     this.geo = new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
-    this.geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    this.geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2).setUsage(THREE.DynamicDrawUsage));
     this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const c: Node = attribute('color', 'vec4');
@@ -72,9 +73,15 @@ class QuadBatch {
     this.n++;
   }
   /** Cuadrilatero libre, para la cinta de la estela. */
-  strip(a0: THREE.Vector3, a1: THREE.Vector3, b1: THREE.Vector3, b0: THREE.Vector3, r: number, g: number, b: number, alA: number, alB: number): void {
+  strip(a0: THREE.Vector3, a1: THREE.Vector3, b1: THREE.Vector3, b0: THREE.Vector3, r: number, g: number, b: number, alA: number, alB: number, perfil: number): void {
     if (this.n >= this.max) return;
     const o = this.n * 12;
+    // A lo ancho, la mitad izquierda de la textura es la estela y la derecha el barrido del palo.
+    const u = this.n * 8;
+    const u0 = perfil * 0.5 + 0.004;
+    const u1 = perfil * 0.5 + 0.496;
+    this.uvs[u] = this.uvs[u + 6] = u0;
+    this.uvs[u + 2] = this.uvs[u + 4] = u1;
     const P = this.pos;
     P[o] = a0.x; P[o + 1] = a0.y; P[o + 2] = a0.z;
     P[o + 3] = a1.x; P[o + 4] = a1.y; P[o + 5] = a1.z;
@@ -95,7 +102,28 @@ class QuadBatch {
     this.geo.setDrawRange(0, this.n * 6);
     (this.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (this.geo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    (this.geo.getAttribute('uv') as THREE.BufferAttribute).needsUpdate = true;
   }
+}
+
+/** Perfil a lo ancho de las cintas: la estela brilla en el centro, el barrido carga hacia la punta. */
+function perfiles(): THREE.DataTexture {
+  const N = 128;
+  const d = new Uint8Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const m = N / 2;
+    const x = ((i % m) + 0.5) / m;
+    let v: number;
+    if (i < m) {
+      const e = Math.abs(x * 2 - 1);
+      v = Math.exp(-e * e * 26) * 0.75 + Math.pow(Math.max(0, 1 - e), 2) * 0.25;
+    } else v = Math.pow(x, 1.6) * Math.min(1, (1 - x) * 14);
+    d.set([255, 255, 255, Math.round(v * 255)], i * 4);
+  }
+  const t = new THREE.DataTexture(d, N, 1);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
 
 const PAPELILLO: [number, number, number][] = [
@@ -122,16 +150,15 @@ export class Fx {
   private time = 0;
   /** Cuanto se marca el barrido del palo. En camara lenta estorba. */
   barrido = 1;
+  /** Que tan larga y viva es la estela de la chapa. En camara lenta va cortica. */
+  estela = 1;
   /** Marca en el piso donde va a caer la chapa. */
   readonly marker: THREE.Mesh;
   private markerMat: THREE.MeshBasicNodeMaterial;
 
   constructor(private amount: number, air: Air, sun: THREE.DirectionalLight) {
-    const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    white.needsUpdate = true;
-    white.colorSpace = THREE.SRGBColorSpace;
     this.gpu = new Particles(air, sun, amount);
-    this.ribbon = new QuadBatch(150, true, white);
+    this.ribbon = new QuadBatch(150, true, perfiles());
     this.group.add(this.gpu.group, this.ribbon.mesh);
     this.group.name = 'fx';
 
@@ -294,7 +321,8 @@ export class Fx {
 
     // Estela: cinta que mira a la camara.
     this.ribbon.begin();
-    while (this.trail.length && this.time - this.trail[0].t > ESTELA) this.trail.shift();
+    const dura = ESTELA * this.estela;
+    while (this.trail.length && this.time - this.trail[0].t > dura) this.trail.shift();
     const n = this.trail.length;
     if (n > 2) {
       const c = this.trailColor;
@@ -308,13 +336,13 @@ export class Fx {
         const tan = q.clone().sub(o);
         const view = p.clone().sub(cp);
         const side = tan.cross(view).normalize();
-        const f = Math.max(0, 1 - (this.time - t) / ESTELA);
+        const f = Math.max(0, 1 - (this.time - t) / dura);
         const d = view.length();
-        const w = (0.004 + 0.011 * f) * Math.max(1, d * 0.16);
+        const w = (0.006 + 0.016 * f) * Math.max(0.75, d * 0.17);
         const L = p.clone().addScaledVector(side, w);
         const R = p.clone().addScaledVector(side, -w);
-        const a = f * f * 0.85 * k;
-        if (prevL && prevR) this.ribbon.strip(prevL, prevR, R, L, c.r, c.g, c.b, prevA, a);
+        const a = f * f * (0.45 + 0.55 * this.estela) * k;
+        if (prevL && prevR) this.ribbon.strip(prevL, prevR, R, L, c.r, c.g, c.b, prevA, a, 0);
         prevL = L;
         prevR = R;
         prevA = a;
@@ -325,9 +353,9 @@ export class Fx {
     for (let i = 1; i < this.sweep.length; i++) {
       const o = this.sweep[i - 1];
       const q = this.sweep[i];
-      const a0 = Math.pow(1 - (this.time - o.t) / 0.07, 2) * 0.16 * this.barrido;
-      const a1 = Math.pow(1 - (this.time - q.t) / 0.07, 2) * 0.16 * this.barrido;
-      this.ribbon.strip(o.a, o.b, q.b, q.a, 0.95, 0.78, 0.5, Math.max(0, a0), Math.max(0, a1));
+      const a0 = Math.pow(1 - (this.time - o.t) / 0.07, 2) * 0.3 * this.barrido;
+      const a1 = Math.pow(1 - (this.time - q.t) / 0.07, 2) * 0.3 * this.barrido;
+      this.ribbon.strip(o.a, o.b, q.b, q.a, 0.95, 0.78, 0.5, Math.max(0, a0), Math.max(0, a1), 1);
     }
     this.ribbon.end();
     if (this.marker.visible) this.marker.rotation.z += dt * 1.4;
