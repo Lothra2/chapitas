@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "epa_chamo",
+ "entry": {
+  "file": "voz_epa_chamo_pana1_1.mp3",
+  "duration": 1.35,
+  "gain": 1.0,
+  "variants": [
+   "voz_epa_chamo_pana1_1.mp3",
+   "voz_epa_chamo_pana2_2.mp3",
+   "voz_epa_chamo_pana3_3.mp3"
+  ],
+  "durations": [
+   1.35,
+   1.505,
+   1.582
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Epaaa chamooo!",
+  "event": "epa_chamo"
+ }
+}

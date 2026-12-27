@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "play",
+ "entry": {
+  "file": "voz_play_narrador_1.mp3",
+  "duration": 0.631,
+  "gain": 1.0,
+  "variants": [
+   "voz_play_narrador_1.mp3",
+   "voz_play_pana2_2.mp3"
+  ],
+  "durations": [
+   0.631,
+   0.622
+  ],
+  "speakers": [
+   "narrador",
+   "pana2"
+  ],
+  "speaker": "narrador",
+  "text": "¡Play!",
+  "event": "play"
+ }
+}

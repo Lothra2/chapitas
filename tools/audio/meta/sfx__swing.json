@@ -1,0 +1,21 @@
+{
+ "category": "sfx",
+ "key": "swing",
+ "entry": {
+  "file": "swing_1.mp3",
+  "duration": 0.2091,
+  "gain": 0.8,
+  "variants": [
+   "swing_1.mp3",
+   "swing_2.mp3",
+   "swing_3.mp3",
+   "swing_4.mp3"
+  ],
+  "durations": [
+   0.2091,
+   0.2222,
+   0.1992,
+   0.2168
+  ]
+ }
+}

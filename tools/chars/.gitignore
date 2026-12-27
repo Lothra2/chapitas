@@ -1,0 +1,10 @@
+# scratch: raw/derived video frames (private footage), pose-model files, downloads and caches
+work/
+downloads/
+models/
+*.task
+*.blend1
+__pycache__/
+# comparison sheets embed frames of the private source footage
+previews/compare_*.jpg
+previews/src_*.jpg

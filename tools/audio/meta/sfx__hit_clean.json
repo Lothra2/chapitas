@@ -1,0 +1,21 @@
+{
+ "category": "sfx",
+ "key": "hit_clean",
+ "entry": {
+  "file": "hit_clean_1.mp3",
+  "duration": 0.268,
+  "gain": 1.0,
+  "variants": [
+   "hit_clean_1.mp3",
+   "hit_clean_2.mp3",
+   "hit_clean_3.mp3",
+   "hit_clean_4.mp3"
+  ],
+  "durations": [
+   0.268,
+   0.2413,
+   0.2773,
+   0.2695
+  ]
+ }
+}

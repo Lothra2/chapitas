@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "tomate_otra",
+ "entry": {
+  "file": "voz_tomate_otra_pana1_1.mp3",
+  "duration": 0.884,
+  "gain": 1.0,
+  "variants": [
+   "voz_tomate_otra_pana1_1.mp3",
+   "voz_tomate_otra_pana2_2.mp3",
+   "voz_tomate_otra_pana3_3.mp3"
+  ],
+  "durations": [
+   0.884,
+   0.859,
+   0.967
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Tómate otra!",
+  "event": "tomate_otra"
+ }
+}

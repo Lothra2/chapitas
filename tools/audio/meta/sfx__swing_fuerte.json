@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "swing_fuerte",
+ "entry": {
+  "file": "swing_fuerte_1.mp3",
+  "duration": 0.2884,
+  "gain": 0.95,
+  "variants": [
+   "swing_fuerte_1.mp3",
+   "swing_fuerte_2.mp3"
+  ],
+  "durations": [
+   0.2884,
+   0.2947
+  ]
+ }
+}

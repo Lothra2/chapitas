@@ -1,0 +1,7 @@
+# large or regenerable intermediates (python3 build_all.py recreates them)
+wav/
+stems/
+__pycache__/
+*.pyc
+*.tmp
+# raw TTS takes in tts_cache/ ARE versioned on purpose: rebuilding from the cache costs no API credit

@@ -1,0 +1,18 @@
+{
+ "category": "music",
+ "key": "duelo_a",
+ "entry": {
+  "file": "duelo_a.mp3",
+  "duration": 82.20213,
+  "gain": 1.0,
+  "bpm": 94,
+  "key": "D minor",
+  "bars": 32,
+  "loop": {
+   "start": 0.25,
+   "end": 81.952132
+  },
+  "lufs": -15.3,
+  "truePeak": -1.6
+ }
+}

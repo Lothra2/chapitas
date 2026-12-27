@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "lanzamiento",
+ "entry": {
+  "file": "lanzamiento_1.mp3",
+  "duration": 0.1605,
+  "gain": 0.7,
+  "variants": [
+   "lanzamiento_1.mp3",
+   "lanzamiento_2.mp3",
+   "lanzamiento_3.mp3"
+  ],
+  "durations": [
+   0.1605,
+   0.1662,
+   0.1852
+  ]
+ }
+}

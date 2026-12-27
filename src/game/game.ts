@@ -1,0 +1,1407 @@
+// El partido: quien lanza, quien batea, que camara toca, que se grita y
+// cuando. La fisica y las reglas viven en src/sim; aqui se convierten en un
+// juego que se ve, se oye y se toca.
+
+import * as THREE from 'three/webgpu';
+import type { Gfx } from '../gfx/renderer';
+import type { Viewport } from '../core/viewport';
+import { Settings, saveSettings } from '../core/settings';
+import { World, TeamDef, Control } from './world';
+import { UI, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
+import { AudioEngine } from '../audio/engine';
+import { SHOTS, closeUp, shot, Shot } from '../gfx/camera';
+import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
+import { MatchState, newMatch, applyOutcome, batting, fielding, spendPower, inningLabel, RuleEvent } from '../sim/rules';
+import { PITCHES, PITCH_BY_ID, PitchCall, PitchDef, RELEASE, strikeWindow } from '../sim/pitches';
+import { DIFFICULTY, Difficulty, cpuPitch, cpuSwing, humanPitchError } from '../sim/ai';
+import { DT, FIELD, GRAVITY } from '../sim/field';
+import { Rng, mixSeed } from '../sim/rng';
+import { stancePose } from '../sim/swing';
+import type { SwingInput } from '../sim/swing';
+import type { NetSession, NetMsg } from '../net/session';
+
+type Phase = 'menu' | 'espera' | 'apunta' | 'impulso' | 'vivo' | 'muestra' | 'final';
+
+interface Timer {
+  t: number;
+  fn: () => void;
+}
+
+const WIN = strikeWindow();
+
+function teamsFor(mode: Mode | 'demo', localHome: boolean): [TeamDef, TeamDef] {
+  let c0: Control = 'cpu';
+  let c1: Control = 'human';
+  if (mode === 'dos') {
+    c0 = 'human';
+    c1 = 'human2';
+  } else if (mode === 'online') {
+    c0 = localHome ? 'remote' : 'human';
+    c1 = localHome ? 'human' : 'remote';
+  } else if (mode === 'demo') {
+    c0 = 'cpu';
+    c1 = 'cpu';
+  }
+  const minas: TeamDef = {
+    name: 'Los de Las Minas',
+    short: 'Minas',
+    css: '#d8432b',
+    top: 0xc23a26,
+    bottom: 0x2a2a2e,
+    control: c0,
+    roster: [
+      { name: 'Cabilla', char: 'gian', voice: 'pana3' },
+      { name: 'El Menor', char: 'goleo', voice: 'pana2' },
+      { name: 'Pichón', char: 'chamo', voice: 'pana1' },
+      { name: 'Tuerca', char: 'gian', voice: 'pana3' },
+    ],
+  };
+  const panas: TeamDef = {
+    name: 'Los Panas',
+    short: 'Panas',
+    css: '#f2b233',
+    top: 0xe9b23a,
+    bottom: 0x25355a,
+    control: c1,
+    roster: [
+      { name: 'El Chamo', char: 'chamo', voice: 'pana1' },
+      { name: 'Goleo', char: 'goleo', voice: 'pana2' },
+      { name: 'Gian', char: 'gian', voice: 'pana3' },
+      { name: 'El Catire', char: 'chamo', voice: 'pana1' },
+    ],
+  };
+  return [minas, panas];
+}
+
+export class Game {
+  phase: Phase = 'menu';
+  mode: Mode | 'demo' = 'demo';
+  private teams: [TeamDef, TeamDef] = teamsFor('demo', true);
+  match: MatchState = newMatch();
+  private diff: Difficulty = DIFFICULTY.normal;
+  private rng = new Rng(1);
+  private seed = 1;
+  private sim: PlaySim | null = null;
+  private acc = 0;
+  private simScale = 1;
+  private hitStop = 0;
+  private evIdx = 0;
+  private clock = 0;
+  private timers: Timer[] = [];
+  private paused = false;
+  private view: 'pitcher' | 'batter' = 'batter';
+  private sideKey = '';
+  private lastPitchId: string | undefined;
+  private pitchNo = 0;
+  // pitcheo humano
+  private selected = 'guajiro';
+  private aim = { u: 0, v: 0 };
+  private pull = 0;
+  private side = 0;
+  private ring = 0;
+  private ringDir = 1;
+  private keyPull = false;
+  private clipName = 'pitch_a';
+  private tipsPitch = 0;
+  private tipsBat = 0;
+  // bateo humano
+  private pci = { x: WIN.cx, y: WIN.cy };
+  private pciPulse = 0;
+  private pxPerM = 300;
+  private swung = false;
+  private swingTick = -1;
+  // dos en un telefono
+  private plan: PlanItem[] = [];
+  private planAt = 0;
+  // en linea
+  private net: NetSession | null = null;
+  private netPending: { call: PitchCall; clipAt: number } | null = null;
+  private netResult: NetMsg | null = null;
+  private netSwing: SwingInput | null = null;
+  private awaitingResult = false;
+  private keys = new Set<string>();
+  private tmpV = new THREE.Vector3();
+  private musicFlip = 0;
+  debug = false;
+
+  constructor(
+    private gfx: Gfx,
+    private world: World,
+    private ui: UI,
+    private audio: AudioEngine,
+    private vp: Viewport,
+    private settings: Settings,
+  ) {
+    ui.onPause = () => this.pause();
+    ui.onAnyTap = () => {
+      audio.unlock();
+    };
+    window.addEventListener('keydown', (e) => this.onKey(e, true));
+    window.addEventListener('keyup', (e) => this.onKey(e, false));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.phase !== 'menu' && this.phase !== 'final' && this.mode !== 'online') this.pause();
+      audio.suspend(document.hidden);
+    });
+    this.applyVolumes();
+  }
+
+  // ------------------------------------------------------------- utilidades
+
+  private at(delay: number, fn: () => void): void {
+    this.timers.push({ t: this.clock + delay, fn });
+  }
+
+  private clearTimers(): void {
+    this.timers.length = 0;
+  }
+
+  private applyVolumes(): void {
+    this.audio.setVolumes(this.settings.music, this.settings.sfx, this.settings.voices);
+  }
+
+  private get batTeam(): 0 | 1 {
+    return batting(this.match);
+  }
+
+  private get fldTeam(): 0 | 1 {
+    return fielding(this.match);
+  }
+
+  private isLocalHuman(c: Control): boolean {
+    return c === 'human' || c === 'human2';
+  }
+
+  /** El equipo del jugador local, para decidir si una jugada es buena o mala noticia. */
+  private get myTeam(): 0 | 1 | -1 {
+    if (this.mode === 'cpu') return 1;
+    if (this.mode === 'online') return this.teams[1].control === 'human' ? 1 : 0;
+    return -1;
+  }
+
+  private views(): [TeamView, TeamView] {
+    return [
+      { name: this.teams[0].name, short: this.teams[0].short, color: this.teams[0].css },
+      { name: this.teams[1].name, short: this.teams[1].short, color: this.teams[1].css },
+    ];
+  }
+
+  private updateHud(): void {
+    const pt = this.myTeam === -1 ? this.fldTeam : (this.myTeam as 0 | 1);
+    this.ui.hudUpdate(this.match, this.views(), pt, this.myTeam === -1 ? 'poder ' + this.teams[pt].short : 'poder');
+  }
+
+  private voice(key: string, speaker?: string): void {
+    void this.audio.voice(key, { speaker });
+  }
+
+  /** Grito de uno de los del equipo: se lo pone en la boca a quien le toque. */
+  private shout(keys: string[], team: 0 | 1): void {
+    const ks = keys.filter((k) => this.audio.hasVoice(k));
+    if (!ks.length) return;
+    const k = ks[Math.floor(Math.random() * ks.length)];
+    const roster = this.teams[team].roster;
+    const who = roster[Math.floor(Math.random() * roster.length)];
+    void this.audio.voice(k, { speaker: who.voice });
+  }
+
+  // ------------------------------------------------------------------ menu
+
+  showMenu(): void {
+    this.phase = 'menu';
+    this.mode = 'demo';
+    this.clearTimers();
+    this.sim = null;
+    this.net?.close();
+    this.net = null;
+    this.ui.hudShow(false);
+    this.ui.controlsHide();
+    this.world.reticles.group.visible = false;
+    this.world.cam.go(SHOTS.menu, 1.4);
+    this.audio.tension(0);
+    void this.audio.music(this.audio.musicNames.includes('tema_menu') ? 'tema_menu' : 'duelo_a');
+    void this.audio.ambience('amb_barrio_tarde');
+    // De fondo, un partido de la maquina contra si misma.
+    this.teams = teamsFor('demo', true);
+    this.match = newMatch({ innings: 9 });
+    this.seed = (Math.random() * 1e9) | 0;
+    this.rng = new Rng(this.seed);
+    this.diff = DIFFICULTY.normal;
+    this.sideKey = '';
+    this.setSides();
+    this.at(2.5, () => this.demoPitch());
+    this.ui.menu({
+      onPlay: () => this.ui.setup('cpu', this.settings, (s) => this.start('cpu', s), () => this.ui.closeSheet()),
+      onTwo: () => this.ui.setup('dos', this.settings, (s) => this.start('dos', s), () => this.ui.closeSheet()),
+      onOnline: () => this.openLobby(),
+      onHow: () => this.ui.how(() => this.ui.closeSheet()),
+      onSettings: () => this.openSettings(),
+    });
+  }
+
+  private openSettings(): void {
+    this.ui.settings(
+      this.settings,
+      (s) => {
+        Object.assign(this.settings, s);
+        saveSettings(this.settings);
+        this.applyVolumes();
+      },
+      () => this.ui.closeSheet(),
+      `${this.gfx.info.name} · calidad ${this.gfx.tier.label}`,
+    );
+  }
+
+  private demoPitch(): void {
+    if (this.phase !== 'menu') return;
+    if (this.match.over) {
+      this.match = newMatch({ innings: 9 });
+      this.sideKey = '';
+    }
+    this.setSides();
+    const call = cpuPitch(this.match, this.diff, this.rng, this.lastPitchId);
+    this.startPitch(call, 0, true);
+  }
+
+  // --------------------------------------------------------------- arranque
+
+  start(mode: Mode, s: Settings, opts: { seed?: number; localHome?: boolean; net?: NetSession } = {}): void {
+    Object.assign(this.settings, s);
+    saveSettings(this.settings);
+    this.audio.unlock();
+    this.audio.preload(['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento']);
+    this.mode = mode;
+    this.net = opts.net ?? null;
+    this.teams = teamsFor(mode, opts.localHome ?? true);
+    this.diff = mode === 'cpu' ? DIFFICULTY[this.settings.difficulty] : DIFFICULTY.normal;
+    this.match = newMatch({ innings: this.settings.innings, foulPoncha: this.settings.foulPoncha });
+    this.seed = opts.seed ?? (Math.random() * 1e9) | 0;
+    this.rng = new Rng(this.seed);
+    this.clearTimers();
+    this.sim = null;
+    this.sideKey = '';
+    this.pitchNo = 0;
+    this.plan = [];
+    this.lastPitchId = undefined;
+    this.ui.menuHide();
+    this.ui.closeSheet();
+    this.ui.hudShow(true);
+    this.phase = 'muestra';
+    this.world.cam.go(SHOTS.general, 0);
+    this.setSides();
+    this.updateHud();
+    this.audio.tension(0);
+    void this.audio.music('duelo_a');
+    this.audio.sting('sting_playball');
+    this.ui.banner('¡Play ball!', { sub: `${this.teams[0].name} contra ${this.teams[1].name}`, ms: 2200 });
+    this.voice('play');
+    this.at(0.9, () => this.shout(['epa_chamo'], 1));
+    this.world.cam.go(this.shotForView(), 2.6);
+    this.at(2.7, () => this.nextPitch());
+  }
+
+  private pitcherIdx(team: 0 | 1): number {
+    return Math.floor((this.match.inning - 1) / 2) % this.teams[team].roster.length;
+  }
+
+  private setSides(): void {
+    const m = this.match;
+    const bat = this.batTeam;
+    const key = `${m.inning}:${m.half}:${m.order[bat]}`;
+    if (key === this.sideKey) return;
+    const newHalf = key.split(':').slice(0, 2).join(':') !== this.sideKey.split(':').slice(0, 2).join(':');
+    this.sideKey = key;
+    this.world.setSides(this.teams, bat, m.order[bat], this.pitcherIdx(this.fldTeam));
+    this.plan = [];
+    this.planAt = 0;
+    if (this.phase !== 'menu') {
+      const who = this.teams[bat].roster[m.order[bat] % this.teams[bat].roster.length];
+      this.ui.callout('Al bate: ' + who.name, this.teams[bat].short, 2000);
+      if (/goleo/i.test(who.name)) this.shout(['llego_goleo'], bat);
+      else if (/gian/i.test(who.name)) this.shout(['viene_gian'], bat);
+      else if (newHalf) this.shout(['epa_chamo', 'dale', 'batea'], bat);
+    }
+  }
+
+  private shotForView(): Shot {
+    return this.view === 'pitcher' ? SHOTS.pitcher : SHOTS.bateador;
+  }
+
+  // ---------------------------------------------------------- cada pitcheo
+
+  private nextPitch(): void {
+    if (this.phase === 'menu') return;
+    const m = this.match;
+    if (m.over) return this.finish();
+    this.setSides();
+    this.sim = null;
+    this.evIdx = 0;
+    this.acc = 0;
+    this.simScale = 1;
+    this.swung = false;
+    this.swingTick = -1;
+    this.netSwing = null;
+    this.netResult = null;
+    this.awaitingResult = false;
+    const w = this.world;
+    w.clearRattle();
+    w.pitcherIdle();
+    w.batterIdle();
+    w.hold(w.pitcher);
+    w.fx.trailStop();
+    w.fx.setMarker(null);
+    w.cam.stopTrack();
+    w.cam.setPush(0);
+    this.gfx.post.focusFx.value = 0;
+    this.audio.tension(0.25);
+    this.updateHud();
+
+    const pc = this.teams[this.fldTeam].control;
+    const bc = this.teams[this.batTeam].control;
+    if (this.mode === 'cpu' || this.mode === 'online') this.view = pc === 'human' ? 'pitcher' : 'batter';
+    else this.view = 'batter';
+    this.pci.x = WIN.cx;
+    this.pci.y = WIN.cy;
+
+    if (this.mode === 'dos') return this.nextPitchTwo();
+
+    if (pc === 'human') {
+      this.enterAim();
+    } else {
+      this.phase = 'espera';
+      w.cam.go(SHOTS.bateador, 0.9);
+      if (this.isLocalHuman(bc)) this.enterBat();
+      if (pc === 'cpu') {
+        const call = cpuPitch(m, this.diff, this.rng, this.lastPitchId);
+        this.at(this.rng.range(1.2, 2.2), () => this.startPitch(call, 0));
+      } else if (this.netPending) {
+        const p = this.netPending;
+        this.netPending = null;
+        this.at(0.4, () => this.startPitch(p.call, p.clipAt));
+      } else {
+        this.ui.tip('Tu pana está escogiendo el pitcheo');
+      }
+    }
+  }
+
+  private nextPitchTwo(): void {
+    const w = this.world;
+    const fld = this.fldTeam;
+    const bat = this.batTeam;
+    const pitcherName = this.teams[fld].name;
+    const batterName = this.teams[bat].name;
+    this.phase = 'espera';
+    w.cam.go(SHOTS.bateador, 0.9);
+    const go = () => {
+      this.enterBat();
+      this.at(1.3, () => this.throwPlanned());
+    };
+    if (this.plan.length === 0) {
+      this.ui.controlsHide();
+      w.reticles.group.visible = false;
+      const openPlanner = () =>
+        this.ui.planner({
+          pitches: PITCHES,
+          power: this.match.power[fld],
+          who: pitcherName,
+          batter: batterName,
+          max: 5,
+          onDone: (plan) => {
+            this.plan = plan;
+            this.planAt = 0;
+            this.ui.notice('Pásale el teléfono', `Ahora batea ${batterName}. Cuando lo tengas en la mano, dale.`, 'Listo', () => {
+              this.ui.closeSheet();
+              go();
+            });
+          },
+        });
+      this.ui.notice('Le toca pitchear a ' + pitcherName, `${batterName}: suelta el teléfono y no mires.`, 'Soy el pitcher', openPlanner);
+    } else go();
+  }
+
+  private throwPlanned(): void {
+    if (this.phase !== 'espera' || this.plan.length === 0) return;
+    const it = this.plan[this.planAt % this.plan.length];
+    this.planAt++;
+    let def = PITCH_BY_ID[it.pitchId];
+    if (def.cost > this.match.power[this.fldTeam]) def = PITCH_BY_ID['guajiro'];
+    const k = 0.2 * def.wild * (0.55 + it.effort * 0.6);
+    const call: PitchCall = {
+      pitchId: def.id,
+      aimU: it.u,
+      aimV: it.v,
+      effort: it.effort,
+      errU: this.rng.gauss() * k,
+      errV: this.rng.gauss() * k,
+      errSpeed: this.rng.gauss() * 0.012,
+      seed: mixSeed(this.seed, ++this.pitchNo),
+    };
+    this.pitchNo--;
+    this.startPitch(call, 0);
+  }
+
+  // ------------------------------------------------------- pitcheo humano
+
+  private enterAim(): void {
+    const w = this.world;
+    this.phase = 'apunta';
+    this.pull = 0;
+    this.ring = 0;
+    this.ringDir = 1;
+    if (PITCH_BY_ID[this.selected].cost > this.match.power[this.fldTeam]) this.selected = 'guajiro';
+    w.cam.go(SHOTS.apuntar, 0.8);
+    w.reticles.group.visible = true;
+    w.reticles.zone.visible = false;
+    w.reticles.pci.visible = false;
+    w.reticles.hint.visible = false;
+    w.reticles.aim.visible = true;
+    w.reticles.setAim(this.aim.u, this.aim.v, Math.abs(this.aim.u) <= 1 && Math.abs(this.aim.v) <= 1);
+    this.ui.pitchUI({
+      pitches: PITCHES,
+      power: this.match.power[this.fldTeam],
+      selected: this.selected,
+      onSelect: (id) => {
+        this.selected = id;
+        this.audio.sfx('ui_elegir');
+        this.ui.callout(PITCH_BY_ID[id].name, PITCH_BY_ID[id].blurb, 2200);
+      },
+      onAim: (dx, dy) => this.moveAim(dx, dy),
+      onPadDown: () => this.padDown(),
+      onPadMove: (p, s) => {
+        this.pull = p;
+        this.side = s;
+      },
+      onPadUp: (r) => this.padUp(r),
+    });
+    if (this.tipsPitch < 2) this.ui.tip('Escoge la carta, arrastra para apuntar, hala LANZA y suéltalo cuando el aro cierre');
+    this.tipsPitch++;
+  }
+
+  private moveAim(dx: number, dy: number): void {
+    if (this.phase !== 'apunta' && this.phase !== 'impulso') return;
+    const k = 2.6 / (this.ui.u * 26);
+    this.aim.u = Math.max(-1.8, Math.min(1.8, this.aim.u + dx * k));
+    this.aim.v = Math.max(-1.9, Math.min(1.9, this.aim.v - dy * k));
+    this.world.reticles.setAim(this.aim.u, this.aim.v, Math.abs(this.aim.u) <= 1 && Math.abs(this.aim.v) <= 1);
+  }
+
+  private pitchClip(def: PitchDef): string {
+    const want = def.delivery === 'submarino' ? 'pitch_b' : 'pitch_a';
+    const p = this.world.pitcher;
+    if (p?.has(want)) return want;
+    return p?.has('pitch_a') ? 'pitch_a' : 'pitch_b';
+  }
+
+  private clipTimes(name: string, def: PitchDef): { set: number; peak: number; rel: number } {
+    const meta = this.world.pitcher?.meta(name);
+    const dur = meta?.duration ?? 2.4;
+    const rel = Math.min(dur - 0.15, meta?.events.t_release ?? RELEASE[def.delivery].tRelease);
+    const set = meta?.events.t_set ?? 0.12;
+    const peak = meta?.events.t_leg_peak ?? rel * 0.55;
+    return { set, peak: Math.min(peak, rel - 0.25), rel };
+  }
+
+  private padDown(): void {
+    if (this.phase !== 'apunta') return;
+    this.phase = 'impulso';
+    this.pull = 0;
+    this.ring = 0;
+    this.ringDir = 1;
+    const def = PITCH_BY_ID[this.selected];
+    this.clipName = this.pitchClip(def);
+    const t = this.clipTimes(this.clipName, def);
+    this.world.pitcher?.scrub(this.clipName, t.set, 0.18);
+    this.world.cam.go(SHOTS.pitcher, 0.45);
+    this.ui.tip(null);
+    this.audio.sfx('poder_carga', { gain: 0.5 });
+    this.audio.tension(0.8);
+  }
+
+  private padUp(r: PadRelease): void {
+    if (this.phase !== 'impulso') return;
+    const def = PITCH_BY_ID[this.selected];
+    let effort = r.effort;
+    let gu = r.side;
+    let gv: number;
+    if (r.tap) {
+      // Toque rapido: una chapa suave y sin mucho control.
+      effort = 0.3;
+      gu = this.rng.range(-0.5, 0.5);
+      gv = this.rng.range(-0.5, 0.5);
+    } else {
+      // El aro: soltar antes de que cierre la deja baja, despues la deja alta.
+      const miss = Math.max(0, 0.9 - this.ring) / 0.9;
+      gv = this.ringDir > 0 ? -miss : miss;
+      gu *= 0.6 + effort * 0.6;
+      gv *= 0.6 + effort * 0.6;
+    }
+    const e = humanPitchError(def, this.diff, gu, gv, this.rng);
+    const call: PitchCall = {
+      pitchId: def.id,
+      aimU: this.aim.u,
+      aimV: this.aim.v,
+      effort,
+      errU: e.errU,
+      errV: e.errV,
+      errSpeed: e.errSpeed,
+      seed: mixSeed(this.seed, this.pitchNo + 1),
+    };
+    const clipAt = this.world.pitcher?.clipTime ?? 0;
+    if (!r.tap) {
+      const q = Math.max(Math.abs(gu), Math.abs(gv));
+      this.ui.timing(q < 0.12 ? '¡Clavado!' : q < 0.4 ? 'Bien' : gv < -0.4 ? 'La soltaste antes' : gv > 0.4 ? 'La soltaste tarde' : 'Torcida');
+    }
+    this.net?.send({ t: 'pitch', n: this.pitchNo + 1, call, clipAt });
+    this.startPitch(call, clipAt);
+  }
+
+  // --------------------------------------------------------- bateo humano
+
+  private enterBat(): void {
+    const w = this.world;
+    w.reticles.group.visible = true;
+    w.reticles.aim.visible = false;
+    w.reticles.pci.visible = true;
+    w.reticles.setZoneOpacity(1);
+    w.reticles.setHint(0, 0, 0);
+    w.reticles.setPci(this.pci.x, this.pci.y, false, 0);
+    this.ui.batUI({
+      onMove: (dx, dy) => this.movePci(dx, dy),
+      onHover: (x, y) => this.hoverPci(x, y),
+      onSwing: (power) => this.swing(power),
+    });
+    if (this.tipsBat < 2) this.ui.tip('Arrastra para poner la mira donde viene la chapa y toca BATEA cuando llegue');
+    this.tipsBat++;
+  }
+
+  private measurePx(): void {
+    const cam = this.gfx.camera;
+    cam.updateMatrixWorld();
+    const a = this.tmpV.set(WIN.cx - 0.5, WIN.cy, FIELD.contactZ).project(cam).x;
+    const b = this.tmpV.set(WIN.cx + 0.5, WIN.cy, FIELD.contactZ).project(cam).x;
+    this.pxPerM = Math.max(40, Math.abs(b - a) * 0.5 * this.vp.w);
+  }
+
+  private clampPci(): void {
+    this.pci.x = Math.max(WIN.cx - WIN.hw - 0.34, Math.min(WIN.cx + WIN.hw + 0.34, this.pci.x));
+    this.pci.y = Math.max(WIN.cy - WIN.hh - 0.34, Math.min(WIN.cy + WIN.hh + 0.4, this.pci.y));
+  }
+
+  private movePci(dx: number, dy: number): void {
+    this.measurePx();
+    const k = 1.75 / this.pxPerM;
+    this.pci.x += dx * k;
+    this.pci.y -= dy * k;
+    this.clampPci();
+  }
+
+  private hoverPci(x: number, y: number): void {
+    const cam = this.gfx.camera;
+    const ndc = this.tmpV.set((x / this.vp.w) * 2 - 1, -((y / this.vp.h) * 2 - 1), 0.5).unproject(cam);
+    const dir = ndc.sub(cam.position).normalize();
+    if (Math.abs(dir.z) < 1e-4) return;
+    const t = (FIELD.contactZ - cam.position.z) / dir.z;
+    if (t <= 0) return;
+    this.pci.x = cam.position.x + dir.x * t;
+    this.pci.y = cam.position.y + dir.y * t;
+    this.clampPci();
+  }
+
+  private swing(power: boolean): void {
+    const sim = this.sim;
+    if (!sim || this.phase !== 'vivo' || this.swung) return;
+    if (!this.isLocalHuman(this.teams[this.batTeam].control)) return;
+    const input = sim.swingNow(this.pci.x, this.pci.y, power);
+    if (!input) return;
+    this.swung = true;
+    this.swingTick = input.tick;
+    this.pciPulse = 1;
+    this.net?.send({ t: 'swing', n: this.pitchNo, input });
+  }
+
+  // ------------------------------------------------------------ el pitcheo
+
+  private startPitch(call: PitchCall, clipAt: number, demo = false): void {
+    const w = this.world;
+    const m = this.match;
+    const def = PITCH_BY_ID[call.pitchId] ?? PITCH_BY_ID['guajiro'];
+    this.pitchNo++;
+    this.lastPitchId = def.id;
+    spendPower(m, this.fldTeam, def.cost);
+    this.clipName = this.pitchClip(def);
+    const times = this.clipTimes(this.clipName, def);
+    const start = Math.max(0, Math.min(times.rel - 0.25, clipAt));
+    const tRelease = times.rel - start;
+    // Punto de salida: el de la captura si es creible, si no el de la tabla.
+    let release = RELEASE[def.delivery].pos;
+    const rp = w.pitcher?.meta(this.clipName)?.vectors.release_pos;
+    if (rp && Math.abs(rp[0]) < 1.3 && rp[1] > 0.25 && rp[1] < 2.3 && rp[2] > 0.2 && rp[2] < 2.2) {
+      release = { x: rp[0], y: rp[1], z: FIELD.rubberZ + rp[2] };
+    }
+    const bc = this.teams[this.batTeam].control;
+    const pc = this.teams[this.fldTeam].control;
+    const humanBat = this.isLocalHuman(bc) || bc === 'remote';
+    const d = this.diff;
+    const fieldSkill = pc === 'cpu' && this.mode === 'cpu' ? d.cpuFieldSkill : this.mode === 'cpu' ? d.myFieldSkill : 0.8;
+    const sim = new PlaySim({
+      stage: w.stage.geom,
+      call,
+      fielders: defaultFielders(fieldSkill),
+      batR: humanBat ? d.batR : d.cpuBatR,
+      timingAssist: humanBat ? d.timingAssist : 0,
+      tRelease,
+      release,
+    });
+    this.sim = sim;
+    this.evIdx = 0;
+    this.acc = 0;
+    this.phase = 'vivo';
+    this.swung = false;
+    if (bc === 'cpu') {
+      const sw = cpuSwing(sim.launch, m, d, this.rng, sim.tRelease);
+      if (sw) sim.queueSwing(sw);
+    }
+    if (this.netSwing && bc === 'remote') sim.queueSwing(this.netSwing);
+    // El pitcher arranca o sigue su impulso.
+    const p = w.pitcher;
+    if (p) {
+      if (p.currentName === this.clipName && clipAt > 0) p.resume(1);
+      else w.play(p, this.clipName, { at: start, fade: 0.16 });
+      p.face.set('concentrado');
+      p.lookAt(this.tmpV.set(0, 0.8, 1.2), 0.9);
+    }
+    w.hold(p);
+    this.at(Math.max(0, tRelease - 0.3), () => p?.face.set('esfuerzo', 0.75, 'concentrado'));
+    this.ui.tip(null);
+    this.ui.padState(0, '');
+    if (!demo) {
+      this.audio.tension(0.9);
+      this.updateHud();
+    }
+    if (this.view === 'pitcher' && !demo) {
+      this.ui.controlsHide();
+      w.reticles.aim.visible = true;
+      w.cam.go(SHOTS.pitcher, 0.4);
+      this.ui.callout(def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 2000);
+      const who = this.teams[this.fldTeam].roster[this.pitcherIdx(this.fldTeam) % this.teams[this.fldTeam].roster.length];
+      void this.audio.voice('pitch_' + def.id, { speaker: who.voice });
+    } else if (!demo) {
+      w.cam.go(SHOTS.bateadorFoco, Math.max(0.5, tRelease));
+    }
+  }
+
+  private onSimEvent(e: SimEvent, demo: boolean): void {
+    const w = this.world;
+    const sim = this.sim!;
+    const def = sim.launch.def;
+    const g = demo ? 0.35 : 1;
+    switch (e.type) {
+      case 'suelta': {
+        w.hold(null);
+        w.fx.trailStart(def.color);
+        this.audio.sfx('lanzamiento', { gain: g });
+        if (def.cost > 0) this.audio.sfx('poder_' + def.power, { gain: g * 0.9 });
+        // El bateador carga cuando ve salir la chapa.
+        const b = w.batter;
+        if (b && !sim.swing) {
+          const name = this.swingClip(false);
+          const meta = b.meta(name);
+          const tSwing = meta?.events.t_swing_start;
+          if (tSwing !== undefined && tSwing > 0.2) {
+            w.play(b, name, { fade: 0.12, at: Math.max(0, tSwing - Math.min(tSwing, sim.launch.tToPlate * 0.8)) });
+            this.at(Math.min(tSwing, sim.launch.tToPlate * 0.8) - 0.02, () => {
+              if (this.sim === sim && !sim.swing && b.currentName === name) b.scrub(name, tSwing, 0);
+            });
+          }
+        }
+        if (this.view === 'pitcher' && !demo) w.cam.go(shot(0.34, 1.6, -9.4, 0, 0.72, 1.2, 23, 10.5, 30, 0.7), sim.launch.tToPlate * 1.1);
+        if (this.view === 'batter' && !demo) this.measurePx();
+        break;
+      }
+      case 'swing': {
+        const power = !!sim.swing?.power;
+        this.audio.sfx(power ? 'swing_fuerte' : 'swing', { gain: g });
+        const b = w.batter;
+        if (b) {
+          const name = this.swingClip(power);
+          const meta = b.meta(name);
+          const t0 = meta?.events.t_swing_start ?? (meta ? meta.duration * 0.42 : 0.5);
+          const tc = meta?.events.t_contact ?? t0 + 0.16;
+          const T = sim.swing?.T ?? 0.15;
+          w.play(b, name, { fade: 0.05, at: t0, speed: Math.max(0.4, (tc - t0) / T) });
+          this.at(T * 1.05, () => b.setSpeed(1));
+          b.face.set('esfuerzo', 0.5, 'concentrado');
+        }
+        break;
+      }
+      case 'abanico': {
+        if (this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control) && !demo) {
+          const ideal = sim.idealSwingTick(!!sim.swing?.power);
+          const ms = (this.swingTick - ideal) * DT * 1000;
+          const dy = this.pci.y - sim.launch.cross.y;
+          const dx = this.pci.x - sim.launch.cross.x;
+          const txt = ms < -45 ? 'Muy temprano' : ms > 45 ? 'Muy tarde' : Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 'Le pasaste por arriba' : 'Le pasaste por abajo') : 'Lejos de la chapa';
+          this.ui.timing(txt, 1100);
+        }
+        break;
+      }
+      case 'contacto': {
+        const c = e.contact!;
+        const clean = c.quality > 0.62;
+        this.audio.sfx(clean ? 'hit_clean' : c.quality > 0.3 ? 'hit_weak' : 'hit_foul', { gain: g * (0.8 + c.quality * 0.4) });
+        w.fx.spark(e.p!, { x: sim.chapa.v.x, y: sim.chapa.v.y, z: sim.chapa.v.z }, c.quality);
+        w.fx.trailStart(clean ? 0xfff2c0 : 0xd8d2c4);
+        if (!demo) {
+          this.hitStop = clean ? 0.085 : 0.03;
+          w.cam.impact(0.35 + c.quality * 0.8);
+          this.gfx.post.flash.value = clean ? 0.3 : 0.1;
+          this.audio.tension(0);
+          if (clean) this.shout(['batazo', 'epa_chamo'], this.batTeam);
+          if (this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control)) {
+            const ms = c.timing * 1000;
+            this.ui.timing(Math.abs(ms) < 9 ? '¡Perfecto!' : ms < -28 ? 'Adelantado' : ms > 28 ? 'Atrasado' : ms < 0 ? 'Un pelo adelantado' : 'Un pelo atrasado', 1100);
+          }
+          // La camara se despega y sigue la chapa.
+          const follow = this.view === 'batter' ? new THREE.Vector3(0.9, 2.5, 4.2) : new THREE.Vector3(2.6, 3.3, -5.5);
+          w.cam.track(w.chapa.pos, follow, 34);
+          this.ui.controlsHide();
+          w.reticles.group.visible = false;
+          this.gfx.post.focusFx.value = 0;
+        }
+        w.pitcher?.lookAt(w.chapa.pos, 1);
+        w.batter?.lookAt(w.chapa.pos, 1);
+        for (const a of w.bench) a.lookAt(w.chapa.pos, 0.9);
+        break;
+      }
+      case 'gavera': {
+        this.audio.sfx(e.adentro ? 'chapa_gavera' : 'chapa_gavera_borde', { gain: g });
+        w.gavera.hit(e.adentro ? 0.9 : 0.6);
+        w.fx.puff(e.p!, [0.95, 0.85, 0.6], e.adentro ? 1 : 0.6);
+        w.fx.trailStop();
+        if (e.adentro) w.startRattle(e.p!);
+        if (!demo) w.cam.impact(0.25);
+        break;
+      }
+      case 'impacto': {
+        const k = e.impact!;
+        const loud = Math.min(1, 0.25 + k.speed / 18) * g;
+        const pan = Math.max(-1, Math.min(1, k.p.x / 4));
+        if (k.kind === 'piso' || k.kind === 'acera') {
+          this.audio.sfx('chapa_piso', { gain: loud, pan });
+          if (k.speed > 2) w.fx.dust(k.p, Math.min(1.2, k.speed / 9));
+        } else if (k.kind === 'carro') {
+          this.audio.sfx(this.audio.has('chapa_carro') ? 'chapa_carro' : 'chapa_gavera_borde', { gain: loud, pan });
+          w.fx.puff(k.p, [1, 0.9, 0.7]);
+        } else if (k.kind === 'techo') {
+          this.audio.sfx(this.audio.has('chapa_techo') ? 'chapa_techo' : 'chapa_gavera_borde', { gain: loud, pan, rate: 0.8 });
+        } else {
+          this.audio.sfx(this.audio.has('chapa_pared') ? 'chapa_pared' : 'chapa_piso', { gain: loud, pan, rate: 1.15 });
+          if (k.speed > 3) w.fx.puff(k.p, [0.85, 0.8, 0.74], 0.7);
+        }
+        break;
+      }
+      case 'atrapada':
+        this.audio.sfx(this.audio.has('atrapada') ? 'atrapada' : 'chapa_gavera_borde', { gain: g });
+        if (!demo) this.shout(['atrapada', 'mio'], this.fldTeam);
+        break;
+      case 'se_cayo':
+        if (!demo) this.shout(['error', 'casi'], this.batTeam);
+        break;
+      case 'fildeada':
+        this.audio.sfx(this.audio.has('fildeada') ? 'fildeada' : 'chapa_piso', { gain: g * 0.6 });
+        break;
+      case 'alarma':
+        this.audio.sfx('alarma_carro', { gain: g });
+        break;
+      case 'zapatos':
+        this.audio.sfx(this.audio.has('zapatos') ? 'zapatos' : 'chapa_gavera', { gain: g });
+        break;
+      default:
+        break;
+    }
+  }
+
+  private swingClip(power: boolean): string {
+    const b = this.world.batter;
+    const want = power ? 'bat_swing_a' : 'bat_swing_b';
+    if (b?.has(want)) return want;
+    return b?.has('bat_swing_a') ? 'bat_swing_a' : 'bat_swing_b';
+  }
+
+  // --------------------------------------------------------- el resultado
+
+  private resolve(): void {
+    const sim = this.sim!;
+    let o = sim.outcome!;
+    const bc = this.teams[this.batTeam].control;
+    if (this.mode === 'online') {
+      if (bc === 'human') {
+        // Yo batee: mi resultado manda.
+        this.net?.send({ t: 'result', n: this.pitchNo, type: o.type, bases: o.bases, swing: this.swingTick >= 0 ? { tick: this.swingTick, aimX: this.pci.x, aimY: this.pci.y, power: !!sim.swing?.power } : null });
+      } else {
+        if (!this.netResult) {
+          this.awaitingResult = true;
+          return;
+        }
+        if (this.netResult.type !== o.type || this.netResult.bases !== o.bases) o = { ...o, type: this.netResult.type!, bases: this.netResult.bases! };
+      }
+    }
+    this.awaitingResult = false;
+    this.present(o);
+  }
+
+  private present(o: Outcome): void {
+    const sim = this.sim!;
+    const m = this.match;
+    const w = this.world;
+    const bat = this.batTeam;
+    const fld = this.fldTeam;
+    const def = sim.launch.def;
+    const wasView = this.view;
+    const evs: RuleEvent[] = applyOutcome(m, o);
+    const has = (t: string) => evs.some((e) => e.type === t);
+    const runs = evs.filter((e) => e.type === 'carrera').reduce((s, e) => s + (e.n ?? 1), 0);
+    this.phase = 'muestra';
+    this.ui.controlsHide();
+    w.reticles.group.visible = false;
+    this.gfx.post.focusFx.value = 0;
+    this.audio.tension(0);
+    this.updateHud();
+    const my = this.myTeam;
+    const goodFor = (team: 0 | 1): 'bueno' | 'malo' => (my === -1 || my === team ? 'bueno' : 'malo');
+    let hold = 1.4;
+    const react = (pitcherClip: string, pitcherFace: Parameters<NonNullable<typeof w.pitcher>['face']['set']>[0], batterClip: string, batterFace: Parameters<NonNullable<typeof w.pitcher>['face']['set']>[0]) => {
+      if (w.pitcher) {
+        w.play(w.pitcher, pitcherClip, { fade: 0.2 });
+        w.pitcher.face.set(pitcherFace, 2.4);
+      }
+      if (w.batter) {
+        w.play(w.batter, batterClip, { fade: 0.2 });
+        w.batter.face.set(batterFace, 2.4);
+      }
+    };
+    const benchDo = (clip: string, face: 'sonrisa' | 'pena' | 'grito') => {
+      w.bench.forEach((a, i) => {
+        this.at(i * 0.12, () => {
+          w.play(a, clip, { fade: 0.2 });
+          a.face.set(face, 2.2);
+        });
+      });
+    };
+    const fieldDo = (clip: string, face: 'sonrisa' | 'pena' | 'grito') => {
+      w.fielders.forEach((a, i) => {
+        this.at(0.1 + i * 0.1, () => {
+          w.play(a, clip, { fade: 0.25 });
+          a.face.set(face, 2);
+        });
+      });
+    };
+    const cutTo = (who: 'pitcher' | 'batter', delay: number, len: number) => {
+      const a = who === 'pitcher' ? w.pitcher : w.batter;
+      if (!a) return;
+      this.at(delay, () => {
+        const head = a.headPoint(new THREE.Vector3());
+        const facing = a.root.rotation.y;
+        w.cam.stopTrack();
+        w.cam.go(closeUp(head, facing, who === 'pitcher' ? 0.55 : -0.5, 2.3, 19), 0);
+        w.cam.setPush(0.6);
+        a.lookAt(w.gfx.camera.position, 0.5);
+      });
+      this.at(delay + len, () => w.cam.setPush(0));
+    };
+
+    switch (o.type) {
+      case 'strike_cantado':
+      case 'strike_abanicado': {
+        if (has('ponche')) {
+          this.ui.banner('¡Ponchao!', { kind: goodFor(fld), size: 'grande', sub: o.type === 'strike_abanicado' ? 'abanicando' : 'se quedó mirando', ms: 1900 });
+          this.voice('ponche', 'narrador');
+          this.audio.sting('sting_ponche');
+          react('react_ponche', 'burla', 'react_ponche_bat', 'pena');
+          this.at(0.8, () => this.shout(['tomate_otra', 'chupalo', 'burla_bate'], fld));
+          fieldDo('cheer', 'sonrisa');
+          benchDo('lament', 'pena');
+          cutTo('pitcher', 0.55, 1.7);
+          hold = 2.7;
+        } else {
+          this.ui.banner('¡Strike!', { kind: goodFor(fld), sub: o.type === 'strike_abanicado' ? 'abanicó' : o.adentro ? 'adentro de la gavera' : 'le pegó a la gavera', ms: 1100 });
+          this.voice('strike', 'narrador');
+          react('react_strike', 'sonrisa', o.type === 'strike_abanicado' ? 'react_strike_bat' : 'bat_take', o.type === 'strike_abanicado' ? 'rabia' : 'concentrado');
+          hold = 1.5;
+        }
+        break;
+      }
+      case 'bola': {
+        if (has('base_bolas')) {
+          this.ui.banner('Base por bolas', { kind: goodFor(bat), size: 'chico', ms: 1500 });
+          this.voice('base_bolas', 'narrador');
+          react('react_hit', 'rabia', 'cheer', 'sonrisa');
+          hold = 2.0;
+        } else {
+          this.ui.banner('Bola', { kind: goodFor(bat), size: 'chico', sub: `${m.balls} y ${m.strikes}`, ms: 950 });
+          this.voice('bola', 'narrador');
+          if (w.batter) w.play(w.batter, 'bat_take', { fade: 0.2 });
+          hold = 1.3;
+        }
+        break;
+      }
+      case 'foul': {
+        this.ui.banner('Foul', { kind: has('ponche') ? goodFor(fld) : 'bueno', size: 'chico', sub: has('ponche') ? 'y ponchado' : '', ms: 1000 });
+        this.voice(has('ponche') ? 'ponche' : 'foul', 'narrador');
+        hold = has('ponche') ? 2.0 : 1.4;
+        break;
+      }
+      case 'golpeado': {
+        this.ui.banner('¡Golpeado!', { kind: goodFor(bat), size: 'chico', sub: 'toma tu base', ms: 1500 });
+        react('react_hit', 'pena', 'lament', 'rabia');
+        hold = 2.0;
+        break;
+      }
+      case 'out_fly':
+      case 'out_rolin':
+      case 'out_techo': {
+        const sub = o.type === 'out_fly' ? 'atrapada de aire' : o.type === 'out_rolin' ? 'rolin recogido' : 'se embarcó en el techo';
+        this.ui.banner('¡Out!', { kind: goodFor(fld), sub, ms: 1500 });
+        this.voice(o.type === 'out_rolin' && this.audio.hasVoice('rolin') ? 'rolin' : 'out', 'narrador');
+        this.audio.sting('sting_out', 0.8);
+        react('react_strike', 'sonrisa', 'react_strike_bat', 'rabia');
+        benchDo('lament', 'pena');
+        hold = 2.1;
+        break;
+      }
+      case 'hit': {
+        const word = o.bases === 1 ? '¡Hit!' : o.bases === 2 ? '¡Doble!' : '¡Triple!';
+        const sub = o.carro ? '¡le dio al carro!' : o.metros ? `${Math.round(o.metros)} metros` : '';
+        this.ui.banner(word, { kind: goodFor(bat), sub, ms: 1700 });
+        this.voice(o.bases === 1 ? 'hit' : o.bases === 2 ? 'doble' : 'triple', 'narrador');
+        if (o.carro) this.at(0.7, () => this.voice('carro'));
+        this.audio.sting('sting_hit', 0.8);
+        react('react_hit', 'rabia', 'react_hit_bat', 'sonrisa');
+        benchDo('cheer', 'grito');
+        hold = 2.4;
+        break;
+      }
+      case 'jonron': {
+        this.ui.banner('¡Jonrón!', { kind: goodFor(bat), size: 'grande', sub: o.zapatos ? '¡le dio a los zapatos del cable!' : o.metros ? `${Math.round(o.metros)} metros` : 'la botó', ms: 2600 });
+        this.voice('jonron', 'narrador');
+        this.at(1.0, () => this.shout(['la_boto', 'chupalo', 'epa_chamo'], bat));
+        this.audio.sting('sting_jonron');
+        react('react_jonron_contra', 'pena', 'react_jonron', 'grito');
+        benchDo('cheer', 'grito');
+        fieldDo('lament', 'pena');
+        cutTo('batter', 1.3, 2.0);
+        this.gfx.post.flash.value = 0.5;
+        hold = 3.6;
+        break;
+      }
+    }
+    if (has('out') && !o.type.startsWith('out') && !has('ponche')) hold = Math.max(hold, 1.6);
+    if (runs > 0) {
+      this.at(Math.min(1.0, hold * 0.5), () => {
+        this.ui.toast(`${runs === 1 ? 'Una carrera' : runs + ' carreras'} para ${this.teams[bat].name}`, 2400);
+        this.voice('carrera', 'narrador');
+      });
+    }
+    // El que bateaba ve despues que pitcheo era.
+    if (wasView === 'batter' && this.mode !== 'demo') this.ui.callout('Era ' + def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 1900);
+    if (has('fin')) {
+      this.at(hold + 0.3, () => this.finish());
+      return;
+    }
+    if (has('cambio')) {
+      this.at(hold, () => {
+        this.ui.banner('Cambio', { size: 'chico', sub: inningLabel(m), ms: 1700 });
+        this.voice('cambio', 'narrador');
+        this.audio.sting('sting_inning', 0.7);
+        w.cam.stopTrack();
+        w.cam.go(SHOTS.general, 0.9);
+        this.musicFlip++;
+        void this.audio.music(this.musicFlip % 2 ? 'duelo_b' : 'duelo_a', 2);
+      });
+      hold += 2.0;
+    }
+    this.at(hold, () => this.nextPitch());
+  }
+
+  private finish(): void {
+    const m = this.match;
+    this.phase = 'final';
+    this.clearTimers();
+    this.ui.controlsHide();
+    this.world.reticles.group.visible = false;
+    this.world.cam.stopTrack();
+    this.world.cam.go(SHOTS.general, 1.5);
+    const my = this.myTeam;
+    let msg: string;
+    if (m.winner === -1) msg = 'Empate';
+    else if (my === -1) msg = `Ganaron ${this.teams[m.winner].name}`;
+    else msg = m.winner === my ? '¡Ganaste!' : 'Perdiste, pana';
+    this.audio.sting(my !== -1 && m.winner !== my && m.winner !== -1 ? 'sting_derrota' : 'sting_victoria');
+    this.voice('fin', 'narrador');
+    this.world.everyone().forEach((a) => {
+      const team = this.teams[0].roster.includes(a.root.userData.player) ? 0 : 1;
+      const won = m.winner === team;
+      this.world.play(a, won ? 'cheer' : 'lament', { fade: 0.3 });
+      a.face.set(won ? 'grito' : 'pena', 6);
+    });
+    const mode = this.mode;
+    this.net?.send({ t: 'bye' });
+    this.at(1.6, () =>
+      this.ui.final(m, this.views(), msg, {
+        onAgain: () => {
+          if (mode === 'online' || mode === 'demo') this.showMenu();
+          else this.start(mode, this.settings);
+        },
+        onExit: () => this.showMenu(),
+      }),
+    );
+  }
+
+  // ------------------------------------------------------------------ pausa
+
+  pause(): void {
+    if (this.paused || this.phase === 'menu' || this.phase === 'final') return;
+    if (this.ui.sheetOpen) return;
+    this.paused = true;
+    this.audio.tension(1);
+    this.ui.pause({
+      onResume: () => this.resume(),
+      onRestart: () => {
+        this.resume();
+        if (this.mode === 'online' || this.mode === 'demo') this.showMenu();
+        else this.start(this.mode, this.settings);
+      },
+      onExit: () => {
+        this.resume();
+        this.showMenu();
+      },
+      onSettings: () =>
+        this.ui.settings(
+          this.settings,
+          (s) => {
+            Object.assign(this.settings, s);
+            saveSettings(this.settings);
+            this.applyVolumes();
+          },
+          () => {
+            this.paused = false;
+            this.ui.closeSheet();
+            this.pause();
+          },
+          `${this.gfx.info.name} · calidad ${this.gfx.tier.label}`,
+        ),
+      onHow: () =>
+        this.ui.how(() => {
+          this.paused = false;
+          this.ui.closeSheet();
+          this.pause();
+        }),
+    });
+  }
+
+  private resume(): void {
+    this.paused = false;
+    this.ui.closeSheet();
+    this.audio.tension(this.phase === 'vivo' ? 0.9 : 0.25);
+  }
+
+  // ------------------------------------------------------------- en linea
+
+  private openLobby(): void {
+    void import('../net/session').then(({ openLobby }) => {
+      openLobby(this.ui, this.settings, {
+        onStart: (net, seed, localHome, cfg) => {
+          net.onMessage = (msg) => this.onNet(msg);
+          net.onClose = () => {
+            if (this.mode === 'online' && this.phase !== 'final' && this.phase !== 'menu') {
+              this.ui.notice('Se cayó la conexión', 'Tu pana se desconectó o se fue la señal.', 'Al menú', () => this.showMenu());
+            }
+          };
+          this.start('online', { ...this.settings, innings: cfg.innings, foulPoncha: cfg.foulPoncha }, { seed, localHome, net });
+        },
+        onBack: () => this.ui.closeSheet(),
+      });
+    });
+  }
+
+  private onNet(msg: NetMsg): void {
+    if (this.mode !== 'online') return;
+    if (msg.t === 'pitch' && msg.call) {
+      if (this.phase === 'espera' && !this.sim) {
+        this.ui.tip(null);
+        this.startPitch(msg.call, msg.clipAt ?? 0);
+      } else this.netPending = { call: msg.call, clipAt: msg.clipAt ?? 0 };
+    } else if (msg.t === 'swing' && msg.input) {
+      this.netSwing = msg.input;
+      const sim = this.sim;
+      if (sim && this.phase === 'vivo' && !sim.swing) {
+        if (sim.tick <= msg.input.tick) sim.queueSwing(msg.input);
+        else this.rewindWithSwing(msg.input);
+      }
+    } else if (msg.t === 'result') {
+      this.netResult = msg;
+      const sim = this.sim;
+      if (sim && msg.swing && !sim.swing && !this.netSwing) this.rewindWithSwing(msg.swing);
+      if (this.awaitingResult) this.resolve();
+    } else if (msg.t === 'bye') {
+      /* el otro termino */
+    }
+  }
+
+  /** El swing del otro llego tarde: se rehace la jugada hasta el instante actual con el swing puesto. */
+  private rewindWithSwing(input: SwingInput): void {
+    const old = this.sim;
+    if (!old) return;
+    const sim = new PlaySim(old.cfg);
+    sim.queueSwing(input);
+    const until = old.tick;
+    while (sim.tick < until && sim.phase !== 'listo') sim.step();
+    this.sim = sim;
+    this.netSwing = input;
+    // Solo se presentan los eventos nuevos desde el swing.
+    this.evIdx = sim.events.findIndex((e) => e.tick >= input.tick && e.type !== 'suelta');
+    if (this.evIdx < 0) this.evIdx = sim.events.length;
+  }
+
+  // ----------------------------------------------------------------- teclas
+
+  private onKey(e: KeyboardEvent, down: boolean): void {
+    const k = e.key.toLowerCase();
+    if (down) this.keys.add(k);
+    else this.keys.delete(k);
+    if (down && e.repeat) return;
+    if (down && k === 'escape') {
+      if (this.paused) this.resume();
+      else this.pause();
+      return;
+    }
+    if (down && k === 'f3') {
+      this.debug = !this.debug;
+      if (!this.debug) this.ui.debug(null);
+    }
+    if (this.paused || this.ui.sheetOpen) return;
+    if (this.phase === 'apunta' || this.phase === 'impulso') {
+      if (down && (k === ' ' || k === 'enter')) {
+        e.preventDefault();
+        if (this.phase === 'apunta') {
+          this.keyPull = true;
+          this.padDown();
+        }
+      } else if (!down && (k === ' ' || k === 'enter') && this.keyPull) {
+        this.keyPull = false;
+        this.padUp({ effort: this.pull, side: 0, tap: this.pull < 0.12 });
+      } else if (down && this.phase === 'apunta' && (k === 'q' || k === 'e')) {
+        const usable = PITCHES.filter((p) => p.cost <= this.match.power[this.fldTeam]);
+        const i = usable.findIndex((p) => p.id === this.selected);
+        this.selected = usable[(i + (k === 'e' ? 1 : usable.length - 1)) % usable.length].id;
+        this.enterAim();
+        this.ui.callout(PITCH_BY_ID[this.selected].name, PITCH_BY_ID[this.selected].blurb, 1800);
+      }
+    } else if (this.phase === 'vivo' || this.phase === 'espera') {
+      if (down && (k === ' ' || k === 'z')) {
+        e.preventDefault();
+        this.swing(false);
+      } else if (down && k === 'x') this.swing(true);
+    }
+  }
+
+  private keyAim(dt: number): void {
+    const K = this.keys;
+    const dx = (K.has('arrowright') || K.has('d') ? 1 : 0) - (K.has('arrowleft') || K.has('a') ? 1 : 0);
+    const dy = (K.has('arrowdown') || K.has('s') ? 1 : 0) - (K.has('arrowup') || K.has('w') ? 1 : 0);
+    if (!dx && !dy) return;
+    const px = this.ui.u * 30 * dt;
+    if (this.phase === 'apunta' || this.phase === 'impulso') this.moveAim(dx * px, dy * px);
+    else if (this.view === 'batter') this.movePci(dx * px * 2.2, dy * px * 2.2);
+  }
+
+  // -------------------------------------------------------------- por cuadro
+
+  frame(dtReal: number): void {
+    const w = this.world;
+    const dt = this.paused ? 0 : dtReal;
+    this.clock += dt;
+    if (!this.paused) {
+      // Temporizadores.
+      for (let i = 0; i < this.timers.length; ) {
+        if (this.timers[i].t <= this.clock) {
+          const fn = this.timers[i].fn;
+          this.timers.splice(i, 1);
+          fn();
+        } else i++;
+      }
+      this.keyAim(dt);
+      this.stepPitchHold(dt);
+      this.stepSim(dt);
+    }
+    const post = this.gfx.post;
+    post.flash.value = Math.max(0, post.flash.value - dtReal * 2.6);
+    this.audio.update();
+    w.update(dt, this.simScale, this.audio.level, this.audio.speaker);
+    if (this.debug) {
+      const s = this.sim;
+      this.ui.debug(
+        `${this.gfx.info.name}\n${this.gfx.tier.label} x${this.gfx.renderScale.toFixed(2)} ${this.gfx.pixelSize.join('x')}\nfase ${this.phase} sim ${s ? s.phase + ' t' + s.tick : '-'}\nvista ${this.view} escala ${this.simScale.toFixed(2)}`,
+      );
+    }
+  }
+
+  private stepPitchHold(dt: number): void {
+    if (this.phase !== 'impulso') return;
+    const def = PITCH_BY_ID[this.selected];
+    if (this.keyPull) this.pull = Math.min(1, this.pull + dt * 1.25);
+    const t = this.clipTimes(this.clipName, def);
+    const p = this.world.pitcher;
+    if (p) {
+      const target = t.set + (t.peak - t.set) * this.pull;
+      p.clipTime += (target - p.clipTime) * Math.min(1, dt * 10);
+    }
+    // El aro va y viene; con mas brazo va mas rapido.
+    const period = 1.05 - 0.5 * this.pull;
+    this.ring += (this.ringDir * dt) / period;
+    if (this.ring >= 1) {
+      this.ring = 1;
+      this.ringDir = -1;
+    } else if (this.ring <= 0) {
+      this.ring = 0;
+      this.ringDir = 1;
+    }
+    this.ui.padState(this.ring * 100, this.ring > 0.9 ? '¡ya!' : this.pull < 0.15 ? 'hala hacia abajo' : this.pull > 0.85 ? 'a fondo' : 'suelta cuando cierre');
+    this.world.cam.setPush(this.pull * 0.6);
+  }
+
+  private stepSim(dt: number): void {
+    const sim = this.sim;
+    const w = this.world;
+    const demo = this.phase === 'menu';
+    if (!sim || (this.phase !== 'vivo' && this.phase !== 'menu' && this.phase !== 'muestra')) {
+      w.syncPlay(null, 0, dt);
+      if (this.batterWaiting()) this.syncWaitingBat(dt);
+      return;
+    }
+    const bc = this.teams[this.batTeam].control;
+    const localBat = this.isLocalHuman(bc) && this.view === 'batter' && !demo;
+    let scale = 1;
+    let prog = 0;
+    if (sim.phase === 'vuelo' && !sim.contact) {
+      prog = sim.flightTime / Math.max(0.05, sim.launch.tToPlate);
+      if (localBat && !sim.swing && prog > 0.3 && prog < 1.08) scale = this.diff.slowmo;
+    }
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      scale = 0.03;
+    }
+    this.simScale += (scale - this.simScale) * Math.min(1, dt * 16);
+    if (sim.phase !== 'listo') {
+      this.acc += dt * this.simScale;
+      let guard = 0;
+      while (this.acc >= DT && guard++ < 60) {
+        sim.step();
+        this.acc -= DT;
+        if (simDone(sim)) break;
+      }
+      if (guard >= 60) this.acc = 0;
+    }
+    while (this.evIdx < sim.events.length) this.onSimEvent(sim.events[this.evIdx++], demo);
+    w.syncPlay(sim, this.acc / DT, dt);
+
+    // Mira del bateador, pista y ayuda.
+    if (localBat && sim.phase !== 'en_juego' && sim.phase !== 'listo') {
+      const c = sim.chapa;
+      let hint: { x: number; y: number } | null = null;
+      if (c.mode === 'air' && c.v.z > 0.5 && c.p.z < FIELD.contactZ) {
+        // Por donde cruzaria si siguiera derecho desde aqui: asi los pitcheos que quiebran enganan.
+        const t = (FIELD.contactZ - c.p.z) / c.v.z;
+        hint = { x: c.p.x + c.v.x * t, y: c.p.y + c.v.y * t - 0.5 * GRAVITY * 0.45 * t * t };
+      }
+      const start = this.diff.id === 'facil' ? 0.15 : this.diff.id === 'normal' ? 0.4 : 0.68;
+      if (hint && this.settings.rastro && prog > start) {
+        w.reticles.setHint(hint.x, hint.y, Math.min(0.9, (prog - start) * 3));
+      } else w.reticles.setHint(0, 0, 0);
+      if (hint && !sim.swing) {
+        const k = this.diff.aimAssist * Math.min(1, prog * 1.4) * dt * 7;
+        this.pci.x += (hint.x - this.pci.x) * Math.min(1, k);
+        this.pci.y += (hint.y - this.pci.y) * Math.min(1, k);
+      }
+      this.pciPulse = Math.max(0, this.pciPulse - dt * 4);
+      w.reticles.setPci(this.pci.x, this.pci.y, false, this.pciPulse);
+      this.gfx.post.focusFx.value += ((prog > 0.3 && prog < 1.1 ? 1 - this.simScale : 0) * 1.6 - this.gfx.post.focusFx.value) * Math.min(1, dt * 8);
+    }
+    // Donde va a caer: aro en el piso para el que fildea o mira.
+    if (sim.phase === 'en_juego' && sim.chapa.mode === 'air' && !demo) {
+      const c = sim.chapa;
+      const vy = c.v.y;
+      const disc = vy * vy + 2 * GRAVITY * Math.max(0, c.p.y);
+      const t = (vy + Math.sqrt(disc)) / GRAVITY;
+      if (t > 0.25) w.fx.setMarker({ x: c.p.x + c.v.x * t * 0.8, z: c.p.z + c.v.z * t * 0.8 }, Math.min(0.85, t));
+      else w.fx.setMarker(null);
+    } else w.fx.setMarker(null);
+
+    if (sim.phase === 'listo') {
+      if (demo) {
+        const o = sim.outcome!;
+        applyOutcome(this.match, o);
+        this.sim = null;
+        this.world.clearRattle();
+        this.at(1.6, () => this.demoPitch());
+      } else if (this.phase === 'vivo' && !this.awaitingResult) {
+        this.resolve();
+      }
+    }
+  }
+
+  private batterWaiting(): boolean {
+    return this.phase === 'espera' || this.phase === 'apunta' || this.phase === 'impulso' || this.phase === 'muestra' || this.phase === 'menu';
+  }
+
+  private waitT = 0;
+
+  /** Mientras no hay jugada, el palo sigue la postura de espera con su meneo. */
+  private syncWaitingBat(dt: number): void {
+    const w = this.world;
+    if (!w.batter) return;
+    this.waitT += dt;
+    if (this.phase === 'muestra') {
+      w.batter.releaseBat();
+      // El palo se queda en la mano de abajo.
+      const p = w.batter.palmPoint('L', this.tmpV);
+      const q = w.batter.bones['LeftHand']?.getWorldQuaternion(new THREE.Quaternion());
+      const dir = new THREE.Vector3(0.25, 0.9, 0.2).normalize();
+      if (q) dir.set(0, 0, 1).applyQuaternion(q).multiplyScalar(-1).add(new THREE.Vector3(0, 0.6, 0)).normalize();
+      w.palo.set({ x: p.x - dir.x * 0.08, y: p.y - dir.y * 0.08, z: p.z - dir.z * 0.08 }, dir);
+      return;
+    }
+    // stancePose de la simulacion, sin simulacion.
+    const pose = stanceNow(this.waitT);
+    w.palo.set(pose.knob, pose.dir);
+    w.batter.holdBat(w.palo.knob, w.palo.dir, 1);
+    if (this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control) && this.phase === 'espera') {
+      w.reticles.setPci(this.pci.x, this.pci.y, false, 0);
+    }
+  }
+
+  // --------------------------------------------- guardar entre recargas
+
+  snapshot(): unknown {
+    if (this.phase === 'menu' || this.mode === 'demo' || this.mode === 'online') return {};
+    return { mode: this.mode, match: this.match, seed: this.seed, pitchNo: this.pitchNo };
+  }
+
+  restore(data: any): boolean {
+    if (!data || !data.match || (data.mode !== 'cpu' && data.mode !== 'dos')) return false;
+    this.start(data.mode, this.settings, { seed: data.seed });
+    this.clearTimers();
+    this.match = data.match as MatchState;
+    this.pitchNo = data.pitchNo ?? 0;
+    this.sideKey = '';
+    this.at(0.6, () => this.nextPitch());
+    return true;
+  }
+}
+
+function simDone(sim: PlaySim): boolean {
+  return sim.phase === 'listo';
+}
+
+function stanceNow(t: number): { knob: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } } {
+  return stancePose(FIELD.batterRoot, t);
+}

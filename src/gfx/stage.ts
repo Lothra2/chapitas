@@ -1,0 +1,489 @@
+// El escenario: carga la calle horneada (geometria, mapas de luz, cielo,
+// sondas y colisiones) y monta el sol, las sombras y el aire. Si los archivos
+// no estan, arma una calle de respaldo para que el juego siempre abra.
+
+import * as THREE from 'three/webgpu';
+import {
+  fog,
+  positionWorld,
+  positionView,
+  cameraPosition,
+  vec3,
+  float,
+  uniform,
+  mix,
+  exp,
+  max,
+  dot,
+  normalize,
+  smoothstep,
+} from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import type { Gfx } from './renderer';
+import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson } from './lighting';
+import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
+import { V3, v3 } from '../sim/vec';
+
+type Node = any;
+
+export interface Spot {
+  p: V3;
+  facing: number;
+}
+
+export interface StageInfo {
+  id: string;
+  name: string;
+  geom: StageGeom;
+  sunDir: THREE.Vector3;
+  sunColor: THREE.Color;
+  sunIntensity: number;
+  exposure: number;
+  probes: ProbeGrid;
+  light: StageLight;
+  spots: Spot[];
+  landmarks: Record<string, V3>;
+  group: THREE.Group;
+  sun: THREE.DirectionalLight;
+  baked: boolean;
+}
+
+interface FullStageJson extends StageJson {
+  sun?: { dir_to_sun: number[]; color: number[]; intensity: number };
+  sky?: string;
+  exposure_hint?: number;
+  lightmaps?: { files: string[]; Lmax: number; encoding?: string };
+  probes?: ProbeJson[];
+  lights?: { p?: number[]; pos?: number[]; position?: number[]; color: number[]; intensity?: number; range?: number; name?: string }[];
+  files?: string[];
+}
+
+const gltf = new GLTFLoader();
+const texLoader = new THREE.TextureLoader();
+
+async function fetchJson<T>(url: string): Promise<T | null> {
+  try {
+    const r = await fetch(url, { cache: 'no-cache' });
+    if (!r.ok) return null;
+    const ct = r.headers.get('content-type') ?? '';
+    if (ct.includes('text/html')) return null;
+    return (await r.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+function loadTexture(url: string): Promise<THREE.Texture | null> {
+  return new Promise((res) => texLoader.load(url, (t) => res(t), undefined, () => res(null)));
+}
+
+export async function loadStage(gfx: Gfx, id: string, base: string, onProgress?: (f: number) => void): Promise<StageInfo> {
+  const dir = `${base}assets/stage/${id}/`;
+  const json = await fetchJson<FullStageJson>(dir + 'stage.json');
+  onProgress?.(0.1);
+  if (!json) return buildFallback(gfx);
+  try {
+    return await buildBaked(gfx, id, dir, json, onProgress);
+  } catch (e) {
+    console.warn('[stage] no se pudo cargar el escenario horneado, uso el de respaldo', e);
+    return buildFallback(gfx);
+  }
+}
+
+async function buildBaked(
+  gfx: Gfx,
+  id: string,
+  dir: string,
+  json: FullStageJson,
+  onProgress?: (f: number) => void,
+): Promise<StageInfo> {
+  clearMaterialCache();
+  const group = new THREE.Group();
+  group.name = 'escenario';
+
+  const sunDir = new THREE.Vector3(...((json.sun?.dir_to_sun ?? [-0.22, 0.3, 0.95]) as [number, number, number])).normalize();
+  const sc = json.sun?.color ?? [1, 0.72, 0.45];
+  const sunColor = new THREE.Color(sc[0], sc[1], sc[2]);
+  const sunIntensity = json.sun?.intensity ?? 4;
+
+  // Cielo: fondo y luz de reflejo.
+  let env: THREE.Texture | null = null;
+  const small = gfx.tier.id === 'bajo' || gfx.tier.id === 'medio';
+  const skyFile = json.sky ?? 'sky.hdr';
+  const skyUrl = dir + (small ? skyFile.replace('.hdr', '_1k.hdr') : skyFile);
+  try {
+    env = await new HDRLoader().loadAsync(skyUrl);
+  } catch {
+    try {
+      env = await new HDRLoader().loadAsync(dir + skyFile);
+    } catch {
+      env = null;
+    }
+  }
+  if (env) {
+    env.mapping = THREE.EquirectangularReflectionMapping;
+    gfx.scene.background = env;
+    gfx.scene.environment = env;
+  } else {
+    const sky = makeSkyTexture(sunDir, sunColor);
+    gfx.scene.background = sky;
+    gfx.scene.environment = sky;
+    env = sky;
+  }
+  onProgress?.(0.3);
+
+  // Mapas de luz.
+  const lightmaps: THREE.Texture[] = [];
+  const Lmax = json.lightmaps?.Lmax ?? 1;
+  for (const f of json.lightmaps?.files ?? []) {
+    const t = await loadTexture(dir + f);
+    if (!t) continue;
+    t.flipY = false;
+    t.colorSpace = json.lightmaps?.encoding === 'srgb' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.channel = 1;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.anisotropy = 4;
+    lightmaps.push(t);
+  }
+  onProgress?.(0.45);
+
+  const light: StageLight = {
+    env,
+    envIntensity: uniform(1),
+    lightmaps,
+    lmScale: Math.PI * Lmax,
+  };
+  const baked = lightmaps.length > 0;
+
+  const files = json.files && json.files.length ? json.files : ['stage.glb'];
+  let fi = 0;
+  for (const f of files) {
+    const g = await gltf.loadAsync(dir + f);
+    prepareStatic(g.scene, light, gfx, baked);
+    group.add(g.scene);
+    fi++;
+    onProgress?.(0.45 + 0.45 * (fi / files.length));
+  }
+  gfx.scene.add(group);
+
+  const probes = new ProbeGrid();
+  if (json.probes) probes.load(json.probes);
+
+  const geom = stageFromJson(json);
+  const { spots, landmarks } = readLandmarks(json);
+  const sun = setupSun(gfx, sunDir, sunColor, sunIntensity);
+  setupAir(gfx, sunDir, sunColor, baked ? 1 : 0.8);
+  addSunDisc(gfx, sunDir, sunColor);
+  for (const l of json.lights ?? []) {
+    const p = l.p ?? l.pos ?? l.position;
+    if (!p) continue;
+    const pl = new THREE.PointLight(new THREE.Color(l.color[0], l.color[1], l.color[2]), l.intensity ?? 3, l.range ?? 7, 2);
+    pl.position.set(p[0], p[1], p[2]);
+    group.add(pl);
+  }
+  const exposure = json.exposure_hint ?? 1;
+  gfx.setExposure(exposure);
+  onProgress?.(1);
+  return {
+    id,
+    name: 'Las Minas de Baruta',
+    geom,
+    sunDir,
+    sunColor,
+    sunIntensity,
+    exposure,
+    probes,
+    light,
+    spots,
+    landmarks,
+    group,
+    sun,
+    baked,
+  };
+}
+
+function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked: boolean): void {
+  const aniso = gfx.tier.anisotropy;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const name = (mesh.name || '').toLowerCase();
+    const far = /backdrop|fondo|matte|lejos|avila|far_/.test(name) || /backdrop|fondo|matte/.test((mesh.parent?.name || '').toLowerCase());
+    const lmRaw = mesh.userData?.lm ?? mesh.parent?.userData?.lm;
+    const lm = baked && typeof lmRaw === 'number' && mesh.geometry.getAttribute('uv1') ? lmRaw : null;
+    const conv = (m: THREE.Material): THREE.Material => {
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'] as const) {
+        const t = (m as any)[k] as THREE.Texture | undefined;
+        if (t) t.anisotropy = aniso;
+      }
+      if (far) {
+        (m as any).fog = true;
+        return m;
+      }
+      // El mapa de oclusion ya esta horneado en el mapa de luz.
+      return staticMaterial(m, lm, light);
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
+    mesh.castShadow = !far && !(mesh.material as any).transparent;
+    mesh.receiveShadow = !far;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+  });
+}
+
+function readLandmarks(json: FullStageJson): { spots: Spot[]; landmarks: Record<string, V3> } {
+  const spots: Spot[] = [];
+  const landmarks: Record<string, V3> = {};
+  const add = (name: string, raw: any) => {
+    const arr: number[] | undefined = Array.isArray(raw) ? raw : (raw?.p ?? raw?.pos ?? raw?.position);
+    if (!arr || arr.length < 3) return;
+    const p = v3(arr[0], arr[1], arr[2]);
+    landmarks[name] = p;
+    if (/^spot_/.test(name)) {
+      const facing = typeof raw?.facing === 'number' ? raw.facing : typeof raw?.rotY === 'number' ? raw.rotY : Math.atan2(-p.x, -2 - p.z);
+      spots.push({ p, facing });
+    }
+  };
+  const lm: any = json.landmarks;
+  if (Array.isArray(lm)) for (const l of lm) add(l.name, l);
+  else if (lm) for (const k of Object.keys(lm)) add(k, lm[k]);
+  return { spots, landmarks };
+}
+
+// --------------------------------------------------------------- sol y aire
+
+function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity: number): THREE.DirectionalLight {
+  const sun = new THREE.DirectionalLight(color, intensity);
+  sun.name = 'sol';
+  // La caja de sombra se ajusta a la calle vista desde el sol. Como el sol esta
+  // casi alineado con la calle, un solo mapa la cubre con buen detalle.
+  const center = new THREE.Vector3(0, 3, -20);
+  sun.position.copy(center).addScaledVector(sunDir, 120);
+  sun.target.position.copy(center);
+  sun.castShadow = true;
+  gfx.scene.add(sun);
+  gfx.scene.add(sun.target);
+  sun.updateMatrixWorld(true);
+  sun.target.updateMatrixWorld(true);
+
+  const cam = sun.shadow.camera as THREE.OrthographicCamera;
+  cam.position.copy(sun.position);
+  cam.lookAt(center);
+  cam.updateMatrixWorld(true);
+  const inv = cam.matrixWorldInverse.clone();
+  const box = new THREE.Box3();
+  const p = new THREE.Vector3();
+  for (const x of [-6.2, 6.2])
+    for (const y of [-0.3, 11])
+      for (const z of [-50, 7]) {
+        p.set(x, y, z).applyMatrix4(inv);
+        box.expandByPoint(p);
+      }
+  cam.left = box.min.x;
+  cam.right = box.max.x;
+  cam.bottom = box.min.y;
+  cam.top = box.max.y;
+  cam.near = Math.max(1, -box.max.z - 40);
+  cam.far = -box.min.z + 10;
+  cam.updateProjectionMatrix();
+  const [sw, sh] = gfx.tier.shadow;
+  // El lado largo del mapa va con el lado largo de la caja.
+  const wide = box.max.x - box.min.x > box.max.y - box.min.y;
+  sun.shadow.mapSize.set(wide ? Math.max(sw, sh) : Math.min(sw, sh), wide ? Math.min(sw, sh) : Math.max(sw, sh));
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 2.2;
+  return sun;
+}
+
+/** Paso 9: aire. Bruma con altura que se tine de naranja hacia el sol. */
+function setupAir(gfx: Gfx, sunDir: THREE.Vector3, sunColor: THREE.Color, amount: number): void {
+  const sd = vec3(sunDir.x, sunDir.y, sunDir.z);
+  const dist: Node = positionView.z.negate();
+  const dens: Node = float(0.0075 * amount).mul(exp(positionWorld.y.max(0).mul(-0.035)));
+  const f: Node = float(1).sub(exp(dist.mul(dens).negate()));
+  const viewDir: Node = normalize(positionWorld.sub(cameraPosition));
+  const toSun: Node = max(dot(viewDir, sd), 0);
+  const warm = vec3(sunColor.r, sunColor.g * 0.86, sunColor.b * 0.62).mul(1.9);
+  const cool = vec3(0.5, 0.6, 0.78).mul(0.8);
+  const col: Node = mix(cool, warm, toSun.pow(3).mul(0.85).add(smoothstep(0.9, 1.0, toSun).mul(0.15)));
+  gfx.scene.fogNode = fog(col, f.clamp(0, 0.9));
+}
+
+function addSunDisc(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color): void {
+  const m = new THREE.MeshBasicNodeMaterial();
+  (m as any).colorNode = vec3(color.r, color.g, color.b).mul(260);
+  m.fog = false;
+  m.depthWrite = false;
+  m.toneMapped = true;
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(700 * Math.tan(0.6 * (Math.PI / 180)), 24), m);
+  disc.position.copy(sunDir).multiplyScalar(700);
+  disc.lookAt(0, 0, 0);
+  disc.name = 'disco_sol';
+  disc.renderOrder = -5;
+  gfx.scene.add(disc);
+}
+
+/** Cielo de atardecer calculado, para cuando no hay HDR. */
+function makeSkyTexture(sunDir: THREE.Vector3, sunColor: THREE.Color): THREE.DataTexture {
+  const w = 256;
+  const h = 128;
+  const data = new Float32Array(w * h * 4);
+  const d = new THREE.Vector3();
+  for (let y = 0; y < h; y++) {
+    const v = (y + 0.5) / h;
+    const theta = v * Math.PI;
+    for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w;
+      const phi = u * Math.PI * 2 - Math.PI;
+      // Convencion de three para mapas equirectangulares.
+      d.set(-Math.sin(theta) * Math.cos(phi + Math.PI), Math.cos(theta), Math.sin(theta) * Math.sin(phi + Math.PI));
+      d.set(Math.sin(theta) * Math.sin(phi), Math.cos(theta), -Math.sin(theta) * Math.cos(phi)).multiplyScalar(-1);
+      d.y = Math.cos(theta);
+      const up = Math.max(0, d.y);
+      const cs = Math.max(0, d.dot(sunDir));
+      const horizon = Math.pow(1 - up, 3);
+      let r = 0.16 + 0.5 * horizon;
+      let g = 0.26 + 0.36 * horizon;
+      let b = 0.5 + 0.12 * horizon;
+      const glow = Math.pow(cs, 6) * 1.6 + Math.pow(cs, 60) * 5;
+      r += sunColor.r * glow * (0.7 + horizon);
+      g += sunColor.g * glow * 0.7 * (0.6 + horizon);
+      b += sunColor.b * glow * 0.4;
+      if (d.y < 0) {
+        const k = Math.min(1, -d.y * 6);
+        r = r * (1 - k) + 0.09 * k;
+        g = g * (1 - k) + 0.08 * k;
+        b = b * (1 - k) + 0.075 * k;
+      }
+      const i = (y * w + x) * 4;
+      data[i] = r * 0.9;
+      data[i + 1] = g * 0.9;
+      data[i + 2] = b * 0.9;
+      data[i + 3] = 1;
+    }
+  }
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+// ------------------------------------------------------------------ respaldo
+
+function noiseTexture(size: number, base: [number, number, number], vary: number, seed: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(size, size);
+  let s = seed;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < size * size; i++) {
+    const n = (rnd() - 0.5) * vary + (rnd() < 0.02 ? -vary * 0.8 : 0);
+    img.data[i * 4] = Math.max(0, Math.min(255, base[0] + n));
+    img.data[i * 4 + 1] = Math.max(0, Math.min(255, base[1] + n));
+    img.data[i * 4 + 2] = Math.max(0, Math.min(255, base[2] + n));
+    img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+function buildFallback(gfx: Gfx): StageInfo {
+  const group = new THREE.Group();
+  group.name = 'escenario_respaldo';
+  const sunDir = new THREE.Vector3(-0.22, 0.3, 0.95).normalize();
+  const sunColor = new THREE.Color(1.0, 0.7, 0.42);
+  const sky = makeSkyTexture(sunDir, sunColor);
+  gfx.scene.background = sky;
+  gfx.scene.environment = sky;
+
+  const asphalt = new THREE.MeshStandardNodeMaterial({ map: noiseTexture(256, [96, 92, 88], 46, 7), roughness: 0.93 });
+  asphalt.map!.repeat.set(10, 90);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 74), asphalt);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, 0, -22);
+  ground.receiveShadow = true;
+  group.add(ground);
+  const hill = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardNodeMaterial({ color: 0x3a3a34, roughness: 1 }));
+  hill.rotation.x = -Math.PI / 2;
+  hill.position.y = -0.4;
+  group.add(hill);
+
+  const side = new THREE.MeshStandardNodeMaterial({ map: noiseTexture(128, [150, 146, 138], 30, 3), roughness: 0.9 });
+  for (const sx of [-1, 1]) {
+    const walk = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.15, 72), side);
+    walk.position.set(sx * 3.45, 0.075, -22);
+    walk.castShadow = walk.receiveShadow = true;
+    group.add(walk);
+  }
+  // Casas: bloques de alturas y colores distintos.
+  const cols = [0xb5522f, 0x2fa39b, 0xe1b13b, 0xc86a8d, 0xa84a2a, 0x9fb548, 0xb5522f, 0xd9d2c4];
+  let s = 11;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const brick = noiseTexture(128, [200, 200, 200], 34, 5);
+  for (const sx of [-1, 1]) {
+    let z = 12;
+    while (z > -58) {
+      const w = 4 + rnd() * 4;
+      const hgt = 3 + Math.floor(rnd() * 3) * 2.7;
+      const depth = 6;
+      const mat = new THREE.MeshStandardNodeMaterial({ color: cols[Math.floor(rnd() * cols.length)], map: brick, roughness: 0.88 });
+      const b = new THREE.Mesh(new THREE.BoxGeometry(depth, hgt, w - 0.05), mat);
+      b.position.set(sx * (3.9 + depth / 2), hgt / 2, z - w / 2);
+      b.castShadow = b.receiveShadow = true;
+      group.add(b);
+      z -= w;
+    }
+  }
+  const end = new THREE.Mesh(new THREE.BoxGeometry(22, 9, 6), new THREE.MeshStandardNodeMaterial({ color: 0xa84a2a, map: brick, roughness: 0.9 }));
+  end.position.set(0, 4.5, -61);
+  end.castShadow = end.receiveShadow = true;
+  group.add(end);
+  const car = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 4.0), new THREE.MeshPhysicalNodeMaterial({ color: 0x7c1f1a, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.25 }));
+  car.position.set(-2.15, 0.7, -17);
+  car.castShadow = car.receiveShadow = true;
+  group.add(car);
+  gfx.scene.add(group);
+
+  const probes = new ProbeGrid(new THREE.Color(0.3, 0.34, 0.44));
+  const sun = setupSun(gfx, sunDir, sunColor, 4);
+  setupAir(gfx, sunDir, sunColor, 0.8);
+  addSunDisc(gfx, sunDir, sunColor);
+  gfx.setExposure(0.9);
+  const spots: Spot[] = [
+    { p: v3(3.45, 0.15, -1.5), facing: -1.9 },
+    { p: v3(3.4, 0.15, -3.2), facing: -1.7 },
+    { p: v3(-3.45, 0.15, -4.5), facing: 1.8 },
+    { p: v3(-3.4, 0.15, -6.4), facing: 1.6 },
+    { p: v3(3.45, 0.15, -7.5), facing: -1.5 },
+    { p: v3(-3.45, 0.15, 1.2), facing: 2.2 },
+  ];
+  return {
+    id: 'respaldo',
+    name: 'La calle',
+    geom: defaultStage(),
+    sunDir,
+    sunColor,
+    sunIntensity: 4,
+    exposure: 0.9,
+    probes,
+    light: { env: null, envIntensity: uniform(1), lightmaps: [], lmScale: Math.PI },
+    spots,
+    landmarks: { zapatos_cable: v3(0.4, 5.2, -36), carro: v3(-2.15, 0.7, -17) },
+    group,
+    sun,
+    baked: false,
+  };
+}
+
+export { FIELD };

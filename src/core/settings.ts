@@ -1,0 +1,64 @@
+// Ajustes del jugador. Se guardan en el navegador si se puede.
+
+import type { DifficultyId } from '../sim/ai';
+import type { Innings } from '../sim/rules';
+
+export type Tier = 'bajo' | 'medio' | 'alto' | 'ultra';
+
+export interface Settings {
+  tier: Tier | 'auto';
+  music: number;
+  sfx: number;
+  voices: number;
+  difficulty: DifficultyId;
+  innings: Innings;
+  foulPoncha: boolean;
+  /** Mostrar por donde va a cruzar la chapa mientras se batea. */
+  rastro: boolean;
+  vibrar: boolean;
+  seenHelp: boolean;
+}
+
+const KEY = 'chapitas.ajustes.v1';
+
+const DEFAULTS: Settings = {
+  tier: 'auto',
+  music: 0.7,
+  sfx: 0.9,
+  voices: 1,
+  difficulty: 'normal',
+  innings: 5,
+  foulPoncha: false,
+  rastro: true,
+  vibrar: true,
+  seenHelp: false,
+};
+
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+  } catch {
+    /* sin almacenamiento: se juega igual */
+  }
+  return { ...DEFAULTS };
+}
+
+export function saveSettings(s: Settings): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* nada */
+  }
+}
+
+/** Parametros de la URL, utiles para pruebas: ?q=alto&gl=1&demo=1 */
+export function urlFlags(): Record<string, string> {
+  const out: Record<string, string> = {};
+  try {
+    new URLSearchParams(location.search).forEach((v, k) => (out[k] = v));
+  } catch {
+    /* nada */
+  }
+  return out;
+}

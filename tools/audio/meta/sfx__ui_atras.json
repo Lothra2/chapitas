@@ -1,0 +1,9 @@
+{
+ "category": "sfx",
+ "key": "ui_atras",
+ "entry": {
+  "file": "ui_atras.mp3",
+  "duration": 0.13,
+  "gain": 0.7
+ }
+}

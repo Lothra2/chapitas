@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "viene_gian",
+ "entry": {
+  "file": "voz_viene_gian_pana1_1.mp3",
+  "duration": 0.958,
+  "gain": 1.0,
+  "variants": [
+   "voz_viene_gian_pana1_1.mp3",
+   "voz_viene_gian_pana2_2.mp3",
+   "voz_viene_gian_pana3_3.mp3"
+  ],
+  "durations": [
+   0.958,
+   0.929,
+   1.169
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Ahí viene el Gian!",
+  "event": "viene_gian"
+ }
+}

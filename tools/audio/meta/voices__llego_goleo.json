@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "llego_goleo",
+ "entry": {
+  "file": "voz_llego_goleo_pana1_1.mp3",
+  "duration": 1.204,
+  "gain": 1.0,
+  "variants": [
+   "voz_llego_goleo_pana1_1.mp3",
+   "voz_llego_goleo_pana2_2.mp3",
+   "voz_llego_goleo_pana3_3.mp3"
+  ],
+  "durations": [
+   1.204,
+   1.131,
+   1.266
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Llegó Goleo!",
+  "event": "llego_goleo"
+ }
+}

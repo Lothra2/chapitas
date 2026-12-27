@@ -1,0 +1,24 @@
+node_modules/
+dist/
+*.log
+*.tmp
+*.pid
+.DS_Store
+
+# Herramientas de arte: se versionan los guiones, no lo descargado ni lo intermedio
+tools/**/__pycache__/
+tools/**/*.blend
+tools/**/*.blend1
+tools/**/work/
+tools/**/dl/
+tools/**/downloads/
+tools/**/models/
+tools/**/previews/
+tools/**/analysis/
+tools/**/*.npy
+tools/**/*.pkl
+
+# Pruebas
+test-results/
+playwright-report/
+shots/

@@ -1,0 +1,86 @@
+import './ui/style.css';
+import { Viewport } from './core/viewport';
+import { loadSettings, urlFlags, Tier } from './core/settings';
+import { Loop } from './core/loop';
+import { Gfx } from './gfx/renderer';
+import { UI } from './ui/ui';
+import { AudioEngine } from './audio/engine';
+import { World } from './game/world';
+import { Game } from './game/game';
+
+const BASE = import.meta.env.BASE_URL;
+
+async function fontsReady(): Promise<void> {
+  // Los rotulos de tiza y de las chapas se dibujan en lienzo: hace falta que
+  // las letras ya esten cargadas.
+  const faces = ['400 40px "Bowlby One"', '400 40px "Caveat Brush"', '700 20px "Barlow Condensed"', '500 20px "Barlow Condensed"'];
+  try {
+    await Promise.race([Promise.all(faces.map((f) => document.fonts.load(f, 'CHAPITASñóí¡!'))), new Promise((r) => setTimeout(r, 3500))]);
+  } catch {
+    /* se usan las letras del sistema */
+  }
+}
+
+async function start(saved: unknown): Promise<void> {
+  const root = document.getElementById('root')!;
+  const canvas = document.getElementById('gl') as HTMLCanvasElement;
+  const vp = new Viewport(root);
+  const settings = loadSettings();
+  const flags = urlFlags();
+  const ui = new UI(document.getElementById('ui')!, vp);
+  ui.loading(0.02, 'Barriendo la calle');
+  await fontsReady();
+
+  const gfx = new Gfx(canvas);
+  await gfx.init({ forceWebGL: flags.gl === '1', tier: (flags.q as Tier | undefined) ?? settings.tier });
+  if (flags.fijo === '1') gfx.dynamicRes = false;
+  vp.onResize((s) => gfx.resize(s.w, s.h));
+
+  const audio = new AudioEngine();
+  const [world] = await Promise.all([World.create(gfx, BASE, (p, t) => ui.loading(p, t)), audio.init(BASE)]);
+  gfx.buildPipeline();
+
+  const game = new Game(gfx, world, ui, audio, vp, settings);
+  game.debug = flags.dbg === '1';
+  const w = window as any;
+  w.__chapitas = { gfx, world, ui, audio, game, vp };
+
+  let frames = 0;
+  const loop = new Loop({
+    frame: (dt) => {
+      game.frame(dt);
+      gfx.render(loop.frameMs);
+      frames++;
+      w.__frames = frames;
+      if (frames === 2) ui.loadingDone();
+    },
+  });
+
+  let restored = false;
+  if (saved && typeof saved === 'object') {
+    try {
+      restored = game.restore(saved);
+    } catch {
+      restored = false;
+    }
+  }
+  if (!restored) game.showMenu();
+  loop.start();
+  w.claude?.hot?.snapshot?.(() => game.snapshot());
+}
+
+function fail(e: unknown): void {
+  console.error(e);
+  (window as any).__err = String((e as Error)?.stack ?? e);
+  const ui = document.getElementById('ui');
+  if (!ui) return;
+  const d = document.createElement('div');
+  d.className = 'carga';
+  d.innerHTML = '<p style="max-width:80%;text-align:center">El juego no pudo abrir en este equipo. Prueba con otro navegador actualizado (Safari 17 o Chrome).</p>';
+  ui.replaceChildren(d);
+}
+
+const hot = (window as any).claude?.hot;
+const boot = (data: unknown) => start(data).catch(fail);
+if (hot?.ready) hot.ready(boot);
+else void boot(hot?.data ?? null);

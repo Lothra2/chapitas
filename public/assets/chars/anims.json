@@ -1,0 +1,90 @@
+{
+ "version": 1,
+ "fps": 60,
+ "units": "meters",
+ "up": "+Y",
+ "forward": "+Z",
+ "skeleton": {
+  "bones": [
+   "Hips",
+   "Spine",
+   "Spine1",
+   "Spine2",
+   "Neck",
+   "Head",
+   "LeftShoulder",
+   "LeftArm",
+   "LeftForeArm",
+   "LeftHand",
+   "RightShoulder",
+   "RightArm",
+   "RightForeArm",
+   "RightHand",
+   "LeftUpLeg",
+   "LeftLeg",
+   "LeftFoot",
+   "LeftToeBase",
+   "RightUpLeg",
+   "RightLeg",
+   "RightFoot",
+   "RightToeBase",
+   "LeftHandThumb1",
+   "LeftHandThumb2",
+   "LeftHandThumb3",
+   "LeftHandIndex1",
+   "LeftHandIndex2",
+   "LeftHandIndex3",
+   "LeftHandMiddle1",
+   "LeftHandMiddle2",
+   "LeftHandMiddle3",
+   "LeftHandRing1",
+   "LeftHandRing2",
+   "LeftHandRing3",
+   "LeftHandPinky1",
+   "LeftHandPinky2",
+   "LeftHandPinky3",
+   "RightHandThumb1",
+   "RightHandThumb2",
+   "RightHandThumb3",
+   "RightHandIndex1",
+   "RightHandIndex2",
+   "RightHandIndex3",
+   "RightHandMiddle1",
+   "RightHandMiddle2",
+   "RightHandMiddle3",
+   "RightHandRing1",
+   "RightHandRing2",
+   "RightHandRing3",
+   "RightHandPinky1",
+   "RightHandPinky2",
+   "RightHandPinky3"
+  ],
+  "root": "Hips",
+  "rest_pose": "A-pose (MakeHuman default: arms ~45 deg down, elbows slightly bent)"
+ },
+ "characters": {
+  "rick": {
+   "tris": 37059,
+   "hips_height": 1.0131571292877197,
+   "height": 1.8034281730651855
+  }
+ },
+ "clips": [
+  {
+   "name": "bat_swing_a",
+   "duration": 1.4333333333333333,
+   "fps": 60.0,
+   "loop": false,
+   "source": "2756",
+   "frames": 87
+  },
+  {
+   "name": "pitch_a",
+   "duration": 2.4,
+   "fps": 60.0,
+   "loop": false,
+   "source": "2753",
+   "frames": 145
+  }
+ ]
+}

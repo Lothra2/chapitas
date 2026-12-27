@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "foul",
+ "entry": {
+  "file": "voz_foul_narrador_1.mp3",
+  "duration": 0.646,
+  "gain": 1.0,
+  "variants": [
+   "voz_foul_narrador_1.mp3",
+   "voz_foul_pana2_2.mp3"
+  ],
+  "durations": [
+   0.646,
+   0.718
+  ],
+  "speakers": [
+   "narrador",
+   "pana2"
+  ],
+  "speaker": "narrador",
+  "text": "¡Fao!",
+  "event": "foul"
+ }
+}

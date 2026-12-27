@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "hit_foul",
+ "entry": {
+  "file": "hit_foul_1.mp3",
+  "duration": 0.1141,
+  "gain": 0.7,
+  "variants": [
+   "hit_foul_1.mp3",
+   "hit_foul_2.mp3",
+   "hit_foul_3.mp3"
+  ],
+  "durations": [
+   0.1141,
+   0.1053,
+   0.1157
+  ]
+ }
+}

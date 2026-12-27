@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "bola",
+ "entry": {
+  "file": "voz_bola_narrador_1.mp3",
+  "duration": 0.708,
+  "gain": 1.0,
+  "variants": [
+   "voz_bola_narrador_1.mp3",
+   "voz_bola_pana1_2.mp3"
+  ],
+  "durations": [
+   0.708,
+   0.791
+  ],
+  "speakers": [
+   "narrador",
+   "pana1"
+  ],
+  "speaker": "narrador",
+  "text": "¡Bola!",
+  "event": "bola"
+ }
+}

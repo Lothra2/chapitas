@@ -1,0 +1,837 @@
+// Toda la interfaz: menus, marcador, letreros y controles tactiles. Es HTML
+// encima del lienzo. No guarda estado del juego: recibe datos y avisa toques.
+
+import { h, clear, tap, capSvg } from './dom';
+import type { Viewport } from '../core/viewport';
+import type { Settings, Tier } from '../core/settings';
+import type { MatchState } from '../sim/rules';
+import type { PitchDef } from '../sim/pitches';
+import { DIFFICULTY, DifficultyId } from '../sim/ai';
+
+export interface TeamView {
+  name: string;
+  short: string;
+  color: string;
+}
+
+export type Mode = 'cpu' | 'dos' | 'online';
+
+export interface PadRelease {
+  /** 0..1 cuanto halo. */
+  effort: number;
+  /** -1..1 que tan torcido solto. */
+  side: number;
+  /** Fue un toque sin halar. */
+  tap: boolean;
+}
+
+export interface PlanItem {
+  pitchId: string;
+  u: number;
+  v: number;
+  effort: number;
+}
+
+const CAP_ON = capSvg('#f2b233');
+
+export class UI {
+  private root: HTMLElement;
+  private vp: Viewport;
+  private lLoad: HTMLElement;
+  private lHud: HTMLElement;
+  private lCtl: HTMLElement;
+  private lMenu: HTMLElement;
+  private lSheet: HTMLElement;
+  private lTop: HTMLElement;
+  // hud
+  private elScore!: HTMLElement;
+  private elPower!: HTMLElement;
+  private elBanner: HTMLElement | null = null;
+  private bannerTimer = 0;
+  private elCallout!: HTMLElement;
+  private calloutTimer = 0;
+  private elTip!: HTMLElement;
+  private elTiming!: HTMLElement;
+  private timingTimer = 0;
+  private elToast!: HTMLElement;
+  private toastTimer = 0;
+  private elDbg!: HTMLElement;
+  private lastPower = -1;
+  private pad: HTMLElement | null = null;
+  private padRingEl: HTMLElement | null = null;
+  private padLabel: HTMLElement | null = null;
+  onPause: (() => void) | null = null;
+  onAnyTap: (() => void) | null = null;
+
+  constructor(root: HTMLElement, vp: Viewport) {
+    this.root = root;
+    this.vp = vp;
+    this.lHud = h('div', { class: 'layer hidden' });
+    this.lCtl = h('div', { class: 'layer' });
+    this.lMenu = h('div', { class: 'layer' });
+    this.lSheet = h('div', { class: 'layer' });
+    this.lTop = h('div', { class: 'layer' });
+    this.lLoad = h('div', { class: 'layer' });
+    root.append(this.lHud, this.lCtl, this.lMenu, this.lSheet, this.lTop, this.lLoad);
+    this.buildHud();
+    vp.onResize((s) => {
+      const u = Math.min(s.h / 100, s.w / 178);
+      vp.root.style.setProperty('--u', u.toFixed(3) + 'px');
+    });
+    root.addEventListener('pointerdown', () => this.onAnyTap?.(), { capture: true });
+    // Nada de menu contextual ni zoom por gesto.
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+  }
+
+  get u(): number {
+    return Math.min(this.vp.h / 100, this.vp.w / 178);
+  }
+
+  // ---------------------------------------------------------------- carga
+
+  loading(p: number, text = ''): void {
+    if (!this.lLoad.firstChild) {
+      this.lLoad.append(
+        h(
+          'div',
+          { class: 'carga' },
+          h('div', { class: 'logo' }, h('b', null, 'Chapitas'), h('span', null, 'béisbol de calle')),
+          h('div', { class: 'barra' }, h('i')),
+          h('p', null, ''),
+        ),
+      );
+    }
+    const bar = this.lLoad.querySelector('.barra i') as HTMLElement;
+    bar.style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%';
+    (this.lLoad.querySelector('p') as HTMLElement).textContent = text;
+  }
+
+  loadingDone(): void {
+    const c = this.lLoad.querySelector('.carga');
+    if (!c) return;
+    c.classList.add('fuera');
+    setTimeout(() => clear(this.lLoad), 700);
+  }
+
+  // ----------------------------------------------------------------- menu
+
+  menu(hd: { onPlay: () => void; onTwo: () => void; onOnline: () => void; onHow: () => void; onSettings: () => void }): void {
+    clear(this.lMenu);
+    clear(this.lSheet);
+    const b = (cls: string, label: string, sub: string, fn: () => void) =>
+      tap(h('div', { class: 'btn ' + cls, role: 'button' }, h('span', null, label), h('small', null, sub)), fn);
+    this.lMenu.append(
+      h(
+        'div',
+        { class: 'menu' },
+        h(
+          'div',
+          null,
+          h(
+            'div',
+            { class: 'logo' },
+            h('b', { style: { fontSize: 'calc(var(--u) * 15.5)' } }, 'Chapitas'),
+            h('span', null, 'béisbol de calle, Caracas 2000 y pico'),
+            h('div', { class: 'tapa', html: capSvg('#d8432b', '#232018', '<circle cx="32" cy="32" r="15" fill="none" stroke="#f4efe4" stroke-width="3"/>') }),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'lado' },
+          b('', 'Jugar', 'contra la máquina', hd.onPlay),
+          b('sec', 'Dos panas', 'un solo teléfono', hd.onTwo),
+          b('sec', 'En línea', 'cada quien en el suyo', hd.onOnline),
+          h(
+            'div',
+            { class: 'fila' },
+            tap(h('div', { class: 'btn chico azul', role: 'button', style: { flex: '1' } }, 'Cómo se juega'), hd.onHow),
+            tap(h('div', { class: 'btn chico azul', role: 'button', style: { flex: '1' } }, 'Ajustes'), hd.onSettings),
+          ),
+        ),
+        h('div', { class: 'pie' }, 'Las Minas de Baruta · atardecer'),
+      ),
+    );
+  }
+
+  menuHide(): void {
+    clear(this.lMenu);
+  }
+
+  closeSheet(): void {
+    clear(this.lSheet);
+  }
+
+  get sheetOpen(): boolean {
+    return !!this.lSheet.firstChild;
+  }
+
+  private sheet(...children: (Node | string | null)[]): HTMLElement {
+    clear(this.lSheet);
+    const paper = h('div', { class: 'papel' }, ...children);
+    this.lSheet.append(h('div', { class: 'hoja' }, paper));
+    return paper;
+  }
+
+  private choice<T extends string | number | boolean>(
+    opts: { v: T; label: string; sub?: string; off?: boolean }[],
+    cur: T,
+    on: (v: T) => void,
+  ): HTMLElement {
+    const row = h('div', { class: 'fila' });
+    const els: HTMLElement[] = [];
+    opts.forEach((o) => {
+      const el = h('div', { class: 'opcion' + (o.v === cur ? ' on' : '') + (o.off ? ' off' : ''), role: 'button' }, o.label, o.sub ? h('small', null, o.sub) : null);
+      tap(el, () => {
+        els.forEach((x) => x.classList.remove('on'));
+        el.classList.add('on');
+        on(o.v);
+      });
+      els.push(el);
+      row.append(el);
+    });
+    return row;
+  }
+
+  /** Antes de arrancar: innings y dificultad. */
+  setup(mode: Mode, s: Settings, onStart: (s: Settings) => void, onBack: () => void): void {
+    const cfg = { ...s };
+    const title = mode === 'cpu' ? 'Contra la máquina' : mode === 'dos' ? 'Dos panas, un teléfono' : 'En línea';
+    this.sheet(
+      h('h2', null, title),
+      h('h3', null, 'Innings'),
+      this.choice(
+        [
+          { v: 3, label: '3', sub: 'un ratico' },
+          { v: 5, label: '5', sub: 'lo normal' },
+          { v: 7, label: '7', sub: 'con calma' },
+          { v: 9, label: '9', sub: 'completo' },
+        ],
+        cfg.innings,
+        (v) => (cfg.innings = v as 3 | 5 | 7 | 9),
+      ),
+      mode === 'cpu' ? h('h3', null, 'Rival') : null,
+      mode === 'cpu'
+        ? this.choice(
+            (Object.keys(DIFFICULTY) as DifficultyId[]).map((id) => ({
+              v: id,
+              label: DIFFICULTY[id].label,
+              sub: id === 'facil' ? 'palo gordo y cámara lenta' : id === 'normal' ? 'como en la cuadra' : 'sin ayudas',
+            })),
+            cfg.difficulty,
+            (v) => (cfg.difficulty = v as DifficultyId),
+          )
+        : null,
+      h('h3', null, 'Foul con dos strikes'),
+      this.choice(
+        [
+          { v: false, label: 'Sigue vivo', sub: 'como en el béisbol' },
+          { v: true, label: 'Ponchado', sub: 'regla de la calle' },
+        ],
+        cfg.foulPoncha,
+        (v) => (cfg.foulPoncha = v as boolean),
+      ),
+      h(
+        'div',
+        { class: 'pie-hoja' },
+        tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Volver'), onBack),
+        tap(h('div', { class: 'btn', role: 'button' }, '¡Play ball!'), () => onStart(cfg)),
+      ),
+    );
+  }
+
+  how(onClose: () => void): void {
+    this.sheet(
+      h('h2', null, 'Cómo se juega'),
+      h(
+        'div',
+        { class: 'pasos' },
+        h(
+          'div',
+          null,
+          h('b', null, 'Pitchear'),
+          h('p', null, 'Escoge la carta del pitcheo. Arrastra el dedo para mover la mira sobre la boca de la gavera.'),
+          h('p', null, 'Hala el botón LANZA hacia abajo para tomar impulso y suéltalo. Mientras más halas, más duro va y más se te escapa. Suelta derecho y cuando el aro cierre.'),
+        ),
+        h(
+          'div',
+          null,
+          h('b', null, 'Batear'),
+          h('p', null, 'Arrastra el dedo para poner la mira donde viene la chapa y toca BATEA justo cuando llega.'),
+          h('p', null, 'PALAZO le da más duro pero perdona menos. Pegarle por debajo la eleva, por arriba la entierra.'),
+        ),
+        h(
+          'div',
+          null,
+          h('b', null, 'Reglas'),
+          h('p', null, 'Si la chapa entra o toca la gavera es strike. Tres strikes es out, cuatro bolas es base, tres outs y se cambia.'),
+          h('p', null, 'Las rayas de tiza dicen cuánto vale el batazo: hit, doble, triple y jonrón.'),
+        ),
+        h(
+          'div',
+          null,
+          h('b', null, 'Cosas de la calle'),
+          h('p', null, 'Si te la atrapan de aire es out. Un rolin recogido rápido también. Si se embarca en un techo es out.'),
+          h('p', null, 'Pegarle al carro es doble y suena la alarma. Pegarle a los zapatos del cable es jonrón. Las chapas de poder se ganan jugando bien y pagan los pitcheos especiales.'),
+        ),
+      ),
+      h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Dale'), onClose)),
+    );
+  }
+
+  settings(s: Settings, onChange: (s: Settings) => void, onClose: () => void, gpu: string): void {
+    const cfg = { ...s };
+    const push = () => onChange({ ...cfg });
+    const vol = (label: string, key: 'music' | 'sfx' | 'voices') =>
+      h(
+        'div',
+        null,
+        h('h3', null, label),
+        this.choice(
+          [
+            { v: 0, label: 'No' },
+            { v: 0.4, label: 'Bajito' },
+            { v: 0.7, label: 'Normal' },
+            { v: 1, label: 'Duro' },
+          ],
+          [0, 0.4, 0.7, 1].reduce((a, b) => (Math.abs(b - cfg[key]) < Math.abs(a - cfg[key]) ? b : a)),
+          (v) => {
+            cfg[key] = v as number;
+            push();
+          },
+        ),
+      );
+    this.sheet(
+      h('h2', null, 'Ajustes'),
+      h(
+        'div',
+        { class: 'pasos' },
+        vol('Música', 'music'),
+        vol('Efectos', 'sfx'),
+        vol('Gritos', 'voices'),
+        h(
+          'div',
+          null,
+          h('h3', null, 'Pista de por dónde viene'),
+          this.choice(
+            [
+              { v: true, label: 'Sí' },
+              { v: false, label: 'No' },
+            ],
+            cfg.rastro,
+            (v) => {
+              cfg.rastro = v as boolean;
+              push();
+            },
+          ),
+        ),
+      ),
+      h('h3', null, 'Calidad de imagen (se aplica al volver a entrar)'),
+      this.choice(
+        [
+          { v: 'auto', label: 'Auto' },
+          { v: 'bajo', label: 'Bajo' },
+          { v: 'medio', label: 'Medio' },
+          { v: 'alto', label: 'Alto' },
+          { v: 'ultra', label: 'Ultra' },
+        ] as { v: Tier | 'auto'; label: string }[],
+        cfg.tier,
+        (v) => {
+          cfg.tier = v as Tier | 'auto';
+          push();
+        },
+      ),
+      h('p', { style: { opacity: '0.6', marginTop: 'calc(var(--u) * 2)', fontSize: 'calc(var(--u) * 2.8)' } }, gpu),
+      h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Listo'), onClose)),
+    );
+  }
+
+  pause(hd: { onResume: () => void; onRestart: () => void; onExit: () => void; onSettings: () => void; onHow: () => void }): void {
+    this.sheet(
+      h('h2', null, 'Pausa'),
+      h(
+        'div',
+        { class: 'fila', style: { flexDirection: 'column' } },
+        tap(h('div', { class: 'btn', role: 'button' }, 'Seguir'), hd.onResume),
+        tap(h('div', { class: 'btn sec', role: 'button' }, 'Cómo se juega'), hd.onHow),
+        tap(h('div', { class: 'btn sec', role: 'button' }, 'Ajustes'), hd.onSettings),
+        tap(h('div', { class: 'btn sec', role: 'button' }, 'Empezar de nuevo'), hd.onRestart),
+        tap(h('div', { class: 'btn rojo', role: 'button' }, 'Salir al menú'), hd.onExit),
+      ),
+    );
+  }
+
+  final(m: MatchState, teams: [TeamView, TeamView], msg: string, hd: { onAgain: () => void; onExit: () => void }): void {
+    const n = Math.max(m.line[0].length, m.line[1].length, m.cfg.innings);
+    const head = h('tr', null, h('th', null, ''));
+    for (let i = 1; i <= n; i++) head.append(h('th', null, String(i)));
+    head.append(h('th', null, 'C'), h('th', null, 'H'));
+    const row = (t: 0 | 1) => {
+      const tr = h('tr', null, h('td', null, teams[t].name));
+      for (let i = 0; i < n; i++) tr.append(h('td', null, m.line[t][i] === undefined ? '·' : String(m.line[t][i])));
+      tr.append(h('td', { class: 'tot' }, String(m.score[t])), h('td', null, String(m.hits[t])));
+      return tr;
+    };
+    this.sheet(
+      h('h2', null, msg),
+      h('table', { class: 'linea' }, h('thead', null, head), h('tbody', null, row(0), row(1))),
+      h(
+        'div',
+        { class: 'pie-hoja' },
+        tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Menú'), hd.onExit),
+        tap(h('div', { class: 'btn', role: 'button' }, 'Revancha'), hd.onAgain),
+      ),
+    );
+  }
+
+  /** Cartel de pantalla completa: pasar el telefono, esperar al otro, etc. */
+  notice(title: string, text: string, btn: string | null, onOk?: () => void, btn2?: string, onBtn2?: () => void): void {
+    this.sheet(
+      h('h2', null, title),
+      h('p', null, text),
+      h(
+        'div',
+        { class: 'pie-hoja' },
+        btn2 ? tap(h('div', { class: 'btn sec chico', role: 'button' }, btn2), () => onBtn2?.()) : h('span'),
+        btn ? tap(h('div', { class: 'btn', role: 'button' }, btn), () => onOk?.()) : h('span'),
+      ),
+    );
+  }
+
+  /** Sala de juego en linea. */
+  lobby(o: {
+    code: string;
+    status: string;
+    canHost: boolean;
+    onHost: () => void;
+    onJoin: (code: string) => void;
+    onBack: () => void;
+    note: string;
+  }): void {
+    let typed = '';
+    const shown = h('div', { class: 'rotulo', style: { fontSize: 'calc(var(--u) * 9)', letterSpacing: '0.2em', minHeight: 'calc(var(--u) * 10)' } }, o.code || '····');
+    const keys = h('div', { class: 'fila', style: { maxWidth: 'calc(var(--u) * 80)' } });
+    for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '←']) {
+      keys.append(
+        tap(h('div', { class: 'opcion', role: 'button', style: { flex: '0 0 calc(var(--u) * 12)', minWidth: '0' } }, k), () => {
+          if (k === '←') typed = typed.slice(0, -1);
+          else if (typed.length < 4) typed += k;
+          shown.textContent = (typed + '····').slice(0, 4);
+        }),
+      );
+    }
+    this.sheet(
+      h('h2', null, 'En línea'),
+      h('p', null, o.note),
+      h(
+        'div',
+        { class: 'pasos' },
+        h(
+          'div',
+          null,
+          h('b', null, 'Abrir una sala'),
+          h('p', null, 'Te sale un código de 4 números. Pásaselo a tu pana.'),
+          tap(h('div', { class: 'btn chico' + (o.canHost ? '' : ' hidden'), role: 'button' }, 'Abrir sala'), o.onHost),
+        ),
+        h(
+          'div',
+          null,
+          h('b', null, 'Entrar con código'),
+          shown,
+          keys,
+          tap(h('div', { class: 'btn chico azul', role: 'button', style: { marginTop: 'calc(var(--u) * 2)' } }, 'Entrar'), () => o.onJoin(typed)),
+        ),
+      ),
+      h('p', { style: { marginTop: 'calc(var(--u) * 2)', fontWeight: '700' } }, o.status),
+      h('div', { class: 'pie-hoja' }, tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Volver'), o.onBack), h('span')),
+    );
+  }
+
+  // ------------------------------------------------------------------ HUD
+
+  private buildHud(): void {
+    this.elScore = h('div', { class: 'marcador' });
+    this.elPower = h('div', { class: 'poder' });
+    this.elCallout = h('div', { class: 'pregon' });
+    this.elTip = h('div', { class: 'consejo' });
+    this.elTiming = h('div', { class: 'tiempo' });
+    const pause = tap(h('div', { class: 'pausa', role: 'button', 'aria-label': 'Pausa' }, h('i'), h('i')), () => this.onPause?.());
+    this.lHud.append(this.elScore, this.elPower, pause, this.elCallout, this.elTip, this.elTiming);
+    this.elToast = h('div', { class: 'aviso' });
+    this.elDbg = h('div', { class: 'dbg hidden' });
+    this.lTop.append(this.elToast, this.elDbg);
+  }
+
+  hudShow(on: boolean): void {
+    this.lHud.classList.toggle('hidden', !on);
+    if (!on) {
+      clear(this.lCtl);
+      this.pad = null;
+    }
+  }
+
+  hudUpdate(m: MatchState, teams: [TeamView, TeamView], powerTeam: 0 | 1, powerLabel: string): void {
+    const dots = (n: number, max: number, cls: string) => {
+      const d = h('div', { class: 'puntos ' + cls });
+      for (let i = 0; i < max; i++) d.append(h('i', { class: i < n ? 'on' : '' }));
+      return d;
+    };
+    clear(this.elScore);
+    this.elScore.append(
+      h('div', { class: 'entrada' }, h('small', null, m.half === 0 ? '▲ alta' : '▼ baja'), String(m.inning)),
+      h(
+        'div',
+        { class: 'tabla' },
+        h('i', { class: 'bate' + (m.half === 0 ? ' on' : '') }),
+        h('span', { class: 'eq' }, teams[0].short),
+        h('span', { class: 'pt' }, String(m.score[0])),
+        h('i', { class: 'bate' + (m.half === 1 ? ' on' : '') }),
+        h('span', { class: 'eq' }, teams[1].short),
+        h('span', { class: 'pt' }, String(m.score[1])),
+      ),
+      h(
+        'div',
+        { class: 'cuenta' },
+        h('span', null, 'B'),
+        dots(m.balls, 3, 'b'),
+        h('span', null, 'S'),
+        dots(m.strikes, 2, 's'),
+        h('span', null, 'O'),
+        dots(m.outs, 2, 'o'),
+      ),
+      h('div', { class: 'bases' }, h('i', { class: m.bases[0] ? 'on' : '' }), h('i', { class: m.bases[1] ? 'on' : '' }), h('i', { class: m.bases[2] ? 'on' : '' })),
+    );
+    const p = m.power[powerTeam];
+    clear(this.elPower);
+    this.elPower.append(h('span', { style: { marginRight: 'calc(var(--u) * 1)' } }, powerLabel));
+    for (let i = 0; i < m.cfg.powerMax; i++) {
+      const w = h('span', { html: CAP_ON });
+      const svg = w.firstElementChild as SVGElement;
+      if (i < p) svg.classList.add('on');
+      if (i < p && i >= this.lastPower && this.lastPower >= 0) {
+        svg.classList.add('nuevo');
+        setTimeout(() => svg.classList.remove('nuevo'), 60);
+      }
+      this.elPower.append(svg);
+    }
+    this.lastPower = p;
+  }
+
+  banner(text: string, o: { kind?: 'bueno' | 'malo'; size?: 'chico' | 'grande'; sub?: string; ms?: number } = {}): void {
+    clearTimeout(this.bannerTimer);
+    this.elBanner?.remove();
+    const el = h('div', { class: `cartel entra ${o.kind === 'malo' ? 'malo' : ''} ${o.size ?? ''}` }, h('b', null, text), o.sub ? h('span', null, o.sub) : null);
+    this.lTop.append(el);
+    this.elBanner = el;
+    this.bannerTimer = window.setTimeout(() => {
+      el.classList.remove('entra');
+      el.classList.add('sale');
+      setTimeout(() => el.remove(), 320);
+      if (this.elBanner === el) this.elBanner = null;
+    }, o.ms ?? 1500);
+  }
+
+  callout(text: string, extra = '', ms = 1800): void {
+    clearTimeout(this.calloutTimer);
+    clear(this.elCallout);
+    this.elCallout.append(text, extra ? h('small', null, extra) : '');
+    this.elCallout.classList.add('on');
+    this.calloutTimer = window.setTimeout(() => this.elCallout.classList.remove('on'), ms);
+  }
+
+  tip(text: string | null): void {
+    if (!text) {
+      this.elTip.classList.remove('on');
+      return;
+    }
+    this.elTip.textContent = text;
+    this.elTip.classList.add('on');
+  }
+
+  timing(text: string, ms = 900): void {
+    clearTimeout(this.timingTimer);
+    this.elTiming.textContent = text;
+    this.elTiming.classList.add('on');
+    this.timingTimer = window.setTimeout(() => this.elTiming.classList.remove('on'), ms);
+  }
+
+  toast(text: string, ms = 2200): void {
+    clearTimeout(this.toastTimer);
+    this.elToast.textContent = text;
+    this.elToast.classList.add('on');
+    this.toastTimer = window.setTimeout(() => this.elToast.classList.remove('on'), ms);
+  }
+
+  debug(text: string | null): void {
+    this.elDbg.classList.toggle('hidden', !text);
+    if (text) this.elDbg.textContent = text;
+  }
+
+  // ------------------------------------------------------ zona de arrastre
+
+  private dragZone(onMove: (dx: number, dy: number) => void, onHover?: (x: number, y: number) => void, onClick?: (button: number) => void): HTMLElement {
+    const z = h('div', { class: 'zona-arrastre' });
+    let id = -1;
+    let lx = 0;
+    let ly = 0;
+    z.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') {
+        onClick?.(e.button);
+        if (onHover) return;
+      }
+      if (id !== -1) return;
+      id = e.pointerId;
+      const p = this.vp.toLocal(e.clientX, e.clientY);
+      lx = p.x;
+      ly = p.y;
+      try {
+        z.setPointerCapture(e.pointerId);
+      } catch {
+        /* nada */
+      }
+    });
+    z.addEventListener('pointermove', (e) => {
+      const p = this.vp.toLocal(e.clientX, e.clientY);
+      if (e.pointerType === 'mouse' && onHover) {
+        onHover(p.x, p.y);
+        return;
+      }
+      if (e.pointerId !== id) return;
+      onMove(p.x - lx, p.y - ly);
+      lx = p.x;
+      ly = p.y;
+    });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId === id) id = -1;
+    };
+    z.addEventListener('pointerup', end);
+    z.addEventListener('pointercancel', end);
+    return z;
+  }
+
+  // --------------------------------------------------------------- pitcheo
+
+  pitchUI(o: {
+    pitches: PitchDef[];
+    power: number;
+    selected: string;
+    onSelect: (id: string) => void;
+    onAim: (dx: number, dy: number) => void;
+    onPadDown: () => void;
+    onPadMove: (pull: number, side: number) => void;
+    onPadUp: (r: PadRelease) => void;
+  }): void {
+    clear(this.lCtl);
+    const zone = this.dragZone(o.onAim);
+    const cards = h('div', { class: 'cartas' });
+    const els = new Map<string, HTMLElement>();
+    for (const p of o.pitches) {
+      const cost = h('span', { class: 'costo' });
+      for (let i = 0; i < p.cost; i++) cost.append(h('span', { html: CAP_ON }).firstElementChild!);
+      const el = h(
+        'div',
+        { class: 'carta' + (p.id === o.selected ? ' on' : '') + (p.cost > o.power ? ' no' : ''), role: 'button', style: { '--c': '#' + p.color.toString(16).padStart(6, '0') } as never },
+        h('div', null, h('b', null, p.name), h('p', null, p.blurb)),
+        h('div', { class: 'dato' }, h('span', null, Math.round(p.speed * 3.6) + ' km/h'), cost),
+      );
+      el.style.setProperty('--c', '#' + p.color.toString(16).padStart(6, '0'));
+      // Un toque sin arrastrar elige; arrastrar desplaza la fila.
+      let sx = 0;
+      let moved = false;
+      el.addEventListener('pointerdown', (e) => {
+        sx = e.clientX + e.clientY;
+        moved = false;
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (Math.abs(e.clientX + e.clientY - sx) > 12) moved = true;
+      });
+      el.addEventListener('pointerup', () => {
+        if (moved) return;
+        els.forEach((x) => x.classList.remove('on'));
+        el.classList.add('on');
+        o.onSelect(p.id);
+      });
+      els.set(p.id, el);
+      cards.append(el);
+    }
+    const ring = h('div', { class: 'aro' });
+    const label = h('small', null, 'hala y suelta');
+    const pad = h('div', { class: 'lanzar', role: 'button', 'aria-label': 'Lanzar' }, ring, h('span', null, 'Lanza'), label);
+    let id = -1;
+    let x0 = 0;
+    let y0 = 0;
+    let maxPull = 0;
+    let side = 0;
+    let pull = 0;
+    pad.addEventListener('pointerdown', (e) => {
+      if (id !== -1) return;
+      e.preventDefault();
+      id = e.pointerId;
+      const p = this.vp.toLocal(e.clientX, e.clientY);
+      x0 = p.x;
+      y0 = p.y;
+      maxPull = 0;
+      pull = 0;
+      side = 0;
+      pad.classList.add('cargando');
+      try {
+        pad.setPointerCapture(e.pointerId);
+      } catch {
+        /* nada */
+      }
+      o.onPadDown();
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      const p = this.vp.toLocal(e.clientX, e.clientY);
+      const u = this.u;
+      pull = Math.max(0, Math.min(1, (p.y - y0) / (u * 24)));
+      side = Math.max(-1, Math.min(1, (p.x - x0) / (u * 13)));
+      maxPull = Math.max(maxPull, pull);
+      pad.style.transform = `translate(${(side * u * 3).toFixed(1)}px, ${(pull * u * 7).toFixed(1)}px)`;
+      o.onPadMove(pull, side);
+    });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== id) return;
+      id = -1;
+      pad.classList.remove('cargando');
+      pad.style.transform = '';
+      ring.style.setProperty('--p', '0');
+      o.onPadUp({ effort: pull, side, tap: maxPull < 0.12 });
+    };
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+    this.pad = pad;
+    this.padRingEl = ring;
+    this.padLabel = label;
+    this.lCtl.append(zone, cards, pad);
+    const on = els.get(o.selected);
+    if (on) requestAnimationFrame(() => on.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  }
+
+  /** Aro del boton de lanzar: 0..100 y un texto corto. */
+  padState(p: number, text: string): void {
+    if (this.padRingEl) this.padRingEl.style.setProperty('--p', p.toFixed(1));
+    if (this.padLabel && this.padLabel.textContent !== text) this.padLabel.textContent = text;
+  }
+
+  // ----------------------------------------------------------------- bateo
+
+  batUI(o: { onMove: (dx: number, dy: number) => void; onHover: (x: number, y: number) => void; onSwing: (power: boolean) => void }): void {
+    clear(this.lCtl);
+    this.pad = null;
+    const zone = this.dragZone(o.onMove, o.onHover, (button) => o.onSwing(button === 2));
+    const swing = tap(h('div', { class: 'batear', role: 'button' }, 'Batea'), () => o.onSwing(false));
+    const power = tap(h('div', { class: 'palazo', role: 'button' }, 'Palazo'), () => o.onSwing(true));
+    this.lCtl.append(zone, power, swing);
+  }
+
+  controlsHide(): void {
+    clear(this.lCtl);
+    this.pad = null;
+    this.padRingEl = null;
+    this.padLabel = null;
+  }
+
+  // ---------------------------------------------- dos en un mismo telefono
+
+  /** El pitcher arma en secreto los pitcheos del turno. */
+  planner(o: { pitches: PitchDef[]; power: number; who: string; batter: string; max: number; onDone: (plan: PlanItem[]) => void }): void {
+    const plan: PlanItem[] = [];
+    let sel = o.pitches[0].id;
+    let u = 0;
+    let v = 0;
+    let effort = 0.7;
+    let spent = 0;
+    const list = h('div', { class: 'lista' });
+    const els = new Map<string, HTMLElement>();
+    const refresh = () => {
+      for (const p of o.pitches) {
+        const el = els.get(p.id)!;
+        el.classList.toggle('on', p.id === sel);
+        el.classList.toggle('no', p.cost > o.power - spent);
+      }
+    };
+    for (const p of o.pitches) {
+      const el = h('div', { class: 'carta', role: 'button' }, h('b', null, p.name), h('div', { class: 'dato' }, h('span', null, Math.round(p.speed * 3.6) + ' km/h'), h('span', null, p.cost ? `${p.cost} chapas` : '')));
+      el.style.setProperty('--c', '#' + p.color.toString(16).padStart(6, '0'));
+      tap(el, () => {
+        sel = p.id;
+        refresh();
+      });
+      els.set(p.id, el);
+      list.append(el);
+    }
+    const dot = h('div', { class: 'punto' });
+    const mouth = h('div', { class: 'boca' }, h('div', { class: 'caja' }), dot, h('em', null, 'toca donde la quieres'));
+    const place = () => {
+      dot.style.left = 50 + u * 28 + '%';
+      dot.style.top = 50 - v * 26 + '%';
+    };
+    place();
+    const point = (e: PointerEvent) => {
+      const r = mouth.getBoundingClientRect();
+      // El rectangulo viene en pantalla; se pasa al sistema del juego.
+      const a = this.vp.toLocal(r.left, r.top);
+      const b = this.vp.toLocal(r.right, r.bottom);
+      const p = this.vp.toLocal(e.clientX, e.clientY);
+      const x0 = Math.min(a.x, b.x);
+      const x1 = Math.max(a.x, b.x);
+      const y0 = Math.min(a.y, b.y);
+      const y1 = Math.max(a.y, b.y);
+      const fx = (p.x - x0) / (x1 - x0);
+      const fy = (p.y - y0) / (y1 - y0);
+      u = Math.max(-1.7, Math.min(1.7, (fx - 0.5) / 0.28));
+      v = Math.max(-1.8, Math.min(1.8, (0.5 - fy) / 0.26));
+      place();
+    };
+    mouth.addEventListener('pointerdown', (e) => {
+      point(e);
+      mouth.setPointerCapture(e.pointerId);
+    });
+    mouth.addEventListener('pointermove', (e) => {
+      if (e.buttons || e.pointerType !== 'mouse') point(e);
+    });
+    const queue = h('div', { class: 'cola' });
+    const count = h('span', null, '');
+    const done = tap(h('div', { class: 'btn', role: 'button' }, 'Listo, pásalo'), () => {
+      if (plan.length === 0) add();
+      o.onDone(plan);
+    });
+    const add = () => {
+      const def = o.pitches.find((p) => p.id === sel)!;
+      if (plan.length >= o.max || def.cost > o.power - spent) return;
+      spent += def.cost;
+      plan.push({ pitchId: sel, u, v, effort });
+      queue.append(h('span', null, `${plan.length}. ${def.name}`));
+      count.textContent = `${plan.length} de ${o.max}`;
+      refresh();
+    };
+    this.sheet(
+      h('h2', null, `${o.who}: arma tus pitcheos`),
+      h('p', null, `Que ${o.batter} no vea. Escoge pitcheo, toca dónde lo quieres y agrégalo. Se lanzan en ese orden y si se acaban, se repiten.`),
+      h(
+        'div',
+        { class: 'plan' },
+        h('div', null, list, queue),
+        h(
+          'div',
+          null,
+          mouth,
+          h('h3', null, 'Brazo'),
+          this.choice(
+            [
+              { v: 0.35, label: 'Suave' },
+              { v: 0.7, label: 'Normal' },
+              { v: 1, label: 'A fondo' },
+            ],
+            effort,
+            (x) => (effort = x as number),
+          ),
+        ),
+      ),
+      h('div', { class: 'pie-hoja' }, h('div', { class: 'fila', style: { alignItems: 'center' } }, tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Agregar'), add), count), done),
+    );
+    refresh();
+  }
+}

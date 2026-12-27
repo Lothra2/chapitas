@@ -1,0 +1,9 @@
+{
+ "category": "sfx",
+ "key": "ui_elegir",
+ "entry": {
+  "file": "ui_elegir.mp3",
+  "duration": 0.17,
+  "gain": 0.7
+ }
+}

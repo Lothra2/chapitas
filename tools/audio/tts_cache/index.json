@@ -1,0 +1,870 @@
+{
+  "97d4632eb1213dab315d": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "97d4632eb1213dab315d.mp3"
+  },
+  "cb0b87c580aa31583f67": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "cb0b87c580aa31583f67.mp3"
+  },
+  "78e0634f61a6671c9ded": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "78e0634f61a6671c9ded.mp3"
+  },
+  "55daabdc368f63469917": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "55daabdc368f63469917.mp3"
+  },
+  "af1cbea66246c8b6be6b": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "af1cbea66246c8b6be6b.mp3"
+  },
+  "5ef1133192a4fc66dd15": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "5ef1133192a4fc66dd15.mp3"
+  },
+  "f1b79230500b587da7c7": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "f1b79230500b587da7c7.mp3"
+  },
+  "499d87a8eabb571e15ac": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "499d87a8eabb571e15ac.mp3"
+  },
+  "c2d669d83e46fa2baaf8": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "c2d669d83e46fa2baaf8.mp3"
+  },
+  "98fabe996b341d52e146": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "98fabe996b341d52e146.mp3"
+  },
+  "4cd35f7bc20c38573831": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "4cd35f7bc20c38573831.mp3"
+  },
+  "a3ee474a308422007bc9": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "a3ee474a308422007bc9.mp3"
+  },
+  "c01728649cd653bb4444": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "528fd4c5535d4ff48971a6e9159d86db",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "c01728649cd653bb4444.mp3"
+  },
+  "5d0e6613b57faf16f1e8": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "528fd4c5535d4ff48971a6e9159d86db",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "5d0e6613b57faf16f1e8.mp3"
+  },
+  "cd76f9c8eb19f7ed72c2": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "08a59001945e4df3b0ae770c9624ccbc",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "cd76f9c8eb19f7ed72c2.mp3"
+  },
+  "9cca594f611a2042bcb1": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "528fd4c5535d4ff48971a6e9159d86db",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "9cca594f611a2042bcb1.mp3"
+  },
+  "46b7abfa4c45388ff180": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "08a59001945e4df3b0ae770c9624ccbc",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "46b7abfa4c45388ff180.mp3"
+  },
+  "b466872f5e94384ab059": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "01eed6fa780a49aa967ac638209415ac",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "b466872f5e94384ab059.mp3"
+  },
+  "07a617625f6eb24778c5": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "08a59001945e4df3b0ae770c9624ccbc",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "07a617625f6eb24778c5.mp3"
+  },
+  "91ca2b7872a5791ae451": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "01eed6fa780a49aa967ac638209415ac",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "91ca2b7872a5791ae451.mp3"
+  },
+  "9322cf9ec11b0595a709": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "01eed6fa780a49aa967ac638209415ac",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "9322cf9ec11b0595a709.mp3"
+  },
+  "339964b1ea9ae495e0c2": {
+    "text": "[shouting] ¡Ponchao!",
+    "voice": "89dd63af75fa4fe38a430ce2dce601ed",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "339964b1ea9ae495e0c2.mp3"
+  },
+  "3394e33c58cc98553e7d": {
+    "text": "[shouting, excited] ¡Epaaa, chamooo!",
+    "voice": "89dd63af75fa4fe38a430ce2dce601ed",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "3394e33c58cc98553e7d.mp3"
+  },
+  "d512cbcedbce81fe4457": {
+    "text": "[shouting across the street, teasing] ¡Ese no le pega ni a una piñata!",
+    "voice": "89dd63af75fa4fe38a430ce2dce601ed",
+    "model": "s3-pro-free",
+    "take": 1,
+    "file": "d512cbcedbce81fe4457.mp3"
+  },
+  "473e681b9d3d1e3bd263": {
+    "text": "[shouting across the street, playful] ¡Tómate otra!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "473e681b9d3d1e3bd263.mp3"
+  },
+  "0f2e08ff2129dd18dda4": {
+    "text": "[shouting across the street, playful] ¡Tómate otra!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "0f2e08ff2129dd18dda4.mp3"
+  },
+  "340bc95230fbc06ca5e4": {
+    "text": "[shouting across the street, playful] ¡Tómate otra!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "340bc95230fbc06ca5e4.mp3"
+  },
+  "29152a15093f42a9bbb6": {
+    "text": "[shouting across the street, playful] ¡Tómate otra!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "29152a15093f42a9bbb6.mp3"
+  },
+  "b1ace0623fd2717ce668": {
+    "text": "[shouting across the street, playful] ¡Tómate otra!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "b1ace0623fd2717ce668.mp3"
+  },
+  "6b6d5d9f7a7939d42691": {
+    "text": "[shouting across the street, playful] ¡Tómate otra!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "6b6d5d9f7a7939d42691.mp3"
+  },
+  "6d830f2447f605cf27a6": {
+    "text": "[shouting across the street, playful] ¡Llegó Goleo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "6d830f2447f605cf27a6.mp3"
+  },
+  "a1ab64863865f7786ccc": {
+    "text": "[shouting across the street, playful] ¡Llegó Goleo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "a1ab64863865f7786ccc.mp3"
+  },
+  "b8367041e0a481a5ed0b": {
+    "text": "[shouting across the street, playful] ¡Llegó Goleo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "b8367041e0a481a5ed0b.mp3"
+  },
+  "e9ba9b2520218b2ead7d": {
+    "text": "[shouting across the street, playful] ¡Llegó Goleo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "e9ba9b2520218b2ead7d.mp3"
+  },
+  "c3bee6f01578e7f0800d": {
+    "text": "[shouting across the street, playful] ¡Llegó Goleo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "c3bee6f01578e7f0800d.mp3"
+  },
+  "48d23e06cf2db30f2c5a": {
+    "text": "[shouting across the street, playful] ¡Llegó Goleo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "48d23e06cf2db30f2c5a.mp3"
+  },
+  "b047ddce1d35ab1b4753": {
+    "text": "[shouting across the street, playful] ¡Ahí viene el Yan!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "b047ddce1d35ab1b4753.mp3"
+  },
+  "222e04fb6805cdb8d321": {
+    "text": "[shouting across the street, playful] ¡Ahí viene el Yan!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "222e04fb6805cdb8d321.mp3"
+  },
+  "ce60633328cc2afed0b6": {
+    "text": "[shouting across the street, playful] ¡Ahí viene el Yan!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "ce60633328cc2afed0b6.mp3"
+  },
+  "a5af955460fd9920d6d8": {
+    "text": "[shouting across the street, playful] ¡Ahí viene el Yan!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "a5af955460fd9920d6d8.mp3"
+  },
+  "aa4235a44bf661b5332d": {
+    "text": "[shouting across the street, playful] ¡Ahí viene el Yan!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "aa4235a44bf661b5332d.mp3"
+  },
+  "3c498b2ff0c682323972": {
+    "text": "[shouting across the street, playful] ¡Ahí viene el Yan!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "3c498b2ff0c682323972.mp3"
+  },
+  "cfbdc2ea9b3c06c5d4ab": {
+    "text": "[shouting across the street, playful] ¡Epaaa, chamooo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "cfbdc2ea9b3c06c5d4ab.mp3"
+  },
+  "2df836870a1ca8530a9c": {
+    "text": "[shouting across the street, playful] ¡Epaaa, chamooo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "2df836870a1ca8530a9c.mp3"
+  },
+  "d19eab15d2d13312647f": {
+    "text": "[shouting across the street, playful] ¡Epaaa, chamooo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "d19eab15d2d13312647f.mp3"
+  },
+  "886b252e4d760dd59e93": {
+    "text": "[shouting across the street, playful] ¡Epaaa, chamooo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "886b252e4d760dd59e93.mp3"
+  },
+  "be84ca71f9ffb8c0f96c": {
+    "text": "[shouting across the street, playful] ¡Epaaa, chamooo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "be84ca71f9ffb8c0f96c.mp3"
+  },
+  "1f8b9cb7ccc23576d8d8": {
+    "text": "[shouting across the street, playful] ¡Epaaa, chamooo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "1f8b9cb7ccc23576d8d8.mp3"
+  },
+  "e945d2ae228d71fe63c4": {
+    "text": "[shouting, mocking, drawn-out] ¡Chuuuúpalo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "e945d2ae228d71fe63c4.mp3"
+  },
+  "ad02a95c4c06f4ea7597": {
+    "text": "[shouting, mocking, drawn-out] ¡Chuuuúpalo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "ad02a95c4c06f4ea7597.mp3"
+  },
+  "ad0dea365eed078f9f33": {
+    "text": "[shouting, mocking, drawn-out] ¡Chuuuúpalo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "ad0dea365eed078f9f33.mp3"
+  },
+  "a7ec57bc560b88015b4f": {
+    "text": "[shouting, mocking, drawn-out] ¡Chuuuúpalo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "a7ec57bc560b88015b4f.mp3"
+  },
+  "9f6c95368dff6a97fffe": {
+    "text": "[shouting, mocking, drawn-out] ¡Chuuuúpalo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "9f6c95368dff6a97fffe.mp3"
+  },
+  "fb0bc39338641127e704": {
+    "text": "[shouting, mocking, drawn-out] ¡Chuuuúpalo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "fb0bc39338641127e704.mp3"
+  },
+  "3abafa5393f01e4ae5ec": {
+    "text": "[shouting, loud baseball umpire call] ¡Estrái!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "3abafa5393f01e4ae5ec.mp3"
+  },
+  "0f34f0125444e4675a8c": {
+    "text": "[shouting, excited] ¡Estrái!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "0f34f0125444e4675a8c.mp3"
+  },
+  "515d69d961a5acbadbb2": {
+    "text": "[shouting, loud baseball umpire call] ¡Fao!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "515d69d961a5acbadbb2.mp3"
+  },
+  "3118d20aa7fce5d13132": {
+    "text": "[shouting, excited] ¡Fao!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "3118d20aa7fce5d13132.mp3"
+  },
+  "3756d4e58b1a2490f02a": {
+    "text": "[shouting, loud baseball umpire call] ¡Áut!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "3756d4e58b1a2490f02a.mp3"
+  },
+  "4c2b0183fb2d3fe67d90": {
+    "text": "[shouting, excited] ¡Áut!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "4c2b0183fb2d3fe67d90.mp3"
+  },
+  "5dca11f0171687c03e12": {
+    "text": "[shouting, loud baseball umpire call] ¡Jit!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "5dca11f0171687c03e12.mp3"
+  },
+  "bed1e2d53096c41625bf": {
+    "text": "[shouting, excited] ¡Jit!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "bed1e2d53096c41625bf.mp3"
+  },
+  "1b8cd64b76541e09ea0e": {
+    "text": "[shouting, loud baseball umpire call] ¡Plei!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1b8cd64b76541e09ea0e.mp3"
+  },
+  "5a4c11fda2baac53ddf4": {
+    "text": "[shouting, excited] ¡Plei!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "5a4c11fda2baac53ddf4.mp3"
+  },
+  "3ef94005f42ead1ebf6b": {
+    "text": "[shouting, loud baseball umpire call] ¡Bola!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "3ef94005f42ead1ebf6b.mp3"
+  },
+  "35fd9cd0ac93e02a3156": {
+    "text": "[shouting, excited] ¡Bola!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "35fd9cd0ac93e02a3156.mp3"
+  },
+  "8f518f971c8a796d72ff": {
+    "text": "[shouting, loud baseball umpire call] ¡Ponchao!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "8f518f971c8a796d72ff.mp3"
+  },
+  "072498c3ca7c5cdc2e5f": {
+    "text": "[shouting, mocking] ¡Ponchao!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "072498c3ca7c5cdc2e5f.mp3"
+  },
+  "3e9309a45c3ad9e15e89": {
+    "text": "[shouting, loud baseball umpire call] ¡Quieto!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "3e9309a45c3ad9e15e89.mp3"
+  },
+  "58c38810f91790adbcc2": {
+    "text": "[shouting, excited] ¡Quieto!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "58c38810f91790adbcc2.mp3"
+  },
+  "1278add08d2bbbfc5b13": {
+    "text": "[shouting, loud baseball umpire call] ¡Doble!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1278add08d2bbbfc5b13.mp3"
+  },
+  "6f7cb74fb579a6669da6": {
+    "text": "[shouting, excited] ¡Doble!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "6f7cb74fb579a6669da6.mp3"
+  },
+  "4cb327a6f0cf3bf9153d": {
+    "text": "[shouting, loud baseball umpire call] ¡Triple!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "4cb327a6f0cf3bf9153d.mp3"
+  },
+  "7cec2bfc49a2bd29bc06": {
+    "text": "[shouting, excited] ¡Triple!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "7cec2bfc49a2bd29bc06.mp3"
+  },
+  "66814318438f2d2b2e78": {
+    "text": "[shouting, epic sports announcer] ¡Jonrón!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "66814318438f2d2b2e78.mp3"
+  },
+  "04fa49cf8a9c31f29e82": {
+    "text": "[shouting, excited] ¡Jonrón!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "04fa49cf8a9c31f29e82.mp3"
+  },
+  "b05ed826bc28c09f8a27": {
+    "text": "[shouting, epic sports announcer] ¡La botó, la botó!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "b05ed826bc28c09f8a27.mp3"
+  },
+  "5fe1a561e1eee4bc2284": {
+    "text": "[shouting, excited] ¡La botó, la botó!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "5fe1a561e1eee4bc2284.mp3"
+  },
+  "8a0be6e73a96451db3c6": {
+    "text": "[shouting, loud baseball umpire call] ¡Base por bolas!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "8a0be6e73a96451db3c6.mp3"
+  },
+  "9317b6a8c6a841ca441c": {
+    "text": "[shouting, excited] ¡Base por bolas!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "9317b6a8c6a841ca441c.mp3"
+  },
+  "224c24b3c43daa3ca98d": {
+    "text": "[shouting, epic sports announcer] ¡Carrera!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "224c24b3c43daa3ca98d.mp3"
+  },
+  "1a9453e606a4fefb3eb6": {
+    "text": "[shouting, excited] ¡Carrera!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1a9453e606a4fefb3eb6.mp3"
+  },
+  "7fe37be625fd8d369e31": {
+    "text": "[shouting, loud baseball umpire call] ¡Cambio!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "7fe37be625fd8d369e31.mp3"
+  },
+  "aff95615463155ac9923": {
+    "text": "[shouting, excited] ¡Cambio!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "aff95615463155ac9923.mp3"
+  },
+  "b09d33cbc38c6df7150a": {
+    "text": "[shouting, epic sports announcer] ¡Se acabó!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "b09d33cbc38c6df7150a.mp3"
+  },
+  "c103d562e6a1022c07fe": {
+    "text": "[shouting, excited] ¡Se acabó!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "c103d562e6a1022c07fe.mp3"
+  },
+  "68c02c92efbb9d626674": {
+    "text": "[shouting a warning, urgent] ¡Carro, carro!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "68c02c92efbb9d626674.mp3"
+  },
+  "2282212a3c9f744c4680": {
+    "text": "[shouting a warning, urgent] ¡Carro, carro!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "2282212a3c9f744c4680.mp3"
+  },
+  "b3a0642b5fee9f9cc6c8": {
+    "text": "[shouting, impatient] ¡Dale pues!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "b3a0642b5fee9f9cc6c8.mp3"
+  },
+  "af709e4cc5ae2c94a86a": {
+    "text": "[shouting, impatient] ¡Dale pues!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "af709e4cc5ae2c94a86a.mp3"
+  },
+  "fed5a0d0611c74507ca4": {
+    "text": "[shouting, impatient] ¡Tírala, vale!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "fed5a0d0611c74507ca4.mp3"
+  },
+  "71059bf5da1e72f7cc27": {
+    "text": "[shouting, impatient] ¡Tírala, vale!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "71059bf5da1e72f7cc27.mp3"
+  },
+  "e35b8c1f1518bbee303a": {
+    "text": "[shouting, teasing] ¡Batea, que es pa' hoy!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "e35b8c1f1518bbee303a.mp3"
+  },
+  "24b56341a617f63aa00e": {
+    "text": "[shouting, teasing] ¡Batea, que es pa' hoy!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "24b56341a617f63aa00e.mp3"
+  },
+  "cb393f898c1509580818": {
+    "text": "[shouting, surprised] ¡Uy, por un pelo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "cb393f898c1509580818.mp3"
+  },
+  "c3f0f9a476f2c0def92f": {
+    "text": "[shouting, surprised] ¡Uy, por un pelo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "c3f0f9a476f2c0def92f.mp3"
+  },
+  "88b9e9308c0e2664d30a": {
+    "text": "[shouting, amazed] ¡Qué clase de batazo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "88b9e9308c0e2664d30a.mp3"
+  },
+  "8a516e309e50bcaa62b4": {
+    "text": "[shouting, amazed] ¡Qué clase de batazo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "8a516e309e50bcaa62b4.mp3"
+  },
+  "55e61225a735480beea9": {
+    "text": "[shouting, mocking] ¡Ese no le pega ni a una piñata!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "55e61225a735480beea9.mp3"
+  },
+  "e973111800c9d4e2217f": {
+    "text": "[shouting, mocking] ¡Ese no le pega ni a una piñata!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "e973111800c9d4e2217f.mp3"
+  },
+  "e59fcb5bb419316624ab": {
+    "text": "[shouting, cheerful] ¡Pásame una fría!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "e59fcb5bb419316624ab.mp3"
+  },
+  "52c9e7a5280235c68c3e": {
+    "text": "[shouting, cheerful] ¡Pásame una fría!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "52c9e7a5280235c68c3e.mp3"
+  },
+  "7d5136bb0d12cfecfe66": {
+    "text": "[shouting, urgent] ¡Rólin!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "7d5136bb0d12cfecfe66.mp3"
+  },
+  "d205808f20108494e791": {
+    "text": "[shouting, urgent] ¡Rólin!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "d205808f20108494e791.mp3"
+  },
+  "1d653663beb6bc6d646c": {
+    "text": "[shouting, urgent] ¡Mío, mío!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1d653663beb6bc6d646c.mp3"
+  },
+  "4cc4e76ee151811a1e7d": {
+    "text": "[shouting, urgent] ¡Mío, mío!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "4cc4e76ee151811a1e7d.mp3"
+  },
+  "148da636969ff9b33900": {
+    "text": "[shouting, excited] ¡La agarró!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "148da636969ff9b33900.mp3"
+  },
+  "b98a981bbe4d5eb8e9a8": {
+    "text": "[shouting, excited] ¡La agarró!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "b98a981bbe4d5eb8e9a8.mp3"
+  },
+  "1561b66f16481ec765cc": {
+    "text": "[shouting, mocking] ¡Se le cayó!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1561b66f16481ec765cc.mp3"
+  },
+  "32a451027f6fe74def2e": {
+    "text": "[shouting, mocking] ¡Se le cayó!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "32a451027f6fe74def2e.mp3"
+  },
+  "398eb1278c0f1197f645": {
+    "text": "[shouting, epic sports announcer] ¡La Leñadora!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "398eb1278c0f1197f645.mp3"
+  },
+  "79e7a0fc49bc9ffd3cb3": {
+    "text": "[shouting, epic sports announcer] ¡El Polequería!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "79e7a0fc49bc9ffd3cb3.mp3"
+  },
+  "33940f68774c5149dd1d": {
+    "text": "[shouting, epic sports announcer] ¡Guajiro Salvaje!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "33940f68774c5149dd1d.mp3"
+  },
+  "4478b6a28c35a3212f9f": {
+    "text": "[shouting, epic sports announcer] ¡Polinízame!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "4478b6a28c35a3212f9f.mp3"
+  },
+  "bc6631c59557319c52b3": {
+    "text": "[shouting, epic sports announcer] ¡El Subeeeero!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "bc6631c59557319c52b3.mp3"
+  },
+  "2460fd8e28dee776e763": {
+    "text": "[shouting, epic sports announcer] ¡El Goldo!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "2460fd8e28dee776e763.mp3"
+  },
+  "d5f6a334b982dd6d24c7": {
+    "text": "[shouting, epic sports announcer] ¡Sifrino de Bellomonte!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "d5f6a334b982dd6d24c7.mp3"
+  },
+  "ca8fa99d6ad4df644917": {
+    "text": "[shouting, epic sports announcer] ¡Ponsigué!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "ca8fa99d6ad4df644917.mp3"
+  },
+  "bb919f94a92226145aaa": {
+    "text": "[shouting, epic sports announcer] ¡Reguetón con Flamenco!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "bb919f94a92226145aaa.mp3"
+  },
+  "0658ebb3836fd43f3b1d": {
+    "text": "[shouting, epic sports announcer] ¡El Pelícono de Nieto!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "0658ebb3836fd43f3b1d.mp3"
+  },
+  "0d473af5a993b5c5b0da": {
+    "text": "[shouting, epic sports announcer] ¡Mango Bajito!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "0d473af5a993b5c5b0da.mp3"
+  },
+  "24b9e118c45558bac213": {
+    "text": "[shouting, epic sports announcer] ¡La Camionetica!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "24b9e118c45558bac213.mp3"
+  },
+  "876acb1e9a7f171e28eb": {
+    "text": "[shouting, epic sports announcer] ¡El Teleférico!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "876acb1e9a7f171e28eb.mp3"
+  },
+  "87da9abbc36babb81980": {
+    "text": "[shouting, epic sports announcer] ¡La Guarapita!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "87da9abbc36babb81980.mp3"
+  }
+}

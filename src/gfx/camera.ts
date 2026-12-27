@@ -1,0 +1,190 @@
+// El director de camara. Cada toma es una posicion, un punto de mira, un
+// lente y un foco. Entre tomas se mezcla con una curva suave, y encima va un
+// temblor de mano minimo que evita que la imagen se sienta sintetica.
+
+import * as THREE from 'three/webgpu';
+import type { Gfx } from './renderer';
+
+export interface Shot {
+  pos: THREE.Vector3;
+  look: THREE.Vector3;
+  /** Campo vertical en grados, pensado para 16:9. */
+  fov: number;
+  /** Distancia de foco y rango nitido, metros. */
+  focus?: number;
+  range?: number;
+  bokeh?: number;
+}
+
+const REF_ASPECT = 16 / 9;
+
+export function shot(px: number, py: number, pz: number, lx: number, ly: number, lz: number, fov: number, focus?: number, range?: number, bokeh?: number): Shot {
+  return { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz), fov, focus, range, bokeh };
+}
+
+export const SHOTS = {
+  /** Detras del pitcher, por encima del hombro derecho. */
+  pitcher: shot(0.62, 1.78, -12.6, -0.05, 0.62, 1.0, 29, 13, 40, 0.7),
+  /** Apuntando: lente largo hacia la gavera, el hombro del pitcher fuera de foco. */
+  apuntar: shot(0.36, 1.66, -11.9, 0.0, 0.74, 1.25, 12.5, 13.2, 9, 1.6),
+  /** Detras del bateador y de la gavera: lente largo que agranda la zona. */
+  bateador: shot(0.15, 1.55, 4.25, -0.06, 0.96, -10, 22.5, 6, 30, 0.8),
+  /** Lo mismo, cerrado, cuando el pitcher arranca. */
+  bateadorFoco: shot(0.12, 1.5, 4.05, -0.08, 0.94, -10, 20.5, 5, 26, 0.9),
+  /** Menu: la calle entera desde arriba del plato. */
+  menu: shot(1.9, 2.3, 6.2, -0.4, 1.3, -14, 34, 16, 60, 0.6),
+  /** Vista general alta para cambios de inning. */
+  general: shot(2.6, 4.6, 7.5, 0, 0.8, -12, 36, 18, 80, 0.4),
+};
+
+function ease(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+export class CameraDirector {
+  private from: Shot;
+  private to: Shot;
+  private cur: Shot;
+  private t = 1;
+  private dur = 1;
+  /** Seguimiento: la camara mira a este punto con retraso. */
+  private follow: THREE.Vector3 | null = null;
+  private followPos: THREE.Vector3 | null = null;
+  private followLook = new THREE.Vector3();
+  private followFov = 30;
+  private time = 0;
+  private kick = 0;
+  private kickDir = new THREE.Vector3();
+  private push = 0;
+  private pushGoal = 0;
+  shake = 1;
+
+  constructor(private gfx: Gfx) {
+    this.from = cloneShot(SHOTS.menu);
+    this.to = cloneShot(SHOTS.menu);
+    this.cur = cloneShot(SHOTS.menu);
+  }
+
+  /** Va a una toma. dur = 0 es corte. */
+  go(s: Shot, dur = 0.9): void {
+    this.follow = null;
+    this.followPos = null;
+    this.from = cloneShot(this.cur);
+    this.to = cloneShot(s);
+    this.dur = Math.max(0.0001, dur);
+    this.t = dur <= 0 ? 1 : 0;
+    if (dur <= 0) this.cur = cloneShot(s);
+  }
+
+  /** Sigue un punto que se mueve (la chapa bateada). */
+  track(target: THREE.Vector3, pos: THREE.Vector3 | null, fov: number): void {
+    if (!this.follow) this.followLook.copy(this.cur.look);
+    this.follow = target;
+    this.followPos = pos;
+    this.followFov = fov;
+  }
+
+  stopTrack(): void {
+    this.follow = null;
+    this.followPos = null;
+  }
+
+  /** Sacudon por un golpe: empuja la camara y se recupera. */
+  impact(strength: number, dir?: THREE.Vector3): void {
+    this.kick = Math.min(1.4, this.kick + strength);
+    if (dir) this.kickDir.copy(dir).normalize();
+    else this.kickDir.set(Math.random() - 0.5, Math.random() - 0.5, 0).normalize();
+  }
+
+  /** Empuje lento hacia adelante, 0..1: tension. */
+  setPush(v: number): void {
+    this.pushGoal = v;
+  }
+
+  get current(): Shot {
+    return this.cur;
+  }
+
+  get moving(): boolean {
+    return this.t < 1;
+  }
+
+  update(dt: number): void {
+    this.time += dt;
+    const cam = this.gfx.camera;
+    if (this.follow) {
+      const k = Math.min(1, dt * 6.5);
+      this.followLook.lerp(this.follow, k);
+      this.cur.look.copy(this.followLook);
+      if (this.followPos) this.cur.pos.lerp(this.followPos, Math.min(1, dt * 2.2));
+      this.cur.fov += (this.followFov - this.cur.fov) * Math.min(1, dt * 2.5);
+      const d = this.cur.pos.distanceTo(this.followLook);
+      this.cur.focus = (this.cur.focus ?? d) + (d - (this.cur.focus ?? d)) * Math.min(1, dt * 4);
+      this.cur.range = 60;
+      this.cur.bokeh = 0.5;
+    } else if (this.t < 1) {
+      this.t = Math.min(1, this.t + dt / this.dur);
+      const e = ease(this.t);
+      this.cur.pos.lerpVectors(this.from.pos, this.to.pos, e);
+      this.cur.look.lerpVectors(this.from.look, this.to.look, e);
+      this.cur.fov = this.from.fov + (this.to.fov - this.from.fov) * e;
+      this.cur.focus = mixOpt(this.from.focus, this.to.focus, e, 12);
+      this.cur.range = mixOpt(this.from.range, this.to.range, e, 30);
+      this.cur.bokeh = mixOpt(this.from.bokeh, this.to.bokeh, e, 0.8);
+    }
+    this.push += (this.pushGoal - this.push) * Math.min(1, dt * 1.6);
+
+    // Pulso de mano: dos ondas lentas fuera de fase, mas el sacudon.
+    const a = 0.0045 * this.shake;
+    const hx = (Math.sin(this.time * 0.83) + Math.sin(this.time * 1.97 + 1.3) * 0.5) * a;
+    const hy = (Math.sin(this.time * 1.13 + 0.6) + Math.sin(this.time * 2.31 + 2.1) * 0.5) * a;
+    this.kick *= Math.exp(-dt * 9);
+    const kx = this.kickDir.x * this.kick * 0.06 * Math.cos(this.time * 55);
+    const ky = this.kickDir.y * this.kick * 0.06 * Math.cos(this.time * 47);
+
+    cam.position.copy(this.cur.pos);
+    const fwd = new THREE.Vector3().subVectors(this.cur.look, this.cur.pos);
+    const dist = fwd.length();
+    fwd.normalize();
+    cam.position.addScaledVector(fwd, this.push * 0.35);
+    cam.lookAt(this.cur.look.x + (hx + kx) * dist, this.cur.look.y + (hy + ky) * dist, this.cur.look.z);
+
+    // El lente se define para 16:9. En pantallas mas cuadradas se abre para no
+    // perder los lados; en las mas anchas se conserva el alto.
+    const aspect = cam.aspect;
+    let fov = this.cur.fov * (1 - this.push * 0.05);
+    if (aspect < REF_ASPECT) {
+      const h = Math.atan(Math.tan((fov * Math.PI) / 360) * REF_ASPECT);
+      fov = (Math.atan(Math.tan(h) / aspect) * 360) / Math.PI;
+    }
+    if (Math.abs(cam.fov - fov) > 0.001) {
+      cam.fov = fov;
+      cam.updateProjectionMatrix();
+    }
+    const post = this.gfx.post;
+    post.focus.value = this.cur.focus ?? 12;
+    post.focusRange.value = this.cur.range ?? 30;
+    post.bokeh.value = this.cur.bokeh ?? 0.8;
+  }
+}
+
+function mixOpt(a: number | undefined, b: number | undefined, t: number, def: number): number {
+  const x = a ?? def;
+  const y = b ?? def;
+  return x + (y - x) * t;
+}
+
+export function cloneShot(s: Shot): Shot {
+  return { pos: s.pos.clone(), look: s.look.clone(), fov: s.fov, focus: s.focus, range: s.range, bokeh: s.bokeh };
+}
+
+/** Primer plano de alguien: la camara se planta al frente, un poco de lado. */
+export function closeUp(head: THREE.Vector3, facing: number, side = 0.5, dist = 2.1, fov = 17): Shot {
+  const f = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
+  const r = new THREE.Vector3(Math.cos(facing), 0, -Math.sin(facing));
+  const pos = head.clone().addScaledVector(f, dist).addScaledVector(r, side * dist * 0.45);
+  pos.y = head.y - 0.06;
+  const look = head.clone();
+  look.y -= 0.04;
+  return { pos, look, fov, focus: dist, range: 2.4, bokeh: 1.8 };
+}

@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "out",
+ "entry": {
+  "file": "voz_out_narrador_1.mp3",
+  "duration": 0.524,
+  "gain": 1.0,
+  "variants": [
+   "voz_out_narrador_1.mp3",
+   "voz_out_pana1_2.mp3"
+  ],
+  "durations": [
+   0.524,
+   0.567
+  ],
+  "speakers": [
+   "narrador",
+   "pana1"
+  ],
+  "speaker": "narrador",
+  "text": "¡Out!",
+  "event": "out"
+ }
+}

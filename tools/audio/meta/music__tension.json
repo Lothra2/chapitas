@@ -1,0 +1,18 @@
+{
+ "category": "music",
+ "key": "tension",
+ "entry": {
+  "file": "tension.mp3",
+  "duration": 64.5,
+  "gain": 1.0,
+  "bpm": 90,
+  "key": "D minor (phrygian colour)",
+  "bars": 24,
+  "loop": {
+   "start": 0.25,
+   "end": 64.25
+  },
+  "lufs": -15.5,
+  "truePeak": -2.0
+ }
+}

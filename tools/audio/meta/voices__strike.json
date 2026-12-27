@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "strike",
+ "entry": {
+  "file": "voz_strike_narrador_1.mp3",
+  "duration": 0.931,
+  "gain": 1.0,
+  "variants": [
+   "voz_strike_narrador_1.mp3",
+   "voz_strike_pana3_2.mp3"
+  ],
+  "durations": [
+   0.931,
+   1.316
+  ],
+  "speakers": [
+   "narrador",
+   "pana3"
+  ],
+  "speaker": "narrador",
+  "text": "¡Strike!",
+  "event": "strike"
+ }
+}

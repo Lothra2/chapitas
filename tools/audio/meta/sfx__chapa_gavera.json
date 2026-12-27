@@ -1,0 +1,21 @@
+{
+ "category": "sfx",
+ "key": "chapa_gavera",
+ "entry": {
+  "file": "chapa_gavera_1.mp3",
+  "duration": 0.3649,
+  "gain": 1.0,
+  "variants": [
+   "chapa_gavera_1.mp3",
+   "chapa_gavera_2.mp3",
+   "chapa_gavera_3.mp3",
+   "chapa_gavera_4.mp3"
+  ],
+  "durations": [
+   0.3649,
+   0.419,
+   0.4121,
+   0.4821
+  ]
+ }
+}
