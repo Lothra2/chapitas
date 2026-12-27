@@ -105,6 +105,16 @@ export function frameQ(dir: THREE.Vector3, hinge: THREE.Vector3, out: THREE.Quat
 
 export const v3 = (p: Float64Array, c: number): THREE.Vector3 => V(p[c], p[c + 1], p[c + 2]);
 export const q4 = (p: Float64Array, c: number): THREE.Quaternion => new THREE.Quaternion(p[c], p[c + 1], p[c + 2], p[c + 3]);
+/** Para donde apunta la cadera, visto desde arriba. */
+const rumboDe = (p: Float64Array): number => {
+  const f = V(0, 0, 1).applyQuaternion(q4(p, CH.pel));
+  return Math.atan2(f.x, f.z);
+};
+/** Cuanto se voltea el cuerpo de una pose a la otra. */
+export const giroEntre = (a: Float64Array, b: Float64Array): number => {
+  const d = rumboDe(b) - rumboDe(a);
+  return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+};
 export const put3 = (p: Float64Array, c: number, v: THREE.Vector3): void => {
   p[c] = v.x;
   p[c + 1] = v.y;

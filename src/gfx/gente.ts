@@ -9,7 +9,7 @@
 
 import * as THREE from 'three/webgpu';
 import { CH, CANALES_LIBRE, Tabla, abrir, leer, mezclar } from '../sim/captura';
-import { arco, Cuerpo, CuerpoLibre, Q, RigBones, Tronco, UP, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
+import { arco, Cuerpo, CuerpoLibre, Q, RigBones, Tronco, UP, V, clamp, giroEntre, put3, put4, q4, smooth, v3 } from './cuerpo';
 
 interface Toma {
   T: Tabla;
@@ -351,6 +351,11 @@ export class GenteRig extends CuerpoLibre {
     return this.goal > 0 && this.modo === 'toma' && this.ronda === gesto;
   }
 
+  /** Ya acabo de acomodarse: los dos pies en su sitio. */
+  get plantado(): boolean {
+    return this.k >= 1;
+  }
+
   /** Terminado lo que estaba haciendo (o repitiendo lo de esperar). */
   get libre(): boolean {
     return this.modo === 'toma' && !!this.ronda && !!GESTOS[this.ronda]?.includes(this.nombre);
@@ -560,7 +565,9 @@ export class GenteRig extends CuerpoLibre {
     const h = this.cur[CH.hip];
     const va = (this.to[CH.pieL] + this.to[CH.pieR] - this.cur[CH.pieL] - this.cur[CH.pieR]) / 2;
     this.primero = Math.abs(va) > 0.09 ? (va > 0 ? 'L' : 'R') : Math.abs(this.cur[CH.pieL] - h) > Math.abs(this.cur[CH.pieR] - h) ? 'L' : 'R';
-    this.go(Math.max(cruce, 0.36 + lejos * 0.75), venia !== 'corre' || lejos < 0.5);
+    // Media vuelta no se da en lo que se da un paso.
+    const vuelta = Math.max(0, giroEntre(this.cur, this.to) - 0.9) * 0.3;
+    this.go(Math.max(cruce, 0.36 + lejos * 0.75 + vuelta), venia !== 'corre' || lejos < 0.5);
     this.mira();
   }
 

@@ -88,6 +88,8 @@ export class World {
   private fil = new Map<Actor, Fildeador>();
   private filP: Fildeador | null = null;
   private pFildea = false;
+  /** Cuanto se volteo el pitcher a ver la chapa que le paso por encima, en radianes. */
+  private volteo = 0;
   private pVuelve = false;
   /** La jugada que se esta mostrando. */
   private jugada: PlaySim | null = null;
@@ -352,6 +354,7 @@ export class World {
     this.pitcher.pitch.snap();
     this.filP = new Fildeador(this.pitcher, { x: 0, z: FIELD.rubberZ }, estorbos(this.stage.geom.boxes));
     this.pFildea = this.pVuelve = false;
+    this.volteo = 0;
     this.fil.clear();
     this.fielders = [];
     const others = fdef.roster.map((_, i) => i).filter((i) => i !== pitcherIdx % fdef.roster.length);
@@ -438,6 +441,7 @@ export class World {
   pitcherIdle(): number {
     const p = this.pitcher;
     if (!p) return 0;
+    this.volteo = 0;
     p.face.set('concentrado');
     const home = this.tmp.set(0, 0, FIELD.rubberZ);
     const d = p.root.position.distanceTo(home);
@@ -459,6 +463,7 @@ export class World {
     const p = this.pitcher;
     if (!p || p.gente.goal === 0) return;
     this.pFildea = this.pVuelve = false;
+    this.volteo = 0;
     p.gente.idle();
     p.place(0, 0, FIELD.rubberZ, 0);
     p.root.updateMatrixWorld(true);
@@ -485,11 +490,36 @@ export class World {
     else p.pitch.remate(como);
   }
 
+  /**
+   * Le dieron y la chapa le paso por encima: al terminar de caer se voltea a verla, con los
+   * pies y todo, hasta donde haga falta para que el cuello ponga el resto.
+   */
+  private pitcherMira(p: Actor): void {
+    const sim = this.jugada;
+    if (this.volteo || !sim || !sim.contact || sim.phase !== 'en_juego' || p.gente.goal > 0 || p.pitch.state === 'envio') return;
+    if ((sim.outcome && sim.outcome.type !== 'jonron') || !tieneGesto('mira_batazo')) return;
+    const c = this.chapa.pos;
+    const dx = c.x - p.root.position.x;
+    const ver = Math.atan2(dx, c.z - p.root.position.z) - p.root.rotation.y;
+    const falta = Math.abs(Math.atan2(Math.sin(ver), Math.cos(ver)));
+    if (falta < 1.15) return;
+    // El envio termina con el cuerpo cayendo hacia su izquierda: si da lo mismo, sigue por ahi.
+    this.volteo = (dx < -0.4 ? -1 : 1) * Math.min(1.75, falta - 0.55);
+    p.tomar();
+    p.gente.pide('mira_batazo', { cruce: 0.6, aqui: true, rumbo: this.volteo });
+  }
+
+  /** El pitcher ya esta volteado viendo como se va. */
+  get pitcherViendo(): boolean {
+    return !!this.volteo && !!this.pitcher && this.pitcher.gente.haciendo('mira_batazo');
+  }
+
   /** Todos como estaban al empezar la jugada, para volver a pasarla. */
   rebobina(envio: Envio, sim: PlaySim): void {
     this.clearRattle();
     const p = this.pitcher;
     this.pFildea = this.pVuelve = false;
+    this.volteo = 0;
     if (p) {
       p.gente.idle();
       p.place(0, 0, FIELD.rubberZ, 0);
@@ -831,13 +861,17 @@ export class World {
       // Mientras no le toque la chapa, manda su envio.
       if (f && !this.pFildea && (f.state === 'corre' || f.state === 'ataja' || f.state === 'la_tiene' || f.state === 'falla')) {
         this.pFildea = true;
+        this.volteo = 0;
         p.tomar();
         this.filP!.lee();
       }
       if (this.pFildea) {
         this.filP!.paso(f, sim, sdt, agarra);
         if (this.pVuelve && this.filP!.lejos < 0.35) this.pitcherIdle();
-      } else this.drivePitcher(p, sdt);
+      } else {
+        this.pitcherMira(p);
+        this.drivePitcher(p, sdt);
+      }
     }
     this.fielders.forEach((a, i) => this.fil.get(a)?.paso(sim?.fielders[i + 1] ?? null, sim, sdt, agarra));
     this.miradas(sdt);

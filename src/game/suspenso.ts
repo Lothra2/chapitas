@@ -71,7 +71,7 @@ export class Suspenso {
   private late = false;
   /** Toma que se mueve sola mientras dura la escena. */
   private toma: Shot | null = null;
-  private modo: 'cara' | 'chapa' | 'vuelta' | 'gavera' | 'cruza' | null = null;
+  private modo: 'cara' | 'chapa' | 'vuelta' | 'gavera' | 'cruza' | 'voltea' | null = null;
   private modoT = 0;
   private actor: Actor | null = null;
   private otro: Actor | null = null;
@@ -362,6 +362,8 @@ export class Suspenso {
     if (this.escena === 'chapa' && !this.modo && sim.phase === 'vuelo' && !sim.outcome && sim.time - this.lanza > this.tramos[0].a) this.montate();
     // El batazo que se va: se le corre al lado cuando pasa la raya, si viene limpia.
     if (this.escena === 'jonron' && !this.modo && !this.sefue && sim.phase === 'en_juego' && c.p.z < -23.5 && c.p.y > 2.2 && !sim.outcome && !this.toco(sim)) this.montate('cruza');
+    // Pego por alla arriba y sigue viva: la calle no la ve, se le ve en la cara al que la lanzo.
+    if (this.escena === 'jonron' && !this.modo && !this.sefue && sim.phase === 'en_juego' && !sim.outcome && sim.time - this.lanza > 1.15 && this.world.pitcherViendo && this.toco(sim)) this.voltea();
     if (!this.sefue && sim.outcome?.type === 'jonron') this.laBoto();
   }
 
@@ -369,6 +371,7 @@ export class Suspenso {
   camara(dt: number, sim: PlaySim | null): void {
     this.modoT += dt;
     if (this.modo === 'cara') this.cuadraCara(this.toma!);
+    else if (this.modo === 'voltea') this.cuadraVoltea(this.toma!);
     else if (sim) this.mueveToma(dt, sim);
     const k = this.modo === 'chapa' || this.modo === 'cruza' || this.modo === 'gavera' ? 1 : 0;
     this.world.cerca += (k - this.world.cerca) * Math.min(1, dt * 12);
@@ -392,6 +395,28 @@ export class Suspenso {
     this.audio.sfx('cine_golpe', { gain: 0.55, rate: 0.85 });
     this.audio.sfx('gente_aplauso', { gain: 0.8, delay: 0.7 });
     this.late = false;
+  }
+
+  /** El que la lanzo, volteado, viendo a ver si se va. Atras, borroso, el que se la boto. */
+  private voltea(): void {
+    this.modo = 'voltea';
+    this.modoT = 0;
+    this.actor = this.world.pitcher;
+    this.actor!.face.set('sorpresa', 4);
+    this.toma = shot(0, 1.5, -11, 0, 1.5, -9, 21, 2, 1.3, 1, 0.8, 0.2);
+    this.cuadraVoltea(this.toma);
+    this.world.cam.stopTrack();
+    this.world.cam.go(this.toma, 0, true);
+    this.barras(true);
+    this.audio.sfx('barrido', { gain: 0.45 });
+  }
+
+  private cuadraVoltea(s: Shot): void {
+    const h = this.actor!.headPoint(this.tmp);
+    const d = 2.05 - 0.22 * Math.min(1, this.modoT / 2.5);
+    s.pos.set(h.x - 0.25 * d, h.y - 0.14, h.z - d);
+    s.look.set(h.x - 0.1 * d, h.y - 0.05, h.z);
+    s.focus = d;
   }
 
   private toco(sim: PlaySim): boolean {

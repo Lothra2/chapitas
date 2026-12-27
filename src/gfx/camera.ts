@@ -50,7 +50,7 @@ export const SHOTS = {
   /** ...y desde la calle, bajita, con la chapa pasando por encima. */
   repeB: shot(1.95, 0.55, -16.8, -0.25, 1.75, 0, 20, 17, 60, 0.4),
   /** La boto: de frente al que bateo, entero, con el palo y la calle atras. */
-  laBoto: shot(1.35, 0.95, -4.4, -0.72, 1.1, 0.5, 20.5, 5.3, 3, 0.9, 0.8, -0.3),
+  laBoto: shot(1.35, 0.95, -4.4, -0.72, 1.1, 0.5, 20.5, 5.25, 3.8, 0.9, 0.8, -0.3),
   /** Reventaron el pozo: bajita y de cerca, para que el chorro se vea contra el cielo... */
   pozo: shot(-3.2, 1.2, -29.2, -0.55, 3.9, -40.3, 50, 12, 70, 0.3, 0.15),
   pozo2: shot(-2.7, 1.05, -30.4, -0.6, 4.7, -40.3, 52, 11, 70, 0.3, 0.15),

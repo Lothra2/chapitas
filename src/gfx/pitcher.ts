@@ -12,7 +12,7 @@ import * as THREE from 'three/webgpu';
 import { CH, normalizar } from '../sim/captura';
 import { CANALES_P, Envio } from '../sim/pitcheo';
 import { FIELD } from '../sim/field';
-import { CuerpoLibre, DEG, Q, RigBones, Tronco, UP, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
+import { CuerpoLibre, DEG, Q, RigBones, Tronco, UP, V, clamp, giroEntre, put3, put4, q4, smooth, v3 } from './cuerpo';
 
 export type PitchState = 'espera' | 'tiron' | 'envio' | 'fin' | 'vuelve';
 export type Parada = 'busca' | 'manos' | 'suelto' | 'mira' | 'rodillas' | 'celebra' | 'lamenta';
@@ -344,21 +344,23 @@ export class PitcherRig extends CuerpoLibre {
       this.vel.fill(0);
     }
     this.on();
+    // Si se quedo viendo para atras, voltearse le toma su rato.
+    const vuelta = Math.max(0, giroEntre(this.cur, this.fig.mira) - 0.6) * 0.32;
     if (d < 0.08) {
       if (this.state !== 'espera') {
         this.state = 'espera';
         this.how = Math.random() < 0.6 ? 'manos' : 'suelto';
         this.cambio = 2 + Math.random() * 2;
-        this.go(0.6);
+        this.go(0.6 + vuelta);
       }
-      return 0.6;
+      return 0.6 + vuelta;
     }
     if (this.state === 'vuelve' && this.viaje) return this.viaje.dur - this.viaje.t + 0.3;
     this.state = 'vuelve';
     this.how = 'manos';
     this.viaje = { desde: root.position.clone(), t: 0, dur: d / 1.15 + 0.5 };
     this.pie = null;
-    this.go(0.5);
+    this.go(0.5 + vuelta);
     return this.viaje.dur + 0.3;
   }
 

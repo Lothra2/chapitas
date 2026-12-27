@@ -321,8 +321,9 @@ export function destello(c: Cine): Node {
         s.addAssign(col.mul(lleno.mul(mix(float(borde), float(1), smoothstep(R * 0.45, R * 0.97, q)))).mul(f));
       };
       disco(0.55, 0.035, 0.7, vec3(1, 0.62, 0.3), 0.05);
-      disco(1.25, 0.075, 0.35, vec3(0.45, 0.85, 0.6), 0.03);
-      disco(1.62, 0.028, 0.8, vec3(1, 0.5, 0.35), 0.06);
+      // Ninguno cerca del centro: ahi casi siempre hay alguien, y una mancha en la ropa distrae.
+      disco(2.85, 0.075, 0.35, vec3(0.45, 0.85, 0.6), 0.026);
+      disco(1.72, 0.024, 0.8, vec3(1, 0.5, 0.35), 0.02);
       disco(2.05, 0.15, 0.2, vec3(0.5, 0.62, 1), 0.022);
       disco(2.5, 0.055, 0.5, vec3(1, 0.75, 0.4), 0.035);
       // Un aro grande con el arcoiris en el borde.
