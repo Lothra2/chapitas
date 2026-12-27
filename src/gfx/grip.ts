@@ -83,6 +83,8 @@ export interface Hand {
   pinchC: THREE.Vector3;
   pinchN: THREE.Vector3;
   palm: THREE.Vector3;
+  /** Hacia donde sale el codo, visto desde la clavicula: ahora, en el cuadro anterior, y cuanto puede girar en este. */
+  codo: { v: THREE.Vector3; antes: THREE.Vector3; tope: number };
   /** Medidas del ultimo agarre, para revisar: grados y metros. */
   diag: { ext: number; dev: number; slope: number; open: number; miss: number };
 }
@@ -279,6 +281,7 @@ export function measureHand(bones: Record<string, THREE.Bone>, side: 'Left' | 'R
     pinchC: f.clone().multiplyScalar(palmLen + 0.05),
     pinchN: p.clone(),
     palm: f.clone().multiplyScalar(palmLen * 0.85),
+    codo: { v: V(), antes: V(), tope: Infinity },
     diag: { ext: 0, dev: 0, slope: 0, open: 0, miss: 0 },
   };
   h.lay = SLOPES.map((t) => ({ c: h.gripC.clone(), d: a.clone().multiplyScalar(-Math.cos(t)).addScaledVector(f, Math.sin(t)), toPinky: 0.045, toIndex: 0.045 }));
@@ -748,7 +751,7 @@ export function poseFingers(h: Hand, pose: HandPose, w: number): void {
 // ---------------------------------------------------------------- brazo
 
 /** Donde queda el codo. Devuelve lo que le falto al brazo para llegar. */
-function elbowAt(h: Hand, S: THREE.Vector3, W: THREE.Vector3, pole: THREE.Vector3, scale: number, out: THREE.Vector3): number {
+export function elbowAt(h: Hand, S: THREE.Vector3, W: THREE.Vector3, pole: THREE.Vector3, scale: number, out: THREE.Vector3): number {
   const l1 = h.l1 * scale;
   const l2 = h.l2 * scale;
   const dir = W.clone().sub(S);
@@ -761,6 +764,39 @@ function elbowAt(h: Hand, S: THREE.Vector3, W: THREE.Vector3, pole: THREE.Vector
   if (pp.lengthSq() < 1e-7) pp.set(0, -1, 0).addScaledVector(dir, dir.y);
   out.copy(S).addScaledVector(dir, a).addScaledVector(pp.normalize(), hh);
   return D0 - d;
+}
+
+/** Arranca un cuadro: cuantos radianes puede girar el codo alrededor del brazo. Infinito despues de un corte. */
+export function abreCodo(h: Hand, tope: number): void {
+  h.codo.antes.copy(h.codo.v);
+  h.codo.tope = tope;
+}
+
+/**
+ * El codo gira alrededor de la linea hombro-mano, y cuando el brazo cambia de oficio lo
+ * que le piden puede quedar del otro lado. Aqui se le pone un tope a la prisa con que
+ * gira, para que llegue pero sin aparecer del otro lado de golpe. Se puede llamar varias
+ * veces por cuadro: siempre cuenta desde donde estaba en el anterior.
+ */
+export function sigueCodo(h: Hand, W: THREE.Vector3, pole: THREE.Vector3): void {
+  const g = h.arm.parent!.getWorldQuaternion(Q());
+  const d = W.clone().sub(h.arm.getWorldPosition(V())).normalize();
+  const n = pole.clone().addScaledVector(d, -pole.dot(d));
+  const l = n.length() / Math.max(1e-6, pole.length());
+  const o = h.codo.antes.clone().applyQuaternion(g);
+  o.addScaledVector(d, -o.dot(d));
+  if (h.codo.tope < 50 && o.lengthSq() > 1e-3) {
+    o.normalize();
+    if (l < 1e-3) n.copy(o);
+    n.normalize();
+    const x = o.angleTo(n);
+    // Si le piden que apunte a lo largo del brazo no hay lado bueno: que casi ni se mueva.
+    const paso = h.codo.tope * clamp(l / 0.35, 0.12, 1);
+    if (x > paso) n.copy(o).applyAxisAngle(d, Math.sign(V().crossVectors(o, n).dot(d) || 1) * paso);
+  }
+  if (n.lengthSq() < 1e-6) return;
+  pole.copy(n.normalize());
+  h.codo.v.copy(n).applyQuaternion(g.invert());
 }
 
 export interface ArmGoal {

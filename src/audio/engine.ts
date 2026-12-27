@@ -4,6 +4,7 @@
 // Todo lo que pasa en la calle rebota en las paredes con el mismo eco.
 
 import { deBase64, empacado } from '../core/binario';
+import { Cancion, emisoraValida } from './rocola';
 
 export interface PlayOpts {
   gain?: number;
@@ -29,6 +30,11 @@ interface Entry {
   duration?: number;
   cue?: number;
   radioFilter?: { highpass: number; lowpass: number };
+  bpm?: number;
+  /** El segundo de cada golpe. Si no viene, se cuenta con el bpm. */
+  golpes?: number[];
+  /** Es una cancion de la rocola: se oye entera una vez, no en bucle. */
+  cancion?: { titulo: string; quien: string; genero: string; emisora: string; n?: number };
 }
 
 interface Manifest {
@@ -42,11 +48,23 @@ interface VoiceItem {
   file: string;
   speaker: string;
   gain: number;
+  texto: string;
+}
+
+/** Lo ultimo que grito alguien de la calle. */
+export interface Grito {
+  texto: string;
+  /** La voz que se oye. */
+  speaker: string;
+  /** De parte de quien, si se sabe: el nombre del jugador. */
+  de: string;
+  dura: number;
 }
 
 interface Pedido {
   key: string;
   take: VoiceItem;
+  de: string;
   gain: number;
   vence: number;
   resolve: (s: string | null) => void;
@@ -100,6 +118,10 @@ export class AudioEngine {
   private sfxBus!: GainNode;
   private ambBus!: GainNode;
   private radioBus!: GainNode;
+  /** La musica sale de frente o por las cornetas del carro. */
+  private frente!: GainNode;
+  private cornetas!: GainNode;
+  private enElCarro = false;
   private radioPan: StereoPannerNode | null = null;
   private eco!: GainNode;
   private gentePan: StereoPannerNode | null = null;
@@ -111,6 +133,16 @@ export class AudioEngine {
   private lanes!: Record<Lane, Canal>;
   private curMusic: Sonando | null = null;
   private wantMusic: string | null = null;
+  /** Desde que segundo tiene que arrancar lo que espera por el primer toque. */
+  private wantDesde: number | undefined;
+  /** La cancion en pausa: se queda decodificada para que vuelva al instante. */
+  private enPausa: string | null = null;
+  /** Una cancion llego al final sola. */
+  alTerminar: ((name: string) => void) | null = null;
+  /** Una cancion acaba de arrancar, y desde que segundo. */
+  alEmpezar: ((name: string, desde: number) => void) | null = null;
+  /** Las ultimas canciones bajadas, sin decodificar: pesan poco y volver a una no gasta datos. */
+  private bajadas = new Map<string, Promise<ArrayBuffer | null>>();
   private curAmb: Sonando | null = null;
   private wantAmb: string | null = null;
   private curRadio: Sonando | null = null;
@@ -126,6 +158,8 @@ export class AudioEngine {
   private tensionV = 0;
   /** Quien esta gritando ahora y que tan fuerte, para la boca. */
   speaker = '';
+  /** Que grito y de parte de quien. Es otro objeto cada vez. */
+  dijo: Grito | null = null;
   level = 0;
   ready = false;
   unlocked = false;
@@ -157,7 +191,7 @@ export class AudioEngine {
       const sp = e.speaker ?? '';
       const files = e.variants && e.variants.length ? e.variants : e.file ? [e.file] : [];
       const list = this.voiceIndex.get(event) ?? [];
-      files.forEach((f, i) => list.push({ file: f, speaker: e.speakers?.[i] ?? sp, gain: e.gain ?? 1 }));
+      files.forEach((f, i) => list.push({ file: f, speaker: e.speakers?.[i] ?? sp, gain: e.gain ?? 1, texto: e.text ?? '' }));
       this.voiceIndex.set(event, list);
     }
   }
@@ -177,7 +211,7 @@ export class AudioEngine {
       if (this.wantMusic && !this.curMusic) {
         const n = this.wantMusic;
         this.wantMusic = null;
-        void this.music(n);
+        void this.music(n, 1.2, this.wantDesde);
       }
       if (this.wantAmb && !this.curAmb) void this.ambience(this.wantAmb);
     } catch {
@@ -222,7 +256,7 @@ export class AudioEngine {
     this.speaker = '';
     this.armar(otro);
     this.muerto = false;
-    this.musicFilter.frequency.value = 20000 * Math.pow(0.03, this.tensionV);
+    this.musicFilter.frequency.value = this.brillo();
     void viejo.close().catch(() => {});
     if (music) void this.music(music, 0.5, pos.m);
     if (this.wantAmb) void this.ambience(this.wantAmb, 1, pos.a);
@@ -232,6 +266,7 @@ export class AudioEngine {
   /** Por que segundo del archivo va algo que suena en bucle. */
   private vaPor(s: Sonando): number {
     const t = s.desde + Math.max(0, this.ctx!.currentTime - s.t0);
+    if (!s.src.loop) return Math.min(t, s.src.buffer?.duration ?? t);
     const a = s.src.loopStart;
     const b = s.src.loopEnd || s.src.buffer?.duration || 0;
     return b > a && t > b ? a + ((t - a) % (b - a)) : t;
@@ -298,7 +333,8 @@ export class AudioEngine {
     this.musicFilter.type = 'lowpass';
     this.musicFilter.frequency.value = 20000;
     this.musicFilter.Q.value = 0.6;
-    this.musicBus.connect(this.musicFilter).connect(this.musicDuck).connect(this.master);
+    this.frente = gain(this.enElCarro ? 0 : 1);
+    this.musicBus.connect(this.musicFilter).connect(this.musicDuck).connect(this.frente).connect(this.master);
 
     // El eco: las dos aceras, la fachada del fondo y la cola corta del callejon.
     const conv = ctx.createConvolver();
@@ -326,6 +362,23 @@ export class AudioEngine {
     (this.radioPan ? r1.connect(this.radioPan) : r1).connect(this.master);
     const envR = gain(0.3);
     lp.connect(envR).connect(this.eco);
+    // La cancion por el carro: cornetas grandes en la maleta, con bajo y sin brillo.
+    this.cornetas = gain(this.enElCarro ? 1 : 0);
+    const caja = ctx.createBiquadFilter();
+    caja.type = 'highpass';
+    caja.frequency.value = 95;
+    const bajo = ctx.createBiquadFilter();
+    bajo.type = 'peaking';
+    bajo.frequency.value = 150;
+    bajo.Q.value = 0.9;
+    bajo.gain.value = 5;
+    const tapa = ctx.createBiquadFilter();
+    tapa.type = 'lowpass';
+    tapa.frequency.value = 2900;
+    const c1 = this.musicDuck.connect(this.cornetas).connect(caja).connect(bajo).connect(tapa);
+    (this.radioPan ? c1.connect(this.radioPan) : c1).connect(this.master);
+    const envC = gain(0.4);
+    tapa.connect(envC).connect(this.eco);
 
     const canal = (): Canal => ({ bus: gain(), cola: [], hasta: 0, andando: false });
     this.lanes = { narrador: canal(), gente: canal() };
@@ -399,7 +452,7 @@ export class AudioEngine {
     this.lanes.gente.bus.gain.setTargetAtTime(v.voices, t, 0.05);
   }
 
-  private load(file: string): Promise<AudioBuffer | null> {
+  private load(file: string, guarda = false): Promise<AudioBuffer | null> {
     let p = this.buffers.get(file);
     if (!p) {
       p = (async () => {
@@ -407,10 +460,13 @@ export class AudioEngine {
         try {
           const junto = (await this.banco)?.[file];
           if (junto) return await this.ctx.decodeAudioData(deBase64(junto));
+          if (guarda) {
+            const ab = await this.baja(file);
+            // Decodificar se come los datos: se le da una copia.
+            return ab ? await this.ctx.decodeAudioData(ab.slice(0)) : null;
+          }
           const r = await fetch(this.base + file);
-          if (!r.ok) return null;
-          const ab = await r.arrayBuffer();
-          return await this.ctx.decodeAudioData(ab);
+          return r.ok ? await this.ctx.decodeAudioData(await r.arrayBuffer()) : null;
         } catch {
           return null;
         }
@@ -425,6 +481,76 @@ export class AudioEngine {
       });
     }
     return p;
+  }
+
+  private baja(file: string): Promise<ArrayBuffer | null> {
+    let p = this.bajadas.get(file);
+    if (p) this.bajadas.delete(file);
+    else {
+      p = fetch(this.base + file)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .catch(() => null);
+      const esta = p;
+      void p.then((b) => !b && this.bajadas.get(file) === esta && this.bajadas.delete(file));
+    }
+    this.bajadas.set(file, p);
+    // La que suena, la que viene, la tension y la de antes.
+    while (this.bajadas.size > 4) this.bajadas.delete(this.bajadas.keys().next().value!);
+    return p;
+  }
+
+  /** Va bajando una cancion para que la proxima entre sin espera. */
+  adelanta(name: string): void {
+    const file = this.man.music[name]?.file;
+    if (this.ctx && file && !this.bajadas.has(file)) void this.baja(file);
+  }
+
+  /** Las canciones de la rocola que trae el manifiesto. */
+  canciones(): Cancion[] {
+    return Object.entries(this.man.music)
+      .flatMap(([id, e]) => (e.cancion ? [{ ...e.cancion, id, emisora: emisoraValida(e.cancion.emisora) }] : []))
+      .sort((a, b) => (a.n ?? 99) - (b.n ?? 99));
+  }
+
+  /** Por que segundo va una cancion, 0 si no esta sonando. */
+  vaLaMusica(name: string): number {
+    return this.ctx && this.curMusic?.name === name ? this.vaPor(this.curMusic) : 0;
+  }
+
+  /** Pidieron una cancion y todavia no arranca: se esta bajando o decodificando. */
+  get leyendo(): boolean {
+    return !!this.ctx && !!this.wantMusic && this.curMusic?.name !== this.wantMusic;
+  }
+
+  /**
+   * Por que golpe va lo que se esta oyendo, con decimales, a paso de cuerpo: si la
+   * cancion va muy rapida se cuenta cada dos. null si no hay nada que bailar.
+   */
+  golpe(): number | null {
+    const s = this.curMusic ?? this.curRadio;
+    if (!this.ctx || !s || !this.vol.music || s.name === 'tension') return null;
+    const e = this.man.music[s.name];
+    if (!e?.bpm) return null;
+    const t = this.vaPor(s) - ((this.ctx as any).outputLatency || this.ctx.baseLatency || 0);
+    const g = e.golpes;
+    let n: number;
+    if (g && g.length > 8) {
+      let i = Math.max(0, Math.min(g.length - 2, Math.floor((t - g[0]) * (e.bpm / 60))));
+      while (i > 0 && g[i] > t) i--;
+      while (i < g.length - 2 && g[i + 1] <= t) i++;
+      n = i + (t - g[i]) / (g[i + 1] - g[i]);
+    } else n = (t - (e.loop?.start ?? 0)) * (e.bpm / 60);
+    return e.bpm > 125 ? n / 2 : n;
+  }
+
+  /** La musica se va a las cornetas del carro o vuelve de frente. */
+  porElCarro(on: boolean): void {
+    if (this.enElCarro === on) return;
+    this.enElCarro = on;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.frente.gain.setTargetAtTime(on ? 0 : 1, t, on ? 0.25 : 0.4);
+    this.cornetas.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.25 : 0.4);
   }
 
   /** Carga por adelantado para que el primer golpe no llegue tarde. */
@@ -529,7 +655,7 @@ export class AudioEngine {
    * estorban, pero dentro de cada canal se espera turno, y lo que espera
    * demasiado se bota: un grito viejo no sirve.
    */
-  voice(key: string, o: { speaker?: string; gain?: number; urgent?: boolean; espera?: number } = {}): Promise<string | null> {
+  voice(key: string, o: { speaker?: string; de?: string; gain?: number; urgent?: boolean; espera?: number } = {}): Promise<string | null> {
     return new Promise((resolve) => {
       const all = this.voiceIndex.get(key) ?? [];
       if (!this.ctx || !all.length) return resolve(null);
@@ -543,7 +669,7 @@ export class AudioEngine {
       const take = list[this.pick('v:' + key + ':' + (o.speaker ?? ''), list.length)];
       const lane = this.lanes[take.speaker === 'narrador' ? 'narrador' : 'gente'];
       if (lane.cola.length >= 2 && !o.urgent) return resolve(null);
-      const p: Pedido = { key, take, gain: o.gain ?? 1, vence: this.ctx.currentTime + (o.espera ?? 1.6), resolve };
+      const p: Pedido = { key, take, de: o.de ?? '', gain: o.gain ?? 1, vence: this.ctx.currentTime + (o.espera ?? 1.6), resolve };
       if (o.urgent) lane.cola.unshift(p);
       else lane.cola.push(p);
       void this.pump(lane);
@@ -574,7 +700,10 @@ export class AudioEngine {
       const t = ctx.currentTime;
       src.start(t);
       lane.hasta = t + buf.duration + 0.08;
-      if (gente) this.speaker = it.take.speaker;
+      if (gente) {
+        this.speaker = it.take.speaker;
+        this.dijo = { texto: it.take.texto, speaker: it.take.speaker, de: it.de, dura: buf.duration };
+      }
       this.duck(gente ? 0.62 : 0.5, buf.duration, 0.25);
       it.resolve(it.take.speaker);
       await new Promise((r) => setTimeout(r, buf.duration * 1000 + 60));
@@ -584,11 +713,16 @@ export class AudioEngine {
   }
 
   /** Cambia la musica con fundido. null la apaga. */
-  async music(name: string | null, fade = 1.2, desde?: number): Promise<void> {
+  async music(name: string | null, fade = 1.2, desde?: number, pausa = false): Promise<void> {
     const ctx = this.ctx;
     if (!ctx) {
       this.wantMusic = name;
+      this.wantDesde = desde;
       return;
+    }
+    if (this.enPausa && name && this.man.music[name]?.file !== this.enPausa) {
+      this.buffers.delete(this.enPausa);
+      this.enPausa = null;
     }
     if (this.curMusic?.name === name || (this.wantMusic === name && name)) return;
     this.wantMusic = name;
@@ -601,27 +735,62 @@ export class AudioEngine {
       this.parar(old.src, fade * 1500);
       // Suelta el audio decodificado de la pista vieja: son decenas de megas.
       const e = this.man.music[old.name];
-      if (e?.file) this.buffers.delete(e.file);
+      if (e?.file && pausa) this.enPausa = e.file;
+      else if (e?.file && old.name !== name) this.buffers.delete(e.file);
     }
     if (!name) return;
     const e = this.man.music[name];
     if (!e?.file) return;
-    const buf = await this.load(e.file);
-    if (this.ctx !== ctx || this.wantMusic !== name || this.curMusic) return;
+    const buf = await this.load(e.file, true);
+    if (this.ctx !== ctx || this.wantMusic !== name || this.curMusic) {
+      // Ya pidieron otra: la que llego tarde no se queda ocupando memoria.
+      const va = this.curMusic as Sonando | null;
+      if (this.wantMusic !== name && va?.name !== name) this.buffers.delete(e.file);
+      return;
+    }
     if (!buf) {
       // No llego: que se pueda volver a pedir.
       this.wantMusic = null;
       return;
     }
-    this.curMusic = this.bucle(name, buf, e, this.musicBus, desde);
-    this.curMusic.gain.gain.setTargetAtTime(e.gain ?? 1, ctx.currentTime, Math.max(0.01, fade / 3));
+    this.enPausa = null;
+    this.arranca(name, buf, e, fade, desde);
+  }
+
+  /** La misma cancion desde el principio, sin volver a bajarla. */
+  reinicia(name: string): boolean {
+    const a = this.curMusic;
+    const e = this.man.music[name];
+    if (!this.ctx || !a?.src.buffer || a.name !== name || !e) return false;
+    a.src.onended = null;
+    a.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+    a.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+    this.parar(a.src, 250);
+    this.arranca(name, a.src.buffer, e, 0.05);
+    return true;
+  }
+
+  private arranca(name: string, buf: AudioBuffer, e: Entry, fade: number, desde?: number): void {
+    const va = this.bucle(name, buf, e, this.musicBus, desde);
+    this.curMusic = va;
+    // Las canciones no entran de a poquito: arrancan con su propio comienzo.
+    va.gain.gain.setTargetAtTime(e.gain ?? 1, this.ctx!.currentTime, e.cancion && !desde ? 0.008 : Math.max(0.01, fade / 3));
+    if (!e.cancion) return;
+    va.src.onended = () => {
+      if (this.curMusic !== va) return;
+      this.curMusic = null;
+      this.wantMusic = null;
+      this.buffers.delete(e.file!);
+      this.alTerminar?.(name);
+    };
+    this.alEmpezar?.(name, desde ?? 0);
   }
 
   private bucle(name: string, buf: AudioBuffer, e: Entry, bus: AudioNode, desde?: number): Sonando {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.loop = true;
+    src.loop = !e.cancion;
     if (e.loop) {
       src.loopStart = e.loop.start;
       src.loopEnd = e.loop.end;
@@ -686,13 +855,19 @@ export class AudioEngine {
     });
   }
 
+  /** Hasta donde deja pasar el filtro: 20 kHz abierto, 600 Hz tapado. Una cancion cantada se tapa menos. */
+  private brillo(): number {
+    const cantada = !!this.man.music[this.curMusic?.name ?? this.wantMusic ?? '']?.cancion;
+    const v = cantada ? Math.max(0, this.tensionV - 0.25) * 0.85 : this.tensionV;
+    return 20000 * Math.pow(0.03, v);
+  }
+
   /** 0 = musica abierta, 1 = tapada y baja: el momento antes del lanzamiento. */
   tension(v: number): void {
     if (!this.ctx || Math.abs(v - this.tensionV) < 0.01) return;
     this.tensionV = v;
     const t = this.ctx.currentTime;
-    const f = 20000 * Math.pow(0.03, v); // 20 kHz -> 600 Hz
-    this.musicFilter.frequency.setTargetAtTime(f, t, 0.18);
+    this.musicFilter.frequency.setTargetAtTime(this.brillo(), t, 0.18);
   }
 
   async ambience(name: string | null, gain = 1, desde?: number): Promise<void> {
@@ -750,7 +925,8 @@ export class AudioEngine {
   }
 
   /** Para las pruebas: que esta sonando. */
-  get estado(): { musica: string | null; radio: boolean; ambiente: string | null; ctx: string } {
-    return { musica: this.curMusic?.name ?? null, radio: !!this.curRadio, ambiente: this.curAmb?.name ?? null, ctx: this.ctx?.state ?? 'no' };
+  get estado(): { musica: string | null; va: number; carro: boolean; radio: boolean; ambiente: string | null; ctx: string } {
+    const m = this.curMusic;
+    return { musica: m?.name ?? null, va: m ? this.vaPor(m) : 0, carro: this.enElCarro, radio: !!this.curRadio, ambiente: this.curAmb?.name ?? null, ctx: this.ctx?.state ?? 'no' };
   }
 }

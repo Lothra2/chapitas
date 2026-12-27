@@ -93,6 +93,9 @@ const RONDA = new Set(['idle_stand', 'sit_idle', 'drink', 'fielder_ready']);
 /** Cuanto mira a donde pasa la jugada mientras hace cada cosa. */
 const ATENCION: Record<string, number> = { para: 0.6, sienta: 0.7, toma: 0.25, listo: 0.95, reclama: 0.75, burla: 0.8, hombros: 0.8 };
 
+/** Cuanto se deja llevar por la musica mientras hace cada cosa. */
+const LLEVA: Record<string, number> = { para: 1, sienta: 1, toma: 0.5, listo: 0.45, feliz: 0.5 };
+
 /** Tomas donde las manos descansan en el cuerpo: ahi se arriman hasta tocarlo. */
 const ARRIMA = new Set(['para', 'sienta', 'feliz', 'risa', 'triste']);
 
@@ -156,6 +159,12 @@ export class GenteRig extends CuerpoLibre {
   private vista = new Float64Array(CANALES_LIBRE);
   /** Largo de la muneca al medio de la palma. */
   palma = 0.095;
+  /** La musica que se oye en la calle: por que golpe va y cuanto invita, de 0 a 1. */
+  readonly ritmo = { golpe: 0, invita: 0 };
+  /** Cuanto la esta llevando ahora mismo. */
+  private lleva = 0;
+  /** Cada quien la lleva a su manera: con cuantas ganas, que tan tarde y si marca con el pie. */
+  private readonly son = { ganas: 0.5 + Math.random() * 0.5, tarde: 0.02 + Math.random() * 0.1, pie: Math.random() < 0.45 ? (Math.random() < 0.5 ? CH.pieL : CH.pieR) : 0, lado: Math.random() < 0.5 ? 1 : -1 };
   /** Al correr, cada vez que un pie cae: con que fuerza, de 0 a 1. */
   pisada: ((fuerza: number) => void) | null = null;
   private aire = [false, false];
@@ -221,6 +230,8 @@ export class GenteRig extends CuerpoLibre {
     this.t = Math.random() * this.toma.T.t1 * 0.8;
     leer(this.toma.T, this.t, this.cur);
     this.vel.fill(0);
+    this.corte = true;
+    this.corrido.set(0, 0, 0);
     this.mark();
     this.k = 1;
     this.w = this.goal = 1;
@@ -232,6 +243,7 @@ export class GenteRig extends CuerpoLibre {
     this.palmas.t = this.palmas.w = 0;
     this.anota();
     this.mira();
+    this.aten = this.atencion;
   }
 
   /** Aplaude parado como este, sin dejar lo que hacia con el resto del cuerpo. */
@@ -394,6 +406,9 @@ export class GenteRig extends CuerpoLibre {
     P.w += clamp((P.t > 0 ? 1 : 0) - P.w, -dt * 3, dt * 3.6);
     this.guardia += ((this.nombre.startsWith('listo') ? 1 : 0) - this.guardia) * (1 - Math.exp(-dt * 5));
     this.arrima += ((ARRIMA.has(this.nombre.split('_')[0]) ? 1 : 0) - this.arrima) * (1 - Math.exp(-dt * 6));
+    // Con la musica solo se mueve el que esta tranquilo.
+    const suelto = this.modo === 'toma' && this.brinco.t < 0 && this.palmas.w < 0.1 ? (LLEVA[this.nombre.split('_')[0]] ?? 0) : 0;
+    this.lleva += clamp(this.ritmo.invita * suelto - this.lleva, -dt * 1.6, dt * 0.7);
     if (this.brinco.t >= 0) {
       this.brinco.t += dt;
       if (this.brinco.t > this.brinco.sube + 0.65) this.brinco.t = -1;
@@ -592,6 +607,7 @@ export class GenteRig extends CuerpoLibre {
         q[m + 2] += 0.32 * G;
       }
     }
+    this.bailoteo(q);
     if (this.piso) this.pisar(q);
     const y = this.salto();
     if (y !== 0) {
@@ -605,6 +621,36 @@ export class GenteRig extends CuerpoLibre {
       }
     }
     return q;
+  }
+
+  /** El cuerpo lleva la musica: cae en el golpe, la cadera va y viene cada dos, y el pie marca. */
+  private bailoteo(q: Float64Array): void {
+    const w = this.lleva * this.son.ganas;
+    this.cabeceo = 0;
+    if (w < 0.004) return;
+    const f = (this.ritmo.golpe - this.son.tarde) * Math.PI * 2;
+    const cae = Math.pow(0.5 + 0.5 * Math.cos(f), 1.7);
+    const vaiven = Math.sin(f / 2) * this.son.lado;
+    this.cabeceo = (0.2 * cae - 0.05) * w;
+    q[CH.homL + 1] += 0.014 * vaiven * w;
+    q[CH.homR + 1] -= 0.014 * vaiven * w;
+    if (this.sentado) {
+      q[CH.mid + 1] -= 0.012 * cae * w;
+      q[CH.mid] += 0.016 * vaiven * w;
+      q[CH.mid + 2] += 0.012 * cae * w;
+    } else {
+      q[CH.hip + 1] -= 0.022 * cae * w;
+      q[CH.hip] += 0.026 * vaiven * w;
+      q[CH.mid + 1] -= 0.027 * cae * w;
+      q[CH.mid] += 0.006 * vaiven * w;
+      // La cadera sube del lado que carga el peso.
+      put4(q, CH.pel, Q().setFromAxisAngle(V(0, 0, 1), 0.075 * vaiven * w).multiply(q4(q, CH.pel)));
+    }
+    const pie = this.son.pie;
+    if (!pie) return;
+    const sube = (1 - cae) * Math.min(1, w * 1.8);
+    q[pie + 1] += 0.038 * sube;
+    q[(pie === CH.pieL ? CH.girL : CH.girR) + 1] -= 0.24 * sube;
   }
 
   private salto(): number {

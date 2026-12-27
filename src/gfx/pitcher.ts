@@ -188,6 +188,7 @@ export class PitcherRig extends CuerpoLibre {
 
   /** De golpe, en la raya y esperando: para cortes de camara y cambios de turno. */
   snap(): void {
+    this.corte = true;
     this.raya.copy(this.r.root.position);
     this.state = 'espera';
     this.how = Math.random() < 0.5 ? 'manos' : 'suelto';

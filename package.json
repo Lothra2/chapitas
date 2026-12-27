@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "prueba:palo": "node tools/pruebas/palo.mjs",
     "relay": "node server/local-relay.mjs"
   },
   "dependencies": {

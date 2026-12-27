@@ -1,0 +1,8 @@
+// Lo que hace un bateador despues del swing, hasta que vuelve a estar armado.
+//
+// The data used in this project was obtained from mocap.cs.cmu.edu. The database
+// was created with funding from NSF EIA-0196217. Uso libre, segun Carnegie Mellon.
+// Conversion a BVH de B. Hahne (cgspeed.com).
+// Cambios: dos tramos de una toma, filtrados, con los pies clavados al piso,
+// escalados a un cuerpo comun y remuestreados. Mismas columnas que los swings.
+// Se genera con tools/bateo/recoge.py. No editar a mano.

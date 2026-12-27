@@ -229,10 +229,22 @@ def save_clip(name, rig, P, meta, bk=None, **extra):
     meta['duration'] = round((T - 1) / FPS, 4)
     meta['frames'] = int((T - 1) * meta['fps'] / FPS) + 1
     os.makedirs(os.path.join(C.WORK, 'clips'), exist_ok=True)
+    s = rig.s
+    pts = {n: bk['heads'][n] for n in s.order}             # joint positions + a few points for the 2D overlay check
+    for side in ('Left', 'Right'):
+        b = side + 'HandMiddle3'
+        pts[side + 'Tip'] = bk['heads'][b] + mv(bk['Rd'][b], s.tail[b] - s.head[b])
+        b = side + 'ToeBase'
+        pts[side + 'ToeTip'] = bk['heads'][b] + mv(bk['Rd'][b], s.tail[b] - s.head[b])
+    for k in ('head_top', 'eye_l', 'eye_r', 'chin'):
+        if k in rig.lm:
+            pts[k] = bk['heads']['Head'] + mv(bk['Rd']['Head'], rig.lm[k] - s.head['Head'])
+    pts['pinch'] = bk['heads']['RightHand'] + mv(bk['Rd']['RightHand'], rig.pinch_rest - s.head['RightHand'])
     np.savez_compressed(os.path.join(C.WORK, 'clips', name + '.npz'),
                         quats=bk['quats'].astype(np.float32), loc=bk['loc'].astype(np.float32),
                         root=bk['root'].astype(np.float32), gltf=bk['gltf'].astype(np.float32),
-                        bones=np.array(rig.s.order), fps=FPS, **extra)
+                        bones=np.array(rig.s.order), fps=FPS,
+                        pts=np.stack(list(pts.values()), axis=1).astype(np.float32), pts_names=np.array(list(pts.keys())), **extra)
     C.save_json(os.path.join(C.WORK, 'clips', name + '.json'), meta, indent=1)
     return bk
 

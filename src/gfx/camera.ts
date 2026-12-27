@@ -33,8 +33,9 @@ export const SHOTS = {
   pitcher: shot(0.7, 2.6, -16.6, 0.02, 0.16, 1.0, 28, 10, 60, 0.22, 0.08),
   /** Al soltarla: el lente se cierra sobre la gavera mientras el pitcher cae. */
   pitcherSuelta: shot(0.55, 2.7, -14.6, 0.0, 0.42, 1.2, 16.5, 14, 60, 0.25),
-  /** Apuntando: lente largo hacia la gavera, el hombro del pitcher fuera de foco. */
-  apuntar: shot(0.36, 1.66, -11.9, 0.0, 0.42, 1.25, 14.4, 13.2, 9, 1.5, 0.16),
+  /** Apuntando: lente largo hacia la gavera, el pitcher de espaldas a un lado y fuera
+   *  de foco, y el bateador entero en el medio, que hay que verle la cara. */
+  apuntar: shot(0.62, 1.8, -12.3, -0.16, 0.5, 1.25, 15.6, 13.6, 9, 1.5, 0.16),
   /** El valle completo al empezar a fildear: el barrio, la ciudad y el cerro. */
   valle: shot(-0.9, 6.9, -25.5, 0.25, 2.7, 12, 33, 22, 90, 0.3, 0.05),
   /** Detras del bateador y de la gavera: lente largo que agranda la zona. */

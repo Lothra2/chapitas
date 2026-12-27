@@ -1,10 +1,13 @@
 """Garment fit under deformation: a set of stress poses and a test that finds skin showing through cloth.
+The poses are: hand-made stress poses, the poses of the game captured on its lab page (lab_poses.json, when it
+is there) and the frames of the clips made for that character (work/clips/<..>_<name>_<..>.npz, when stage 02
+has run: so build the characters, make the clips, and build the character of the clips once more).
 
 The body keeps a strip of skin under every cloth edge (collar, sleeves, hem, leg openings); everything deeper
 is deleted (03_characters.hide_under).  refine() poses the finished character in the stress poses, looks for
 strip vertices that come out through the cloth (cloth found just below the skin along the inward normal) and
 pushes them deeper in the rest pose, until none is left."""
-import os
+import os, glob
 import numpy as np
 import bpy
 from mathutils import Vector
@@ -15,6 +18,7 @@ import chapi_rig as G
 from chapi_rig import eul, unit
 
 LAB_POSES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lab_poses.json')
+CLIPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'work', 'clips')
 ATTR = 'chapi_cov'          # per-vertex float on the body: 1 + depth (m) below the nearest cloth edge, 0 = bare skin
 
 
@@ -96,6 +100,38 @@ def set_pose(rigobj, rig, Q):
     bpy.context.view_layer.update()
 
 
+def clip_poses(name, step=6, loop_step=30):
+    """[(label, (bones, quats xyzw, hips location))] frames of the clips whose name carries the character's id."""
+    out = []
+    for f in sorted(glob.glob(os.path.join(CLIPS, '[!_]*.npz'))):
+        cn = os.path.splitext(os.path.basename(f))[0]
+        if name not in cn.split('_'):
+            continue
+        d = np.load(f, allow_pickle=True)
+        bones = [str(b) for b in d['bones']]
+        import json
+        loop = bool(json.load(open(f[:-4] + '.json')).get('loop'))       # a loop hardly moves: fewer frames
+        for fi in range(0, d['quats'].shape[0], loop_step if loop else step):
+            out.append(('%s f%d' % (cn, fi), (bones, d['quats'][fi], d['loc'][fi])))
+    return out
+
+
+def set_clip_pose(rigobj, cp):
+    bones, quats, loc = cp
+    for pb in rigobj.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0)
+    for b, q in zip(bones, quats):
+        pb = rigobj.pose.bones.get(b)
+        if pb is None:
+            continue
+        x, y, z, w = q
+        pb.rotation_quaternion = (w, x, y, z)
+        if b == 'Hips':
+            pb.location = Vector(loc)
+    bpy.context.view_layer.update()
+
+
 def clear_pose(rigobj):
     for pb in rigobj.pose.bones:
         pb.rotation_mode = 'QUATERNION'
@@ -146,24 +182,32 @@ def cover_attr(obj):
     return np.where(out > 0.5, out - 1.0, -1.0)      # stored as depth + 1, 0 = bare skin
 
 
-def scan(skins, covers, reach=0.015):
-    """Poke depth per vertex of every skin mesh in the current pose (0 = fine)."""
-    cos, polys = [], []
+def scan(skins, covers, reach=0.015, near=0.045):
+    """Poke depth per vertex of every skin mesh in the current pose (0 = fine).
+    Only the cloth that lies over that skin in the rest pose counts (within `near`): an arm pressed into the
+    chest finds the front of the shirt under its skin too, and that is not skin coming through its sleeve."""
+    cos, polys, rcs = [], [], []
     base = 0
     for c in covers:
         co, _ = deformed(c)
+        rc, _ = rest_coords(c)
         cos.append(co)
-        polys += [tuple(base + v for v in p.vertices) for p in c.data.polygons]
+        ps = [tuple(p.vertices) for p in c.data.polygons]
+        rcs += [rc[list(q)].mean(0) for q in ps]
+        polys += [tuple(base + v for v in q) for q in ps]
         base += len(co)
+    rcs = np.array(rcs)
     tree = BVHTree.FromPolygons([tuple(p) for p in np.concatenate(cos)], polys)
     out = []
     for o, cov in skins:
         co, nr = deformed(o)
+        rs, _ = rest_coords(o)
         d = np.zeros(len(co))
         for i in np.nonzero(cov >= 0)[0]:
             n = Vector(nr[i]); p = Vector(co[i])
             loc, hn, idx, dist = tree.ray_cast(p + n * 0.0008, -n, reach)
-            if loc is not None and hn.dot(n) > 0.2:        # the cloth's outer side lies just under the skin
+            # the cloth's outer side lies just under the skin, and it is the cloth that covers this skin
+            if loc is not None and hn.dot(n) > 0.2 and np.linalg.norm(rcs[idx] - rs[i]) < near:
                 d[i] = dist + 0.0008
         out.append(d)
     return out
@@ -174,10 +218,13 @@ def refine(name, rigobj, skel_path, skins, covers, iters=8, margin=0.003, max_pu
     rest pose (never more than max_push, and less close to the cloth edge, where the skin has to come out).
     Returns the report of the last scan: {pose: [count, max depth mm]}."""
     rig = G.Rig(M.Skeleton(skel_path))
-    poses = [(lab, Q, None) for lab, Q in stress_poses(rig)]
+    poses = [(lab, Q, None, None) for lab, Q in stress_poses(rig)]
     if os.path.exists(LAB_POSES):          # the game's procedural batter and pitcher, captured on its lab page
         import json
-        poses += [(lab, None, lp) for lab, lp in json.load(open(LAB_POSES)).items()]
+        poses += [(lab, None, lp, None) for lab, lp in json.load(open(LAB_POSES)).items()]
+    cps = clip_poses(name)                 # the clips made for this character
+    poses += [(lab, None, None, cp) for lab, cp in cps]
+    log('  fit poses: %d, of which %d clip frames' % (len(poses), len(cps)))
     sk = [(o, cover_attr(o)) for o in skins]
     sk = [(o, c) for o, c in sk if c is not None and (c >= 0).any()]
     done = [np.zeros(len(o.data.vertices)) for o, _ in sk]
@@ -185,8 +232,10 @@ def refine(name, rigobj, skel_path, skins, covers, iters=8, margin=0.003, max_pu
     for it in range(iters + 1):
         worst = [np.zeros(len(o.data.vertices)) for o, _ in sk]
         report = {}
-        for lab, Q, lp in poses:
-            if lp is None:
+        for lab, Q, lp, cp in poses:
+            if cp is not None:
+                set_clip_pose(rigobj, cp)
+            elif lp is None:
                 set_pose(rigobj, rig, Q)
             else:
                 set_local_pose(rigobj, lp)

@@ -8,8 +8,9 @@ import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
 import { World, TeamDef, Control } from './world';
 import { LUGARES, LugarId, abiertos, lugarValido } from './lugares';
-import { UI, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
+import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
+import { Rocola } from '../audio/rocola';
 import { SHOTS, closeUp, Shot } from '../gfx/camera';
 import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
 import { MatchState, newMatch, applyOutcome, batting, fielding, spendPower, inningLabel, RuleEvent } from '../sim/rules';
@@ -131,7 +132,6 @@ export class Game {
   private tmpV = new THREE.Vector3();
   private tmpV2 = new THREE.Vector3();
   private cabeza = new THREE.Vector3();
-  private musicFlip = 0;
   debug = false;
   /** El jugador cambio la calidad o el motor a mano. */
   onMotor: (() => void) | null = null;
@@ -140,6 +140,7 @@ export class Game {
   cargaLugar: ((id: LugarId, antes: World) => Promise<World>) | null = null;
   /** En plena mudanza no se mueve ni se dibuja nada. */
   mudando = false;
+  readonly rocola: Rocola;
 
   constructor(
     private gfx: Gfx,
@@ -165,6 +166,16 @@ export class Game {
     document.addEventListener('visibilitychange', () => seFue(document.hidden));
     window.addEventListener('pagehide', () => seFue(true));
     window.addEventListener('pageshow', () => seFue(document.hidden));
+    this.rocola = new Rocola(audio);
+    this.rocola.emisora = settings.emisora;
+    this.rocola.alCambiar = (c) => {
+      this.dileCual();
+      ui.repintaRocola?.();
+      // En el menu ya se lee abajo. Jugando sale la tarjetica.
+      if (this.phase !== 'menu' && !ui.sheetOpen) ui.suena(c);
+    };
+    this.rocola.alMover = () => ui.pintaDisco();
+    ui.disco = () => this.discoAhora();
     this.montaMundo(world);
     this.applyVolumes();
   }
@@ -264,7 +275,7 @@ export class Game {
     this.dicho.set(k, this.clock);
     const roster = this.teams[team].roster;
     const who = roster[Math.floor(Math.random() * roster.length)];
-    void this.audio.voice(k, { speaker: who.voice, gain });
+    void this.audio.voice(k, { speaker: who.voice, de: who.name, gain });
   }
 
   /** Si el turno se alarga, la gente se impacienta y suelta lo suyo. */
@@ -284,13 +295,13 @@ export class Game {
     return v.x / Math.max(1.5, Math.hypot(v.x, v.z));
   }
 
-  /** La musica del turno: abierta de dia a dia, brava cuando se juega el partido. */
+  /** La musica del turno: la cancion sigue, y se apaga cuando se juega el partido. */
   private ponerMusica(): void {
     const m = this.match;
     const dif = Math.abs(m.score[0] - m.score[1]);
     const llenas = m.bases[0] && m.bases[1] && m.bases[2];
-    this.brava = (m.inning >= m.cfg.innings && dif <= 2) || (llenas && m.outs === 2);
-    void this.audio.music(this.brava ? 'tension' : this.musicFlip % 2 ? 'duelo_b' : 'duelo_a', 1.6);
+    this.brava = m.outs === 2 && ((m.inning >= m.cfg.innings && dif <= 2) || llenas);
+    this.rocola.turno(this.brava);
   }
 
   /** Palmas de la gente, desparejas como son de verdad. */
@@ -314,9 +325,8 @@ export class Game {
     this.world.reticles.group.visible = false;
     this.world.cam.go(SHOTS.menu, 1.4);
     this.audio.tension(0);
-    void this.audio.music(this.audio.musicNames.includes('tema_menu') ? 'tema_menu' : 'duelo_a');
+    this.rocola.menu();
     void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
-    void this.audio.radio(false);
     // De fondo, un partido de la maquina contra si misma.
     this.teams = teamsFor('demo', true, this.world.lugar);
     this.match = newMatch({ innings: 9 });
@@ -334,7 +344,78 @@ export class Game {
       onOnline: () => this.openLobby(),
       onHow: () => this.ui.how(() => this.ui.closeSheet()),
       onSettings: () => this.openSettings(),
+      onRocola: () => this.abreRocola(() => this.ui.closeSheet()),
+      onSiguiente: () => this.rocola.siguiente(),
     });
+    this.dileCual();
+  }
+
+  // ---------------------------------------------------------------- rocola
+
+  /** En el menu se ve que esta puesto. */
+  private dileCual(): void {
+    const sin = this.rocola.emisora === 'nada' || this.rocola.emisora === 'pistas';
+    this.ui.cual(sin ? null : this.rocola.actual, this.rocola.emisora === 'nada');
+  }
+
+  /** El reproductor de la pantalla del juego: cada emisora es un disco. */
+  private discoAhora(): DiscoView {
+    const r = this.rocola;
+    const sin = r.sinCanciones;
+    const guarda = (fn: () => void) => () => {
+      fn();
+      this.settings.emisora = r.emisora;
+      saveSettings(this.settings);
+    };
+    return {
+      actual: sin ? null : r.actual,
+      disco: r.emisoras.find((e) => e.id === r.emisora) ?? r.emisoras[0],
+      pista: sin ? 0 : r.deEmisora(r.emisora).findIndex((c) => c.id === r.actual?.id) + 1,
+      sonando: r.sonando,
+      leyendo: r.sonando && this.audio.leyendo,
+      anterior: guarda(() => r.anterior()),
+      pausa: guarda(() => r.pausa()),
+      siguiente: guarda(() => r.siguiente()),
+      otroDisco: guarda(() => r.otroDisco()),
+      lista: () => {
+        this.ui.cierraDisco();
+        if (this.mode === 'online') return this.abreRocola(() => this.ui.closeSheet());
+        this.paused = true;
+        this.audio.tension(0);
+        this.abreRocola(() => this.resume());
+      },
+    };
+  }
+
+  private abreRocola(alCerrar: () => void): void {
+    const r = this.rocola;
+    this.audio.tension(0);
+    r.escoge(true);
+    this.ui.rocola(
+      () => ({
+        emisoras: r.emisoras,
+        emisora: r.emisora,
+        canciones: r.canciones,
+        actual: r.actual,
+        pon: (id) => {
+          r.pon(id);
+          this.settings.emisora = r.emisora;
+          saveSettings(this.settings);
+          this.dileCual();
+        },
+        toca: (id) => {
+          r.toca(id);
+          this.settings.emisora = r.emisora;
+          saveSettings(this.settings);
+          this.dileCual();
+        },
+        siguiente: () => r.siguiente(),
+      }),
+      () => {
+        r.escoge(false);
+        alCerrar();
+      },
+    );
   }
 
   /** Primero donde, despues con que reglas. Con un solo lugar abierto se va directo a las reglas. */
@@ -428,11 +509,10 @@ export class Game {
     this.world.cam.go(this.vistaGeneral(), 0);
     this.updateHud();
     this.audio.tension(0);
-    this.musicFlip = 0;
     this.dicho.clear();
     void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
-    void this.audio.radio(false);
-    void this.audio.music(null, 0.6);
+    // La cancion se va para el carro mientras presentan, y vuelve con el primer turno.
+    this.rocola.empieza(LUGARES[this.world.lugar].cancion);
     // El redoble cae en 2.4 s: ahi entran el letrero, la voz y la camara.
     this.audio.sting('sting_playball');
     this.ui.callout(this.teams[0].name, 'contra ' + this.teams[1].name, 2100);
@@ -528,7 +608,6 @@ export class Game {
     w.cam.setPush(0);
     this.gfx.post.focusFx.value = 0;
     this.audio.tension(0.25);
-    void this.audio.radio(false);
     if (m.balls === 0 && m.strikes === 0 && this.pitchNo > 0) this.ponerMusica();
     this.charlaEn = this.clock + 6 + Math.random() * 5;
     this.updateHud();
@@ -550,7 +629,9 @@ export class Game {
       if (this.isLocalHuman(bc)) this.enterBat();
       if (pc === 'cpu') {
         const call = cpuPitch(m, this.diff, this.rng, this.lastPitchId);
-        this.at(Math.max(vuelta, this.rng.range(1.2, 2.2)), () => this.startPitch(call, 0));
+        // Si estas cambiando el disco, el pitcher te espera.
+        const lanza = (): void => (this.ui.discoAbierto && this.mode === 'cpu' ? this.at(0.4, lanza) : this.startPitch(call, 0));
+        this.at(Math.max(vuelta, this.rng.range(1.2, 2.2)), lanza);
       } else if (this.netPending) {
         const p = this.netPending;
         this.netPending = null;
@@ -571,7 +652,8 @@ export class Game {
     w.cam.go(SHOTS.bateador, 0.9);
     const go = () => {
       this.enterBat();
-      this.at(1.3, () => this.throwPlanned());
+      const lanza = (): void => (this.ui.discoAbierto ? this.at(0.4, lanza) : this.throwPlanned());
+      this.at(1.3, lanza);
     };
     if (this.plan.length === 0) {
       this.ui.controlsHide();
@@ -1219,10 +1301,8 @@ export class Game {
         this.audio.sting('sting_inning', 0.7);
         w.cam.stopTrack();
         w.cam.go(this.vistaGeneral(), 0.9);
-        this.musicFlip++;
-        // Entre innings se oye el carro con la changa puesta.
-        void this.audio.music(null, 0.9);
-        void this.audio.radio(true);
+        // Entre innings la musica se oye desde el carro.
+        this.rocola.carro();
         this.at(1.5, () => this.shout(['parroquia', 'cancha_honor', 'fria', 'tomate_otra'], bat));
       });
       hold += 3.4;
@@ -1356,13 +1436,13 @@ export class Game {
     const gana = (m.winner === -1 ? 1 : m.winner) as 0 | 1;
     const perdi = my !== -1 && m.winner !== my && m.winner !== -1;
     const msg = m.winner === -1 ? 'Empate' : my === -1 ? `Ganaron ${this.teams[gana].name}` : perdi ? 'Perdiste, pana' : '¡Ganaste!';
-    void this.audio.music(null, 0.5);
+    this.rocola.calla(0.5);
     this.audio.sting(perdi ? 'sting_derrota' : 'sting_victoria');
     this.voice('fin', 'narrador');
     this.palmas(14, 0.6);
     this.at(1.6, () => this.shout(['epa_chamo', 'champedro', 'chupalo', 'si_lloras'], gana));
     this.at(4.4, () => this.phase === 'final' && this.shout(['parroquia', 'cancha_honor'], gana));
-    this.at(6.5, () => this.phase === 'final' && void this.audio.radio(true));
+    this.at(perdi ? 5.2 : 8.6, () => this.phase === 'final' && this.rocola.carro());
     // Corte a la calle: los que ganaron la agarran para ellos.
     w.cam.stopTrack();
     w.fx.limpia();
@@ -1406,6 +1486,7 @@ export class Game {
     if (this.paused || this.phase === 'menu' || this.phase === 'final') return;
     if (this.ui.sheetOpen) return;
     this.paused = true;
+    this.ui.cierraDisco();
     this.audio.tension(1);
     this.ui.pause({
       onResume: () => this.resume(),
@@ -1429,6 +1510,12 @@ export class Game {
           },
           this.ficha(),
         ),
+      onRocola: () =>
+        this.abreRocola(() => {
+          this.paused = false;
+          this.ui.closeSheet();
+          this.pause();
+        }),
       onHow: () =>
         this.ui.how(() => {
           this.paused = false;
@@ -1614,9 +1701,11 @@ export class Game {
     const post = this.gfx.post;
     post.flash.value = Math.max(0, post.flash.value - dtReal * 2.6);
     this.audio.update();
-    const grita = this.audio.speaker ? w.actorForVoice(this.audio.speaker) : null;
+    const grita = this.audio.speaker ? w.actorForVoice(this.audio.speaker, this.audio.dijo?.de) : null;
     this.audio.lugar(grita ? this.lado(grita.root.position) : 0, this.lado(w.stage.landmarks.carro ?? { x: -2.15, y: 0.7, z: -17 }));
-    w.update(dt, this.simScale, this.audio.level, this.audio.speaker);
+    // La gente lleva la musica, mas cuando suena el carro. Con la chapa en el aire se les olvida.
+    w.musica(this.audio.golpe(), this.phase === 'vivo' ? 0.2 : this.audio.estado.carro ? 1 : 0.75);
+    w.update(dt, this.simScale, this.audio.level, grita);
     if (this.debug) {
       const s = this.sim;
       this.ui.debug(

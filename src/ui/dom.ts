@@ -47,6 +47,23 @@ export function tap(el: HTMLElement, fn: (e: PointerEvent) => void): HTMLElement
   return el;
 }
 
+/**
+ * Boton dentro de una lista que se desliza: responde al soltar, y solo si el dedo tambien
+ * se apoyo en el. Si no, el toque que abrio la hoja escoge lo que le quedo debajo.
+ */
+export function suelta(el: HTMLElement, fn: () => void): HTMLElement {
+  let apoyo = false;
+  el.addEventListener('pointerdown', () => (apoyo = true));
+  el.addEventListener('pointercancel', () => (apoyo = false));
+  el.addEventListener('click', (e) => {
+    // Sin detalle es el teclado o un lector de pantalla.
+    const vale = apoyo || !e.detail;
+    apoyo = false;
+    if (vale) fn();
+  });
+  return el;
+}
+
 /** Icono de chapa en SVG: corona de 21 dientes. */
 export function capSvg(fill: string, ring = '#232018', inner = ''): string {
   let d = '';

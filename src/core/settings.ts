@@ -3,6 +3,7 @@
 import type { DifficultyId } from '../sim/ai';
 import type { Innings } from '../sim/rules';
 import { LugarId, lugarValido } from '../game/lugares';
+import { EmisoraId, emisoraValida } from '../audio/rocola';
 
 export type Tier = 'bajo' | 'medio' | 'alto' | 'ultra';
 
@@ -11,6 +12,8 @@ export interface Settings {
   /** Con que se dibuja. En iPhone y iPad, auto es WebGL2. */
   motor: 'auto' | 'webgl' | 'webgpu';
   music: number;
+  /** Que pone la rocola. */
+  emisora: EmisoraId;
   sfx: number;
   voices: number;
   difficulty: DifficultyId;
@@ -30,6 +33,7 @@ const DEFAULTS: Settings = {
   tier: 'auto',
   motor: 'auto',
   music: 0.7,
+  emisora: 'mezcla',
   sfx: 0.9,
   voices: 1,
   difficulty: 'normal',
@@ -47,6 +51,7 @@ export function loadSettings(): Settings {
     if (raw) {
       const s = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
       s.lugar = lugarValido(s.lugar);
+      s.emisora = emisoraValida(s.emisora);
       return s;
     }
   } catch {

@@ -12,22 +12,24 @@
 // el pie de apoyo. Los datos tienen su propia licencia: ver src/data/pitcheo.ts.
 
 import { PITCHEO_CRUDO } from '../data/pitcheo';
+import { PROPIO_CRUDO } from '../data/propio';
 import { CANALES_LIBRE, CH, Tabla, abrir, leer, mezclar, munecas } from './captura';
 import { FIELD } from './field';
 import type { PitchDef } from './pitches';
 import { Rng, mixSeed } from './rng';
 import { V3, clamp, lerp, smoothstep, v3 } from './vec';
 
-export type EstiloP = 'arriba' | 'tres' | 'bajo' | 'lado';
+/** Los cuatro primeros son de profesionales. El propio sale de los videos del Jefe. */
+export type EstiloP = 'arriba' | 'tres' | 'bajo' | 'lado' | 'propio';
 
 export const CANALES_P = CANALES_LIBRE;
 
 const DEG = Math.PI / 180;
 
 /** Altura natural del brazo de cada uno, en grados sobre la horizontal. */
-const BRAZO: Record<EstiloP, number> = { arriba: 54, tres: 43, bajo: 33, lado: 16 };
+const BRAZO: Record<EstiloP, number> = { arriba: 54, tres: 43, bajo: 33, lado: 16, propio: -22 };
 
-const ESTILO_DE: Record<string, EstiloP> = { yo: 'bajo', chamo: 'arriba', goleo: 'lado', gian: 'tres' };
+const ESTILO_DE: Record<string, EstiloP> = { yo: 'propio', chamo: 'arriba', goleo: 'lado', gian: 'tres' };
 
 export function estiloPDe(char: string): EstiloP {
   return ESTILO_DE[char] ?? 'tres';
@@ -46,7 +48,7 @@ const cache = new Map<EstiloP, Toma[]>();
 function tomas(e: EstiloP): Toma[] {
   let t = cache.get(e);
   if (!t) {
-    t = PITCHEO_CRUDO[e].map((r) => ({ T: abrir(r, CANALES_P, 4096), e: r.e, c: r.c }));
+    t = (e === 'propio' ? PROPIO_CRUDO : PITCHEO_CRUDO[e]).map((r) => ({ T: abrir(r, CANALES_P, 4096), e: r.e, c: r.c }));
     cache.set(e, t);
   }
   return t;
@@ -194,7 +196,7 @@ export class Envio {
     readonly zapateo: number,
   ) {
     const e = a.e.map((x, i) => lerp(x, b.e[i], m));
-    e[5] = Math.min(a.e[5], b.e[5]);
+    if (base !== 'propio') e[5] = Math.min(a.e[5], b.e[5]);
     this.e = e;
     this.fin = e[5];
     this.cuerpo = a.c.map((x, i) => lerp(x, b.c[i], m));
@@ -317,6 +319,7 @@ export function planear(estilo: EstiloP, def: PitchDef, seed: number, dedo = fal
   const r = new Rng(mixSeed(seed, 91));
   const g = GESTO[def.id] ?? {};
   const sub = def.delivery === 'submarino';
+  if (estilo === 'propio') return delJefe(g, sub, r, dedo);
   // Por debajo solo se tira viniendo de lado.
   const base: EstiloP = sub ? 'lado' : estilo;
   const T = tomas(base);
@@ -332,4 +335,20 @@ export function planear(estilo: EstiloP, def: PitchDef, seed: number, dedo = fal
   const alza = (g.alza ?? 1) * r.range(0.9, 1.08);
   const coil = r.range(-7, 7);
   return new Envio(base, T[ia], T[ib], m, ritmo, pausa, brazo, alza, coil, dedo ? 0 : (g.zapateo ?? 0));
+}
+
+/**
+ * El Jefe tira como en la vida real: de lado y soltando bajito, a veces casi por el
+ * piso. Son dos tomas, una de cada manera, y cada envio queda en algun punto entre
+ * las dos. Lo que pida el pitcheo se nota, pero sin quitarle su forma.
+ */
+function delJefe(g: Gesto, sub: boolean, r: Rng, dedo: boolean): Envio {
+  const [a, b] = tomas('propio');
+  const bajito = sub || r.chance(0.3);
+  const m = bajito ? r.range(0.62, 1) : r.range(0, 0.36);
+  const pide = g.brazo !== undefined ? clamp((BRAZO.propio - g.brazo) * 0.2, -14, 10) : 0;
+  const brazo = pide + r.range(-5, 5);
+  const ritmo = clamp((g.ritmo ?? 1) * r.range(0.93, 1.1), 0.78, 1.25);
+  const pausa = dedo ? 0 : (g.pausa ?? 0) * r.range(0.7, 1.2) + (r.chance(0.28) ? r.range(0.06, 0.24) : 0);
+  return new Envio('propio', a, b, m, ritmo, pausa, brazo, (g.alza ?? 1) * r.range(0.9, 1.35), r.range(-7, 7), dedo ? 0 : (g.zapateo ?? 0));
 }

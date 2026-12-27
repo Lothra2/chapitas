@@ -1,13 +1,14 @@
 // Toda la interfaz: menus, marcador, letreros y controles tactiles. Es HTML
 // encima del lienzo. No guarda estado del juego: recibe datos y avisa toques.
 
-import { h, clear, tap, capSvg } from './dom';
+import { h, clear, tap, suelta, capSvg } from './dom';
 import { dibujo } from './recorrido';
 import type { Viewport } from '../core/viewport';
 import type { Settings, Tier } from '../core/settings';
 import type { MatchState } from '../sim/rules';
 import type { PitchDef } from '../sim/pitches';
 import type { Lugar, LugarId } from '../game/lugares';
+import type { Cancion, Emisora, EmisoraId } from '../audio/rocola';
 import { DIFFICULTY, DifficultyId } from '../sim/ai';
 
 export interface TeamView {
@@ -17,6 +18,33 @@ export interface TeamView {
 }
 
 export type Mode = 'cpu' | 'dos' | 'online';
+
+/** Lo que la rocola le muestra a la pantalla y lo que se le puede pedir. */
+export interface RocolaView {
+  emisoras: Emisora[];
+  emisora: EmisoraId;
+  canciones: Cancion[];
+  actual: Cancion | null;
+  pon: (id: EmisoraId) => void;
+  toca: (id: string) => void;
+  siguiente: () => void;
+}
+
+/** Lo que muestra el reproductor que esta en la pantalla del juego, y sus botones. */
+export interface DiscoView {
+  /** null si el disco puesto no trae canciones. */
+  actual: Cancion | null;
+  disco: Emisora;
+  pista: number;
+  sonando: boolean;
+  /** Todavia no arranca: se esta bajando. */
+  leyendo: boolean;
+  anterior: () => void;
+  pausa: () => void;
+  siguiente: () => void;
+  otroDisco: () => void;
+  lista: () => void;
+}
 
 export interface PadRelease {
   /** 0..1 cuanto halo. */
@@ -35,6 +63,13 @@ export interface PlanItem {
 }
 
 const CAP_ON = capSvg('#f2b233');
+const icono = (d: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="currentColor"/></svg>`;
+const OTRA = icono('M4 5l9 7-9 7zM15 5h4v14h-4z');
+const ANTES = icono('M20 5l-9 7 9 7zM9 5H5v14h4z');
+const SUENA = icono('M6 4l14 8-14 8z');
+const PARA = icono('M5 4h5v16H5zM14 4h5v16h-5z');
+const LISTA = icono('M3 5h12v2.6H3zM3 10.7h12v2.6H3zM3 16.4h8V19H3zM17 5h4v2.8h-2V17a2.8 2.8 0 1 1-2-2.7z');
+const SACA = icono('M12 4l8 9H4zM4 16h16v3H4z');
 
 export class UI {
   private root: HTMLElement;
@@ -42,6 +77,8 @@ export class UI {
   private lLoad: HTMLElement;
   private lHud: HTMLElement;
   private lCtl: HTMLElement;
+  /** Los botones que se pueden tocar en cualquier momento: van por encima de los controles. */
+  private lBot: HTMLElement;
   private lMenu: HTMLElement;
   private lSheet: HTMLElement;
   private lTop: HTMLElement;
@@ -59,6 +96,17 @@ export class UI {
   private elToast!: HTMLElement;
   private toastTimer = 0;
   private elDbg!: HTMLElement;
+  private elCual: HTMLElement | null = null;
+  private elSuena: HTMLElement | null = null;
+  private elDisco!: HTMLElement;
+  private repro: HTMLElement | null = null;
+  private reproTimer = 0;
+  private discoPuesto = '';
+  /** De donde sale lo que muestra el reproductor. */
+  disco: (() => DiscoView) | null = null;
+  private suenaTimer = 0;
+  /** La hoja de la rocola esta abierta y cambio la cancion. */
+  repintaRocola: (() => void) | null = null;
   private lastPower = -1;
   private pad: HTMLElement | null = null;
   private padRingEl: HTMLElement | null = null;
@@ -75,11 +123,12 @@ export class UI {
     this.vp = vp;
     this.lHud = h('div', { class: 'layer hidden' });
     this.lCtl = h('div', { class: 'layer' });
+    this.lBot = h('div', { class: 'layer hidden' });
     this.lMenu = h('div', { class: 'layer' });
     this.lSheet = h('div', { class: 'layer' });
     this.lTop = h('div', { class: 'layer' });
     this.lLoad = h('div', { class: 'layer' });
-    root.append(this.lHud, this.lCtl, this.lMenu, this.lSheet, this.lTop, this.lLoad);
+    root.append(this.lHud, this.lCtl, this.lBot, this.lMenu, this.lSheet, this.lTop, this.lLoad);
     this.buildHud();
     vp.onResize((s) => {
       const u = Math.min(s.h / 100, s.w / 178);
@@ -94,7 +143,9 @@ export class UI {
         // Los botones que se quitan al tocarlos ya no estan en la pagina cuando el
         // dedo se levanta, y ese aviso no llega a la ventana: se escucha en ellos.
         for (const ev of ['pointerup', 'touchend']) e.target?.addEventListener(ev, () => this.onAnyTap?.(true), { once: true, passive: true });
-        const b = (e.target as Element | null)?.closest?.('.btn, .opcion, .pausa');
+        // Tocar fuera del reproductor lo cierra, y el toque sigue siendo de la jugada.
+        if (this.repro && !(e.target as Element | null)?.closest?.('.repro, .disco')) this.cierraDisco();
+        const b = (e.target as Element | null)?.closest?.('.btn, .opcion, .pausa, .corneta > div, .disco, .repro .toca');
         if (b) this.onSound?.(b.classList.contains('opcion') ? 'ui_elegir' : b.classList.contains('sec') ? 'ui_atras' : 'ui_click');
       },
       { capture: true },
@@ -138,7 +189,16 @@ export class UI {
 
   // ----------------------------------------------------------------- menu
 
-  menu(hd: { donde: string; onPlay: () => void; onTwo: () => void; onOnline: () => void; onHow: () => void; onSettings: () => void }): void {
+  menu(hd: {
+    donde: string;
+    onPlay: () => void;
+    onTwo: () => void;
+    onOnline: () => void;
+    onHow: () => void;
+    onSettings: () => void;
+    onRocola: () => void;
+    onSiguiente: () => void;
+  }): void {
     clear(this.lMenu);
     clear(this.lSheet);
     const b = (cls: string, label: string, sub: string, fn: () => void) =>
@@ -171,9 +231,199 @@ export class UI {
             tap(h('div', { class: 'btn chico azul', role: 'button', style: { flex: '1' } }, 'Ajustes'), hd.onSettings),
           ),
         ),
-        h('div', { class: 'pie' }, hd.donde),
+        h(
+          'div',
+          { class: 'pie' },
+          h(
+            'div',
+            { class: 'corneta' },
+            tap(h('div', { class: 'cual', role: 'button', 'aria-label': 'La rocola' }, this.barritas(), (this.elCual = h('span', null, 'La rocola'))), hd.onRocola),
+            tap(h('div', { class: 'otra', role: 'button', 'aria-label': 'Otra canción', html: OTRA }), hd.onSiguiente),
+          ),
+          h('div', { class: 'donde' }, hd.donde),
+        ),
       ),
     );
+  }
+
+  private barritas(): HTMLElement {
+    return h('i', { class: 'barritas' }, h('b'), h('b'), h('b'), h('b'));
+  }
+
+  /** Que esta sonando, en la cornetica del menu. */
+  cual(c: Cancion | null, apagada = false): void {
+    if (!this.elCual) return;
+    clear(this.elCual);
+    this.elCual.parentElement?.parentElement?.classList.toggle('callada', apagada || !c);
+    if (c) this.elCual.append(h('strong', null, c.titulo), ' ', c.quien);
+    else this.elCual.append(h('strong', null, 'La rocola'), apagada ? ' apagada' : ' solo pistas');
+  }
+
+  /** La tarjetica que sale cuando cambia la cancion, como en los juegos de esos anos. */
+  suena(c: Cancion): void {
+    this.elSuena?.remove();
+    clearTimeout(this.suenaTimer);
+    if (this.repro) return;
+    const el = h('div', { class: 'suena' }, h('div', { class: 'cinta' }, h('i'), h('i')), h('div', null, h('b', null, c.titulo), h('span', null, `${c.quien} · ${c.genero}`)));
+    this.elSuena = el;
+    this.lTop.append(el);
+    this.suenaTimer = window.setTimeout(() => {
+      el.classList.add('fuera');
+      this.suenaTimer = window.setTimeout(() => el.remove(), 500);
+    }, 4600);
+  }
+
+  // ----------------------------------------------------------- reproductor
+
+  get discoAbierto(): boolean {
+    return !!this.repro;
+  }
+
+  private abreDisco(): void {
+    if (this.repro) return this.cierraDisco();
+    const v = this.disco;
+    if (!v) return;
+    this.elSuena?.remove();
+    const tecla = (cls: string, nombre: string, svg: string, fn: () => void): HTMLElement =>
+      tap(h('div', { class: 'toca ' + cls, role: 'button', 'aria-label': nombre, html: svg }), () => {
+        fn();
+        this.pintaDisco();
+      });
+    this.repro = h(
+      'div',
+      { class: 'repro' },
+      tap(h('div', { class: 'toca bandeja', role: 'button', 'aria-label': 'Cambiar el disco' }, h('span', { class: 'saca', html: SACA })), () => {
+        v().otroDisco();
+        this.pintaDisco();
+      }),
+      h(
+        'div',
+        { class: 'frontal' },
+        h('div', { class: 'pantallita' }, h('b', { class: 'num' }), h('div', { class: 'letras' }, h('b'), h('span')), this.barritas()),
+        h(
+          'div',
+          { class: 'teclas' },
+          tecla('antes', 'La de antes', ANTES, () => v().anterior()),
+          tecla('para', 'Parar o seguir', PARA, () => v().pausa()),
+          tecla('otra', 'La que viene', OTRA, () => v().siguiente()),
+          tecla('lista', 'La rocola completa', LISTA, () => v().lista()),
+        ),
+      ),
+    );
+    this.discoPuesto = '';
+    this.elDisco.classList.add('abierto');
+    this.lHud.classList.add('con-disco');
+    this.lBot.append(this.repro);
+    this.pintaDisco();
+  }
+
+  cierraDisco(): void {
+    clearTimeout(this.reproTimer);
+    this.elDisco.classList.remove('abierto');
+    this.lHud.classList.remove('con-disco');
+    const el = this.repro;
+    this.repro = null;
+    if (!el) return;
+    el.classList.add('fuera');
+    setTimeout(() => el.remove(), 220);
+  }
+
+  /** Pone al dia el disquito y el reproductor, si esta abierto. */
+  pintaDisco(): void {
+    if (!this.disco) return;
+    const v = this.disco();
+    this.elDisco.classList.toggle('gira', v.sonando);
+    this.elDisco.dataset.disco = v.disco.id;
+    const el = this.repro;
+    if (!el) return;
+    clearTimeout(this.reproTimer);
+    this.reproTimer = window.setTimeout(() => this.cierraDisco(), 7000);
+    el.classList.toggle('gira', v.sonando);
+    el.classList.toggle('callada', !v.sonando);
+    (el.querySelector('.num') as HTMLElement).textContent = v.actual && v.pista ? String(v.pista).padStart(2, '0') : '--';
+    const [titulo, sub] = [el.querySelector('.letras b') as HTMLElement, el.querySelector('.letras span') as HTMLElement];
+    titulo.textContent = v.actual ? v.actual.titulo : v.disco.nombre;
+    sub.textContent = v.actual ? (v.leyendo ? 'Leyendo el disco...' : `${v.actual.quien} · ${v.actual.genero}`) : v.disco.sub;
+    el.classList.toggle('leyendo', v.leyendo);
+    const para = el.querySelector('.para') as HTMLElement;
+    if (para.dataset.va !== String(v.sonando)) {
+      para.dataset.va = String(v.sonando);
+      para.innerHTML = v.sonando ? PARA : SUENA;
+    }
+    if (this.discoPuesto === v.disco.id) return;
+    // Sale el disco viejo y entra el nuevo.
+    const bandeja = el.querySelector('.bandeja') as HTMLElement;
+    const viejo = bandeja.querySelector('.cd:not(.sale)') as HTMLElement | null;
+    const nuevo = h('div', { class: 'cd' + (viejo ? ' entra' : ''), data: { disco: v.disco.id } }, h('i', null, h('b', null, v.disco.nombre)));
+    if (viejo) {
+      viejo.className = 'cd sale';
+      setTimeout(() => viejo.remove(), 320);
+    }
+    bandeja.prepend(nuevo);
+    this.discoPuesto = v.disco.id;
+  }
+
+  /** La rocola: a la izquierda las emisoras, a la derecha lo que pasan. */
+  rocola(v: () => RocolaView, onClose: () => void): void {
+    const pinta = (): void => {
+      const r = v();
+      const lista = r.emisora === 'nada' || r.emisora === 'pistas' ? [] : r.emisora === 'mezcla' ? r.canciones : r.canciones.filter((c) => c.emisora === r.emisora);
+      const nota =
+        r.emisora === 'nada'
+          ? 'Sin música. Se oye la calle, los panas y la chapa.'
+          : r.emisora === 'pistas'
+            ? 'Las pistas de fondo, para jugar concentrado.'
+            : '';
+      const el = h(
+        'div',
+        { class: 'rocola' },
+        h(
+          'div',
+          { class: 'emisoras' },
+          ...r.emisoras.map((e) =>
+            tap(h('div', { class: 'opcion' + (e.id === r.emisora ? ' on' : ''), role: 'button' }, e.nombre, h('small', null, e.sub)), () => {
+              r.pon(e.id);
+              pinta();
+            }),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'temas' },
+          nota ? h('p', null, nota) : null,
+          // La lista se desliza: la cancion se escoge al soltar, no al apoyar el dedo.
+          ...lista.map((c) =>
+            suelta(
+              h('div', { class: 'tema' + (c.id === r.actual?.id ? ' on' : ''), role: 'button' }, this.barritas(), h('div', null, h('b', null, c.titulo), h('span', null, `${c.quien} · ${c.genero}`))),
+              () => {
+                this.onSound?.('ui_elegir');
+                r.toca(c.id);
+                pinta();
+              },
+            ),
+          ),
+        ),
+      );
+      const viejo = paper.querySelector('.rocola');
+      const y = viejo?.querySelector('.temas')?.scrollTop ?? 0;
+      viejo?.replaceWith(el);
+      if (!viejo) paper.querySelector('h2')!.after(el);
+      const temas = el.querySelector('.temas') as HTMLElement;
+      temas.scrollTop = y;
+      // Una sombra abajo avisa que la lista sigue.
+      const sigue = (): void => void temas.classList.toggle('sigue', temas.scrollTop + temas.clientHeight < temas.scrollHeight - 4);
+      temas.addEventListener('scroll', sigue, { passive: true });
+      sigue();
+      otra.toggleAttribute('disabled', !lista.length);
+    };
+    const otra = tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Otra canción'), () => {
+      v().siguiente();
+      pinta();
+    });
+    const paper = this.sheet(h('h2', null, 'La rocola'), h('div', { class: 'pie-hoja' }, otra, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Listo'), onClose)));
+    paper.classList.add('ancho');
+    pinta();
+    this.repintaRocola = () => (paper.isConnected ? pinta() : void (this.repintaRocola = null));
   }
 
   menuHide(): void {
@@ -190,6 +440,7 @@ export class UI {
 
   private sheet(...children: (Node | string | null)[]): HTMLElement {
     clear(this.lSheet);
+    this.elSuena?.remove();
     const paper = h('div', { class: 'papel' }, ...children);
     this.lSheet.append(h('div', { class: 'hoja' }, paper));
     return paper;
@@ -413,20 +664,21 @@ export class UI {
         linea('La gente', 'La banca, los que fildean y las celebraciones son gente de verdad moviéndose: datos de mocap.cs.cmu.edu, base creada con fondos de NSF EIA-0196217.'),
         linea('Personajes', 'Hechos con MakeHuman y MPFB (CC0). Ropa de MindFront, Elvaerwyn y punkduck (CC BY 4.0 y CC BY 3.0) con los colores cambiados. Pelo y piel de Toigo y culturalibre (CC0).'),
         linea('La calle', 'Modelada por código. Texturas, cielo y corotos de Poly Haven (CC0). Motor three.js (MIT). Letras Bowlby One, Caveat Brush y Barlow Condensed.'),
-        linea('Sonido', 'Música, efectos y ambiente hechos por código para este juego. Voces generadas con Fish Audio.'),
+        linea('Sonido', 'Las canciones tienen letra original y se grabaron con ACE-Step 1.5, un modelo libre (MIT). Las pistas, los efectos y el ambiente están hechos por código. Voces generadas con Fish Audio.'),
       ),
       h('p', { class: 'estado' }, 'Las cervezas, los negocios y los personajes son inventados. La gavera no.'),
       h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Volver'), onClose)),
     ).classList.add('ancho');
   }
 
-  pause(hd: { onResume: () => void; onRestart: () => void; onExit: () => void; onSettings: () => void; onHow: () => void }): void {
+  pause(hd: { onResume: () => void; onRestart: () => void; onExit: () => void; onSettings: () => void; onHow: () => void; onRocola: () => void }): void {
     this.sheet(
       h('h2', null, 'Pausa'),
       h(
         'div',
-        { class: 'fila', style: { flexDirection: 'column' } },
+        { class: 'pausas' },
         tap(h('div', { class: 'btn', role: 'button' }, 'Seguir'), hd.onResume),
+        tap(h('div', { class: 'btn sec', role: 'button' }, 'La rocola'), hd.onRocola),
         tap(h('div', { class: 'btn sec', role: 'button' }, 'Cómo se juega'), hd.onHow),
         tap(h('div', { class: 'btn sec', role: 'button' }, 'Ajustes'), hd.onSettings),
         tap(h('div', { class: 'btn sec', role: 'button' }, 'Empezar de nuevo'), hd.onRestart),
@@ -557,7 +809,9 @@ export class UI {
     this.elTip = h('div', { class: 'consejo' });
     this.elTiming = h('div', { class: 'tiempo' });
     const pause = tap(h('div', { class: 'pausa', role: 'button', 'aria-label': 'Pausa' }, h('i'), h('i')), () => this.onPause?.());
-    this.lHud.append(this.elScore, this.elPower, pause, this.elCallout, this.elTip, this.elTiming);
+    this.elDisco = tap(h('div', { class: 'disco', role: 'button', 'aria-label': 'La música' }, h('i')), () => this.abreDisco());
+    this.lHud.append(this.elScore, this.elPower, this.elCallout, this.elTip, this.elTiming);
+    this.lBot.append(this.elDisco, pause);
     this.elToast = h('div', { class: 'aviso' });
     this.elDbg = h('div', { class: 'dbg hidden' });
     this.lTop.append(this.elToast, this.elDbg);
@@ -565,6 +819,8 @@ export class UI {
 
   hudShow(on: boolean): void {
     this.lHud.classList.toggle('hidden', !on);
+    this.lBot.classList.toggle('hidden', !on);
+    this.cierraDisco();
     if (!on) {
       clear(this.lCtl);
       this.pad = null;
@@ -657,6 +913,8 @@ export class UI {
     this.elRepe?.remove();
     this.elRepe = null;
     this.lHud.classList.toggle('en-repe', on);
+    this.lBot.classList.toggle('en-repe', on);
+    if (on) this.cierraDisco();
     if (!on) return;
     this.elRepe = h('div', { class: 'repe' }, h('i'), h('i'), h('b', null, 'Repetición'), h('small', null, 'toca para seguir'));
     this.lTop.append(this.elRepe);

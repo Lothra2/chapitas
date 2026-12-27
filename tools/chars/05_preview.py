@@ -2,9 +2,14 @@
 """Stage 05: verification renders and GLB validation.
 
   python3 05_preview.py compare [clip ...]     source frame | retargeted main character from the reconstructed camera
-  python3 05_preview.py sheet [clip ...]       contact sheets from behind and 45 deg
+                        [--char=yo --frames=a-b --step=2 --crop=x0,y0,x1,y1]   a stretch of source frames, cropped
+  python3 05_preview.py sheet [clip ...] [--views=back,q45,side,front --char=yo --count=20 --frames=a-b --step=4]
+                                               contact sheets (default views: back, q45, side; frames = clip frames)
+  python3 05_preview.py overlay [clip ...] [--frames=a-b --crop=x0,y0,x1,y1 --cols=6 --w=360 --step=1]
+                                               stick figure of the solved clip over the reference frames
   python3 05_preview.py chars [name ...]       turnarounds (rest + extreme poses)
   python3 05_preview.py faces [name ...]       face morph grid (neutral, 12 morphs, 3 mixes)
+  python3 05_preview.py hands [name ...]       right hand close-ups: fist, bent wrist, twisted hand, pinch
   python3 05_preview.py clip [clip ...]        8-frame contact sheet per clip (three-quarter view)
   python3 05_preview.py validate               re-import every GLB in a fresh scene and print stats
 """
@@ -88,7 +93,8 @@ def pick_frames(T, meta, n=12):
     return sorted(idx)
 
 
-def cmd_compare(names, char='chamo'):
+def cmd_compare(names, char='chamo', span=None, step=1, crop=None):
+    """span = (first, last) source frame, every `step`; crop = (x0, y0, x1, y1) in the 1080x1920 space."""
     from PIL import Image
     for name in names:
         clip, meta = load_clip(name)
@@ -104,32 +110,101 @@ def cmd_compare(names, char='chamo'):
         vid = meta['source_id']
         ok = np.nonzero(np.isfinite(clip['src_times']))[0]          # the part of the clip that follows the video
         frames = [f for f in pick_frames(int(ok[-1]) + 1, meta, 12) if np.isfinite(clip['src_times'][f])]
+        if span:
+            st = clip['src_times'] * 30.0
+            frames = [int(ok[np.argmin(np.abs(st[ok] - sf))]) for sf in range(span[0], span[1] + 1, step)]
+        tw, th = 405, 720
+        if crop:                                                    # render only that part of the picture, larger
+            x0, y0, x1, y1 = crop
+            k = 720.0 / (y1 - y0) * 0.75
+            sc.render.resolution_x, sc.render.resolution_y = int(round(1080 * k)), int(round(1920 * k))
+            sc.render.use_border = True; sc.render.use_crop_to_border = True
+            sc.render.border_min_x, sc.render.border_max_x = x0 / 1080.0, x1 / 1080.0
+            sc.render.border_min_y, sc.render.border_max_y = 1 - y1 / 1920.0, 1 - y0 / 1920.0
+            tw, th = int(round((x1 - x0) * k)), int(round((y1 - y0) * k))
         tiles, labels = [], []
         tmp = os.path.join(C.WORK, 'tmp_render_%s.jpg' % name)
         for fi in frames:
             apply_pose(rig, clip, fi, ls)
             set_camera_from_char(sc.camera, clip['cam_pos'], clip['cam_R'], float(clip['focal']), 1920)
             RR.render(tmp)
-            r = Image.open(tmp).convert('RGB')
+            r = Image.open(tmp).convert('RGB').resize((tw, th))
             sf = float(clip['src_times'][fi]) * 30.0
-            src = Image.open(os.path.join(C.WORK, 'frames', vid, 'f_%04d.jpg' % int(round(sf)))).convert('RGB').resize((405, 720))
-            both = Image.new('RGB', (810, 720)); both.paste(src, (0, 0)); both.paste(r, (405, 0))
+            src = Image.open(os.path.join(C.WORK, 'frames', vid, 'f_%04d.jpg' % int(round(sf)))).convert('RGB')
+            if crop:
+                q = src.size[0] / 1080.0
+                src = src.crop((int(crop[0] * q), int(crop[1] * q), int(crop[2] * q), int(crop[3] * q)))
+            src = src.resize((tw, th))
+            both = Image.new('RGB', (2 * tw, th)); both.paste(src, (0, 0)); both.paste(r, (tw, 0))
             tiles.append(both)
             ev = [k for k, v in (meta.get('events') or {}).items() if k.startswith('t_') and isinstance(v, (int, float)) and int(round(v * meta['fps'])) == fi]
             labels.append('%s f%d (src %.1f) %s' % (name, fi, sf, ' '.join(ev)))
-        out = os.path.join(C.PREVIEWS, 'compare_%s%s.jpg' % (name, '' if char == 'chamo' else '_' + char))
+        out = os.path.join(C.PREVIEWS, 'compare_%s%s%s.jpg' % (name, '' if char == 'chamo' else '_' + char, '_%d-%d' % span if span else ''))
         tile(tiles, 4, labels).save(out, quality=85)
+        sc.render.use_border = False; sc.render.use_crop_to_border = False
         log('wrote', out)
 
 
-def cmd_sheet(names, views=('back', 'q45', 'side')):
+def cmd_overlay(names, frames=None, crop=None, cols=6, tile_w=360, step=1):
+    """Stick figure of the solved clip drawn over the reference frames (2D check of the retarget).
+    frames = (first, last) source frame; crop = (x0, y0, x1, y1) in the 1080x1920 space of the landmarks."""
+    from PIL import Image, ImageDraw
+    for name in names:
+        clip, meta = load_clip(name)
+        if 'cam_pos' not in clip.files or 'pts' not in clip.files:
+            log('no camera or points for', name)
+            continue
+        vid = meta['source_id']
+        nm = [str(x) for x in clip['pts_names']]
+        P = clip['pts'].astype(float)
+        cam = clip['cam_pos'].astype(float); Rc = clip['cam_R'].astype(float); focal = float(clip['focal'])
+        q = (P - cam) @ Rc                      # camera space: x right, y down, z away
+        uv = np.stack([540 + focal * q[..., 0] / q[..., 2], 960 + focal * q[..., 1] / q[..., 2]], axis=-1)
+        st = clip['src_times'] * 30.0
+        ok = np.nonzero(np.isfinite(st))[0]
+        a, b = frames or (int(np.ceil(st[ok[0]])), int(np.floor(st[ok[-1]])))
+        x0, y0, x1, y1 = crop or (0, 0, 1080, 1920)
+        th = int(round(tile_w * (y1 - y0) / (x1 - x0)))
+        k = tile_w / float(x1 - x0)
+        segs = [(('RightArm', 'RightForeArm', 'RightHand', 'RightTip'), (255, 40, 40)), (('LeftArm', 'LeftForeArm', 'LeftHand', 'LeftTip'), (60, 120, 255)),
+                (('RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'RightToeTip'), (255, 160, 0)), (('LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'LeftToeTip'), (0, 220, 220)),
+                (('Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'head_top'), (255, 255, 255)), (('LeftArm', 'RightArm'), (255, 255, 255)), (('LeftUpLeg', 'RightUpLeg'), (255, 255, 255))]
+        tiles = []
+        for sf in range(a, b + 1, step):
+            fi = int(ok[np.argmin(np.abs(st[ok] - sf))])
+            im = Image.open(os.path.join(C.WORK, 'frames', vid, 'f_%04d.jpg' % sf)).convert('RGB')
+            sx = im.size[0] / 1080.0
+            im = im.crop((int(x0 * sx), int(y0 * sx), int(x1 * sx), int(y1 * sx))).resize((tile_w, th))
+            dr = ImageDraw.Draw(im)
+            for chain, col in segs:
+                pl = [((uv[fi, nm.index(c), 0] - x0) * k, (uv[fi, nm.index(c), 1] - y0) * k) for c in chain if c in nm]
+                dr.line(pl, fill=col, width=2)
+                for pt in pl:
+                    dr.ellipse([pt[0] - 2, pt[1] - 2, pt[0] + 2, pt[1] + 2], outline=col)
+            for c, col in (('pinch', (0, 255, 0)), ('eye_l', (255, 255, 0)), ('eye_r', (255, 255, 0))):
+                if c in nm:
+                    pt = ((uv[fi, nm.index(c), 0] - x0) * k, (uv[fi, nm.index(c), 1] - y0) * k)
+                    dr.ellipse([pt[0] - 3, pt[1] - 3, pt[0] + 3, pt[1] + 3], fill=col)
+            dr.rectangle([0, 0, 92, 13], fill=(0, 0, 0)); dr.text((2, 1), 'src %d  f%d' % (sf, fi), fill=(255, 255, 0))
+            tiles.append(im)
+        out = os.path.join(C.PREVIEWS, 'compare_overlay_%s.jpg' % name)
+        tile(tiles, cols, pad=2).save(out, quality=88)
+        log('wrote', out, len(tiles), 'frames')
+
+
+def cmd_sheet(names, views=('back', 'q45', 'side'), char='chamo', count=15, rng=None, step=4):
     from PIL import Image
     for name in names:
         clip, meta = load_clip(name)
-        rig = open_char('chamo')
+        rig = open_char(char)
+        ls = 1.0
+        if char != 'chamo':
+            ls = C.load_json(os.path.join(C.WORK, 'chars', char + '_skeleton.json'))['hips_height'] / C.load_json(os.path.join(C.WORK, 'chars', 'chamo_skeleton.json'))['hips_height']
         sc = RR.setup_scene(res=(360, 480), samples=10)
         T = clip['quats'].shape[0]
-        frames = pick_frames(T, meta, 15)
+        frames = pick_frames(T, meta, count)
+        if rng:                                            # a stretch of clip frames instead
+            frames = list(range(rng[0], min(rng[1], T - 1) + 1, step))
         root = clip['root']
         ctr = (root.min(0) + root.max(0)) / 2
         span = float(np.linalg.norm(root.max(0) - root.min(0)))
@@ -142,13 +217,13 @@ def cmd_sheet(names, views=('back', 'q45', 'side')):
             tgt_c = np.array([ctr[0], 0.95, ctr[2]])
             RR.look_at(sc.camera, C2B @ eye_c, C2B @ tgt_c, fov_deg=36)
             tiles, labels = [], []
-            tmp = os.path.join(C.WORK, 'tmp_render.jpg')
+            tmp = os.path.join(C.WORK, 'tmp_render_%s_%d.jpg' % (name, os.getpid()))
             for fi in frames:
-                apply_pose(rig, clip, fi)
+                apply_pose(rig, clip, fi, ls)
                 RR.render(tmp)
                 tiles.append(Image.open(tmp).convert('RGB'))
                 labels.append('f%d %.2fs' % (fi, fi / meta['fps']))
-            out = os.path.join(C.PREVIEWS, 'sheet_%s_%s.jpg' % (name, view))
+            out = os.path.join(C.PREVIEWS, 'sheet_%s_%s%s%s.jpg' % (name, view, '' if char == 'chamo' else '_' + char, '_%d-%d' % rng if rng else ''))
             tile(tiles, 5, labels).save(out, quality=85)
             log('wrote', out)
 
@@ -228,7 +303,7 @@ def cmd_faces(names):
 
 
 def cmd_chars(names):
-    """Turnaround: rest pose + two extreme poses (leg kick of pitch_a, follow-through of bat_swing_a)."""
+    """Turnaround: rest pose + two extreme poses (leg kick of pitch_yo_a, release of pitch_yo_b)."""
     from PIL import Image
     for name in names:
         rig = open_char(name)
@@ -237,7 +312,7 @@ def cmd_chars(names):
         ls = sk['hips_height'] / rk['hips_height']
         sc = RR.setup_scene(res=(300, 500), samples=14)
         poses = [('rest', None, 0)]
-        for clipname, ev in (('pitch_a', 't_leg_peak'), ('bat_swing_a', 't_end_follow')):
+        for clipname, ev in (('pitch_yo_a', 't_leg_peak'), ('pitch_yo_b', 't_release')):
             p = os.path.join(C.WORK, 'clips', clipname + '.npz')
             if os.path.exists(p):
                 clip, meta = load_clip(clipname)
@@ -262,6 +337,48 @@ def cmd_chars(names):
                 labels.append('%s %s %s' % (name, label, view))
         out = os.path.join(C.PREVIEWS, 'char_%s.jpg' % name)
         tile(tiles, 4, labels).save(out, quality=86)
+        log('wrote', out)
+
+
+def cmd_hands(names):
+    """Skin check of the right hand and forearm: closed fist, the fist with the wrist bent 40 degrees each way,
+    the hand turned 80 degrees about its long axis (hand bone alone, then half of it on the forearm as the clips
+    do) and the pinch of the pitching hand.  Two views per pose."""
+    from PIL import Image
+    import chapi_mocap as M, chapi_rig as G
+    AX = dict(X=(1, 0, 0), Y=(0, 1, 0), Z=(0, 0, 1))
+    tests = [('rest', 'relaxed', {}), ('fist', 'fist', {}),
+             ('fist, wrist 40 X', 'fist', {'RightHand': ('X', 40)}), ('fist, wrist -40 X', 'fist', {'RightHand': ('X', -40)}),
+             ('fist, wrist 40 Z', 'fist', {'RightHand': ('Z', 40)}), ('fist, wrist -40 Z', 'fist', {'RightHand': ('Z', -40)}),
+             ('hand alone 80', 'relaxed', {'RightHand': ('Y', 80)}), ('hand alone -80', 'relaxed', {'RightHand': ('Y', -80)}),
+             ('forearm 40 + hand 40', 'relaxed', {'RightForeArm': ('Y', 40), 'RightHand': ('Y', 40)}),
+             ('forearm -40 + hand -40', 'relaxed', {'RightForeArm': ('Y', -40), 'RightHand': ('Y', -40)}),
+             ('pinch', 'pinch', {}), ('pinch, wrist 40 X', 'pinch', {'RightHand': ('X', 40)})]
+    for name in names:
+        rig = open_char(name)
+        skel = M.Skeleton(os.path.join(C.WORK, 'chars', name + '_skeleton.json')); rg = G.Rig(skel)
+        sc = RR.setup_scene(res=(340, 340), samples=14)
+        tmp = os.path.join(C.WORK, 'tmp_hand_%s.jpg' % name)
+        tiles, labels = [], []
+        for label, fingers, extra in tests:
+            P = rg.rest_pose(); P['fgR'] = rg.fg(fingers)[None]
+            bk = rg.bake(P)
+            apply_pose(rig, dict(quats=bk['quats'], bones=np.array(skel.order), loc=bk['loc']), 0)
+            for b, (ax, deg) in extra.items():
+                pb = rig.pose.bones[b]
+                pb.rotation_quaternion = pb.rotation_quaternion @ Quaternion(AX[ax], math.radians(deg))
+            bpy.context.view_layer.update()
+            w = bk['heads']['RightHand'][0]; e = bk['heads']['RightForeArm'][0]
+            tgt = w + 0.12 * (w - e) / np.linalg.norm(w - e) - 0.25 * (w - e)
+            for view, off in (('outside', (-0.50, 0.22, 0.52)), ('inside', (0.42, -0.10, 0.58))):
+                RR.look_at(sc.camera, C2B @ (tgt + np.array(off)), C2B @ tgt, fov_deg=26)
+                RR.render(tmp)
+                tiles.append(Image.open(tmp).convert('RGB'))
+                labels.append('%s, %s' % (label, view))
+        out = os.path.join(C.PREVIEWS, 'hands_%s.jpg' % name)
+        tile(tiles, 6, labels).save(out, quality=88)
+        if os.path.exists(tmp):
+            os.remove(tmp)
         log('wrote', out)
 
 
@@ -317,10 +434,10 @@ def face_at(meta, t):
 
 def add_props(rig):
     """Preview-only props: a 24 mm stick in the left hand socket and a cap in the right-hand pinch point."""
-    p = os.path.join(C.WORK, 'chars', 'sockets.json')
+    p = os.path.join(C.OUT, 'anims.json')                    # the sockets as published by stage 04
     if not os.path.exists(p):
         return
-    sk = C.load_json(p).get(rig.name)
+    sk = C.load_json(p).get('characters', {}).get(rig.name, {}).get('sockets')
     if not sk:
         return
     mat = bpy.data.materials.new('PrevStick'); mat.use_nodes = True
@@ -378,17 +495,25 @@ def main():
     rest = args[1:]
     all_clips = [os.path.splitext(os.path.basename(f))[0] for f in sorted(glob.glob(os.path.join(C.WORK, 'clips', '[!_]*.npz')))]
     char = ([a[7:] for a in sys.argv if a.startswith('--char=')] or ['chamo'])[0]
+    opt = {a.split('=')[0][2:]: a.split('=')[1] for a in sys.argv if a.startswith('--') and '=' in a}
+    fr = tuple(int(x) for x in opt['frames'].split('-')) if 'frames' in opt else None
+    cr = tuple(int(x) for x in opt['crop'].split(',')) if 'crop' in opt else None
     if cmd == 'compare':
-        cmd_compare(rest or all_clips, char)
+        cmd_compare(rest or all_clips, char, fr, int(opt.get('step', 1)), cr)
+    elif cmd == 'overlay':
+        cmd_overlay(rest or all_clips, fr, cr, int(opt.get('cols', 6)), int(opt.get('w', 360)), int(opt.get('step', 1)))
     elif cmd == 'sheet':
-        views = [a[7:].split(',') for a in sys.argv if a.startswith('--views=')]
-        cmd_sheet(rest or all_clips, *(views[:1]))
+        views = [a[8:].split(',') for a in sys.argv if a.startswith('--views=')]
+        cmd_sheet(rest or all_clips, *(views[:1] or [('back', 'q45', 'side')]), char=char, count=int(opt.get('count', 15)),
+                  rng=fr, step=int(opt.get('step', 4)))
     elif cmd == 'validate':
         cmd_validate()
     elif cmd == 'faces':
         cmd_faces(rest or ['chamo', 'goleo', 'gian'])
     elif cmd == 'chars':
         cmd_chars(rest or ['chamo', 'goleo', 'gian'])
+    elif cmd == 'hands':
+        cmd_hands(rest or ['chamo', 'goleo', 'gian'])
     elif cmd == 'clip':
         cmd_clip(rest or all_clips)
 

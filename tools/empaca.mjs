@@ -12,6 +12,9 @@ const a = join(raiz, 'dist-pagina');
 await rm(a, { recursive: true, force: true });
 await cp(de, a, { recursive: true });
 
+// Los clips del esqueleto son material de taller: el juego no los pide.
+await rm(join(a, 'assets/chars/anims.glb'), { force: true });
+
 let n = 0;
 let peso = 0;
 for (const f of await readdir(a, { recursive: true })) {

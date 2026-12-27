@@ -11,6 +11,8 @@ P tracks (dict of per-frame arrays, char space: +Y up, +Z forward, +X = characte
   anL/anR (T,3)  ankle joint (world)    RfL/RfR foot rotation (world delta)    toeL/toeR toe bend (rad)
   knL/knR (T,3)  knee bend direction (world)
   fgL/fgR (T,n)  finger preset weights (PRESETS order)        shr (T,2) clavicle shrug L/R (rad)
+  hun (T,2)      rounding of the upper back (rad): forward, and to the character's left.  The upper chest, the
+                 neck and the head go with it; the shoulders and the arms stay where Rc puts them.
 
 A bone's world orientation is  M_b = Rd_b @ Rest_b ; solve() returns the Rd of every bone.
 """
@@ -22,10 +24,10 @@ from chapi_mocap import unit, frame, slerp_mats, lowpass, twist_angle, quat_cont
 
 FPS = 60.0
 X, Y, Z = np.eye(3)
-PRESETS = ['relaxed', 'open', 'fist', 'grip', 'pinch', 'point', 'bottle', 'cup']
+PRESETS = ['relaxed', 'open', 'fist', 'grip', 'pinch', 'point', 'bottle', 'cup', 'release']
 FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']
 ROT_KEYS = ['Rp', 'Rc', 'Rh', 'RhL', 'RhR', 'RfL', 'RfR']
-BODY_KEYS = ['pel', 'Rp', 'Rc', 'Rh', 'wrL', 'wrR', 'poL', 'poR', 'RhL', 'RhR', 'fgL', 'fgR', 'shr']
+BODY_KEYS = ['pel', 'Rp', 'Rc', 'Rh', 'wrL', 'wrR', 'poL', 'poR', 'RhL', 'RhR', 'fgL', 'fgR', 'shr', 'hun']
 FOOT_KEYS = ['anL', 'anR', 'RfL', 'RfR', 'toeL', 'toeR', 'knL', 'knR']
 
 # finger presets: flexion of the three joints (deg, added to the relaxed rest pose) and spread
@@ -39,6 +41,8 @@ _FP = {
     'point':   ((-4, -2, -2), (78, 96, 64), (80, 96, 64), (82, 94, 62), 0, (38, 22, 38, 52)),
     'bottle':  ((44, 56, 34), (46, 58, 36), (48, 58, 36), (52, 58, 36), 0, (40, 8, 20, 20)),
     'cup':     ((22, 26, 16), (24, 28, 18), (26, 28, 18), (30, 28, 18), -4, (6, 14, 10, 10)),
+    # the pinch just opened: thumb, index and middle let go, ring and little finger stay half closed
+    'release': ((6, 10, 6),   (12, 16, 8),  (46, 56, 34), (54, 60, 36), 1, (4, -4, 6, 6)),
 }
 
 
@@ -338,23 +342,39 @@ class Rig:
 
     # ---- body chain ------------------------------------------------------------------
     def chain(self, P):
-        """Spine FK: absolute rotations and the joints the arms / head hang from."""
+        """Spine FK: absolute rotations and the joints the arms / head hang from.
+        The arms hang from the chest as Rc gives it (cl, sh0).  `hun` rounds the upper back on top of that: the
+        upper chest carries the neck and the head forward, and solve() turns the clavicles back so that the
+        shoulders stay where they were (cl2 = where the clavicles start on the rounded chest)."""
         s = self.s
         Rp = P['Rp']; Rc = Rp @ P['Rc']; Rh = Rc @ P['Rh']
-        Rd = {'Hips': Rp, 'Spine': slerp_mats(Rp, Rc, 0.3), 'Spine1': slerp_mats(Rp, Rc, 0.65), 'Spine2': Rc,
-              'Neck': slerp_mats(Rc, Rh, 0.45), 'Head': Rh}
+        Rd = {'Hips': Rp, 'Spine': slerp_mats(Rp, Rc, 0.3), 'Spine1': slerp_mats(Rp, Rc, 0.65), 'Spine2': Rc}
         pos = {'Hips': P['pel']}
-        for b in ('Spine', 'Spine1', 'Spine2', 'Neck', 'Head'):
+        for b in ('Spine', 'Spine1', 'Spine2'):
             par = s.parent[b]
             pos[b] = pos[par] + mv(Rd[par], s.head[b] - s.head[par])
         sh0 = {}; cl = {}
         for side in ('Left', 'Right'):
             cl[side] = pos['Spine2'] + mv(Rc, s.head[side + 'Shoulder'] - s.head['Spine2'])
             sh0[side] = cl[side] + mv(Rc, s.head[side + 'Arm'] - s.head[side + 'Shoulder'])
-        return dict(Rp=Rp, Rc=Rc, Rh=Rh, Rd=Rd, pos=pos, sh0=sh0, cl=cl)
+        out = dict(Rp=Rp, Rc=Rc, Rh=Rh, Rd=Rd, pos=pos, sh0=sh0, cl=cl)
+        hun = P.get('hun')
+        Rc2 = Rc
+        if hun is not None and np.any(hun):
+            Rd['Spine1'] = Rd['Spine1'] @ rot(X, 0.35 * hun[:, 0]) @ rot(Z, -0.35 * hun[:, 1])
+            Rd['Spine2'] = Rc2 = Rc @ rot(X, hun[:, 0]) @ rot(Z, -hun[:, 1])
+            pos['Spine2'] = pos['Spine1'] + mv(Rd['Spine1'], s.head['Spine2'] - s.head['Spine1'])
+            out['cl2'] = {side: pos['Spine2'] + mv(Rc2, s.head[side + 'Shoulder'] - s.head['Spine2']) for side in ('Left', 'Right')}
+        Rd['Neck'] = slerp_mats(Rc2, Rh, 0.45); Rd['Head'] = Rh
+        for b in ('Neck', 'Head'):
+            par = s.parent[b]
+            pos[b] = pos[par] + mv(Rd[par], s.head[b] - s.head[par])
+        return out
 
-    def solve(self, P, twist_share=0.5):
-        """P tracks -> (Rd dict bone -> (T,3,3), root (T,3))."""
+    def solve(self, P, twist_share=0.5, fa=None):
+        """P tracks -> (Rd dict bone -> (T,3,3), root (T,3)).
+        fa: optional dict, filled with the rotation of each forearm before any twist (side -> (T,3,3)): a hand
+        with that rotation continues the forearm with the wrist straight and the thumb up."""
         s = self.s
         ch = self.chain(P)
         Rp, Rc = ch['Rp'], ch['Rc']
@@ -371,10 +391,17 @@ class Rig:
             Lc = rot(Z, sg * elev) @ rot(Y, -sg * prot)
             Rd[side + 'Shoulder'] = Rc @ Lc
             shp = ch['cl'][side] + mv(Rd[side + 'Shoulder'], s.head[side + 'Arm'] - s.head[side + 'Shoulder'])
+            if 'cl2' in ch:      # rounded upper back: the clavicle turns back and the shoulder stays where it was
+                Rd[side + 'Shoulder'] = M.rot_between(shp - ch['cl'][side], shp - ch['cl2'][side]) @ Rd[side + 'Shoulder']
+                sh2 = ch['cl2'][side] + mv(Rd[side + 'Shoulder'], s.head[side + 'Arm'] - s.head[side + 'Shoulder'])
+                wr_abs = wr_abs + (sh2 - shp)       # (to within 2 cm: the clavicle keeps its length) and the arm goes with it
+                shp = sh2
             mid, end, n, bp = ik2(shp, wr_abs, a['l1'], a['l2'], mv(Rc, P['po' + c]))
             hinge = unit(np.cross(bp, n))
             Rd[side + 'Arm'] = frame(mid - shp, hinge) @ a['F1'].T
             Rfa = frame(end - mid, hinge) @ a['F2'].T
+            if fa is not None:
+                fa[side] = Rfa
             Rhand = Rc @ P['Rh' + c]
             tw = np.clip(twist_angle(tr(Rfa) @ Rhand, a['d2']), -2.4, 2.4)
             Rd[side + 'ForeArm'] = Rfa @ rot(a['d2'], twist_share * tw)
@@ -403,7 +430,7 @@ class Rig:
     def rest_pose(self):
         """P (T=1) that reproduces the rest pose."""
         s = self.s; I = np.eye(3)[None]
-        P = dict(pel=s.head['Hips'][None].copy(), Rp=I.copy(), Rc=I.copy(), Rh=I.copy(), shr=np.zeros((1, 2)))
+        P = dict(pel=s.head['Hips'][None].copy(), Rp=I.copy(), Rc=I.copy(), Rh=I.copy(), shr=np.zeros((1, 2)), hun=np.zeros((1, 2)))
         for side in ('Left', 'Right'):
             c = side[0]; a = self.arm[side]
             P['wr' + c] = (s.head[side + 'Hand'] - s.head[side + 'Arm'])[None].copy()

@@ -49,40 +49,6 @@ export interface TeamDef {
 // 'yo' es el personaje con la cara del dueno: solo existe en la version privada.
 const CHAR_NAMES = ['yo', 'chamo', 'goleo', 'gian'];
 
-/** Cadenas de respaldo: si falta un clip se usa el siguiente que exista. */
-const FALLBACK: Record<string, string[]> = {
-  pitch_idle: ['idle_stand'],
-  bat_idle: ['idle_stand'],
-  bat_swing_b: ['bat_swing_a'],
-  bat_swing_a: ['bat_swing_b'],
-  pitch_b: ['pitch_a'],
-  pitch_a: ['pitch_b'],
-  fielder_ready: ['idle_stand', 'pitch_idle'],
-  idle_stand: ['pitch_idle', 'fielder_ready'],
-  run: ['walk'],
-  catch_high: ['catch_low', 'cheer'],
-  catch_low: ['catch_high'],
-  react_ponche: ['cheer', 'clap'],
-  react_strike: ['clap', 'cheer'],
-  react_hit: ['lament'],
-  react_jonron_contra: ['lament'],
-  taunt: ['cheer', 'clap'],
-  react_strike_bat: ['lament'],
-  react_ponche_bat: ['lament'],
-  react_hit_bat: ['cheer'],
-  react_jonron: ['cheer'],
-  bat_taunt: ['cheer'],
-  cheer: ['clap'],
-  clap: ['cheer'],
-  lament: [],
-  shout: ['cheer', 'clap'],
-  laugh: ['cheer', 'clap'],
-  drink: ['idle_stand'],
-  sit_idle: ['idle_stand'],
-  sit_cheer: ['cheer'],
-  bat_take: [],
-};
-
 const ARRIBA = new THREE.Vector3(0, 1, 0);
 
 export class World {
@@ -134,6 +100,7 @@ export class World {
   /** Quien manda en el palo: la postura de bateo, una sola mano o la gravedad. */
   private stickMode: 'cuerpo' | 'mano' | 'suelto' = 'cuerpo';
   private rod = new Rod(PALO_LEN, PALO_R);
+  private soltado = false;
   private plan: SwingPlan | null = null;
   private swingT = 0;
   /** Reloj de la simulacion en este cuadro, o null si esta detenida. */
@@ -324,7 +291,7 @@ export class World {
       if (this.deFiesta) this.rutina(a, lista, i + 1);
     };
     const gesto = lista[i % lista.length];
-    if (!tieneGesto(gesto)) return void a.play(gesto, { or: FALLBACK[gesto] ?? [] });
+    if (!tieneGesto(gesto)) return void a.play(gesto);
     if (i === 0) {
       a.rig.idle();
       a.pitch.idle();
@@ -413,7 +380,10 @@ export class World {
    */
   play(a: Actor | null, name: string, o: PlayOpts = {}): string | null {
     if (!a) return null;
-    if (!tieneGesto(name)) return a.play(name, { ...o, or: [...(o.or ?? []), ...(FALLBACK[name] ?? [])] });
+    if (!tieneGesto(name)) {
+      if (import.meta.env.DEV) console.warn('sin gesto:', name);
+      return a.play(name, o);
+    }
     if (o.fade === 0) {
       a.rig.idle();
       a.pitch.idle();
@@ -546,17 +516,17 @@ export class World {
     this.plan = null;
     this.watchPitcher();
     b.face.set('neutro');
-    const venia = b.gente.goal > 0;
-    if (venia) b.gente.idle();
-    if (this.stickMode !== 'cuerpo') {
-      // Lo recoge o lo vuelve a tomar con las dos manos.
-      if (this.stickMode === 'suelto' || venia) b.rig.snap('descanso');
-      else b.rig.take(this.palo.knob, this.palo.dir);
-      this.stickMode = 'cuerpo';
-      this.rod.active = false;
+    const how = this.nuevo ? 'piso' : 'hombro';
+    if (this.stickMode === 'mano') b.vuelveAlPalo(1.0, how);
+    else {
+      b.gente.idle();
+      // El palo que lanzo quedo en la calle: este ya viene con otro.
+      if (this.stickMode === 'suelto') b.rig.snap('descanso', 'piso');
+      b.rig.on();
+      b.rig.rest(0.9, how);
     }
-    b.rig.on();
-    b.rig.rest(0.8, this.nuevo ? 'piso' : 'hombro');
+    this.stickMode = 'cuerpo';
+    this.rod.active = false;
   }
 
   /** El pitcher arranca: a armarse. */
@@ -602,20 +572,14 @@ export class World {
     }
     this.play(b, clip, { fade: 0.4 });
     this.plan = null;
-    if (stick === 'mano') {
-      this.stickMode = 'mano';
-      b.releaseBat('L');
-      return true;
-    }
-    this.stickMode = 'suelto';
-    b.releaseBat();
-    const v = this.tmp;
-    if (stick === 'lanza') {
-      // La perreada: sale girando hacia arriba y hacia el lado de afuera.
-      v.set(-0.9, 3.4, -0.6);
-      const w = new THREE.Vector3(0, 1, 0).cross(this.palo.dir).normalize().multiplyScalar(-11);
-      this.rod.drop(this.palo.knob, this.palo.dir, v, w);
-    } else this.rod.drop(this.palo.knob, this.palo.dir, v.set(-0.2, -0.1, 0.1), new THREE.Vector3(0.6, 0, 0.9));
+    this.stickMode = 'mano';
+    b.cargaPalo();
+    if (stick !== 'mano')
+      b.tiraPalo(stick === 'lanza', (knob, dir, v, w) => {
+        this.stickMode = 'suelto';
+        this.rod.drop(knob, dir, v, w);
+        this.soltado = true;
+      });
     return true;
   }
 
@@ -678,9 +642,11 @@ export class World {
     const b = this.batter;
     // Donde de verdad quedo la mano: el palo va con ella.
     if (this.stickMode === 'cuerpo' && b && b.batIK > 0.5) this.palo.set(b.batKnob, b.batDir);
-    if (this.stickMode === 'mano' && b?.stickInHand('L', this.knob, this.dir)) this.palo.set(this.knob, this.dir);
+    if (this.stickMode === 'mano' && b) this.palo.set(b.batKnob, b.batDir);
     else if (this.stickMode === 'suelto') {
-      this.rod.step(sdt, (x) => (Math.abs(x) > 3 ? 0.15 : 0));
+      // En el cuadro en que lo suelta la mano ya lo movio.
+      if (this.soltado) this.soltado = false;
+      else this.rod.step(sdt, (x) => (Math.abs(x) > 3 ? 0.15 : 0));
       this.rod.read(this.knob, this.dir);
       this.palo.set(this.knob, this.dir);
     }
@@ -716,7 +682,7 @@ export class World {
       // La carga y el paso los marca el reloj del pitcheo: el pie de adelante cae
       // justo antes de que haya que decidir.
       const tf = sim!.time - sim!.tRelease;
-      if (sim!.phase === 'impulso' && tf > -0.7 && (b.rig.state === 'descanso' || b.rig.state === 'fin')) this.batterReady();
+      if (sim!.phase === 'impulso' && tf > -0.7 && (b.rig.state === 'descanso' || b.rig.state === 'fin' || b.rig.state === 'recoge')) this.batterReady();
       if (sim!.phase === 'impulso' || sim!.phase === 'vuelo') b.rig.track(sim!.launch.tToPlate - tf - alpha * DT);
     }
     if (b && this.stickMode === 'cuerpo') {
@@ -835,14 +801,28 @@ export class World {
     return out.concat(this.fielders, this.bench);
   }
 
-  /** Busca al personaje al que le toca una voz, para moverle la boca. */
-  actorForVoice(voice: string): Actor | null {
-    for (const a of this.everyone()) if ((a.root.userData.player as PlayerDef | undefined)?.voice === voice) return a;
-    return null;
+  /** Busca al personaje al que le toca una voz, para moverle la boca. Si se sabe quien fue, es ese. */
+  actorForVoice(voice: string, de = ''): Actor | null {
+    let otro: Actor | null = null;
+    for (const a of this.everyone()) {
+      const p = a.root.userData.player as PlayerDef | undefined;
+      if (!p || !a.root.visible) continue;
+      if (de && p.name === de) return a;
+      if (!otro && p.voice === voice) otro = a;
+    }
+    return otro;
   }
 
-  update(dt: number, simScale: number, voiceLevel: number, speaker: string): void {
-    const talker = speaker ? this.actorForVoice(speaker) : null;
+  /** La gente lleva la musica que se oye. `invita` de 0 a 1. */
+  musica(golpe: number | null, invita: number): void {
+    for (const a of this.everyone()) {
+      const r = a.gente.ritmo;
+      if (golpe !== null) r.golpe = golpe;
+      r.invita = golpe === null ? 0 : this.bench.includes(a) ? invita : invita * 0.6;
+    }
+  }
+
+  update(dt: number, simScale: number, voiceLevel: number, talker: Actor | null): void {
     const sdt = dt * simScale;
     this.mueve(sdt);
     for (const a of this.actors.values()) {

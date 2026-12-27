@@ -3,6 +3,9 @@
 
   python3 03_characters.py [chamo goleo gian yo]
 
+The garment fit (chapi_fit) also looks at the frames of the clips made for a character (pitch_yo_* for yo), so
+a full rebuild goes: characters, clips (02_retarget.py), then the character of the clips once more.
+
 Per character it writes
   work/chars/<name>.blend           final cleaned character (meshes + armature, shared bone names)
   work/chars/<name>_skeleton.json   rest pose of the skeleton + body landmarks (used by the animation stages)
@@ -1479,9 +1482,7 @@ def build(name, base_only=False):
         if r in parts and parts[r][1].get('smooth_weights', 3 if r == 'top' else 0):
             smooth_weights(parts[r][0], parts[r][1].get('smooth_weights', 3))
     if 'top' in parts:
-        rx = [float(v) for v in os.environ.get('CHAPI_RELAX', '0.09,0.10,80').split(',')]
-        if rx[2] > 0:
-            relax_armholes(parts['top'][0], rig.data.bones, rx[0], rx[1], int(rx[2]))
+        relax_armholes(parts['top'][0], rig.data.bones, 0.09, 0.10, 80)
     # (mesh, strip kept under the edge on the torso / inside sleeves and legs, push of the strip torso / limbs)
     covers = [(parts[r][0], 0.035, 0.05 if r == 'top' else 0.03, 0.007, 0.003) for r in ('top', 'bottom') if r in parts]
     if not parts['shoes'][1].get('keep_feet'):

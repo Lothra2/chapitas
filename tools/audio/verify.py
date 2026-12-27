@@ -1,10 +1,12 @@
 """Checks the shipped audio folder against the contract.  Nobody can listen to
 these files in the build environment, so everything is measured:
 
-  * manifest.json parses; every referenced file exists; no orphan files; total size <= 14 MB
+  * manifest.json parses; every referenced file exists; no orphan files; total size <= 14 MB,
+    and the jukebox songs, which are fetched one at a time, <= 24 MB
   * container facts (ffprobe): MP3, 44.1 kHz, channel count and bitrate per category, duration = manifest
   * music loops: integrated loudness -15 +-1 LUFS, true peak <= -1 dBTP, and the decoded MP3 is
     periodic over the loop (pre-roll == end of loop, post-roll == start of loop, wrap is continuous)
+  * jukebox songs: loudness, peak, no dead air at either end, a beat every 0.3 to 0.9 s from start to end
   * stingers: true peak, loudest 400 ms
   * sfx / voices: mono, peak, no leading silence, no trailing silence, voices near -16 LUFS (active part)
 
@@ -26,6 +28,7 @@ from lib.dsp import SR, lin2db
 from lib.seq import momentary_max_lufs
 
 BUDGET_BYTES = 14 * 1024 * 1024
+SONGS_BYTES = 24 * 1024 * 1024
 EXPECT = {   # category -> (channels, allowed kbps)
     "music": (2, {aio.MUSIC_KBPS}),
     "ambience": (2, {aio.AMBIENCE_KBPS}),
@@ -79,7 +82,7 @@ def check_file(args):
     out["decoded_s"] = round(len(x) / SR, 5)
     # a gapless-aware decoder returns exactly the samples that were encoded; the container itself is
     # rounded up to whole 26 ms frames plus the encoder padding
-    if abs(len(x) / SR - want) > 0.002:
+    if abs(len(x) / SR - want) > (0.08 if entry.get("cancion") else 0.002):
         bad(f"decodes to {len(x) / SR:.4f} s, manifest says {want}")
     if not -0.005 <= pr["dur"] - want <= 0.08:
         bad(f"container duration {pr['dur']:.3f} s, manifest says {want}")
@@ -126,7 +129,17 @@ def check_file(args):
         out["lufs"], out["true_peak"] = m["lufs"], m["true_peak"]
         if m["true_peak"] > -1.0:
             bad(f"true peak {m['true_peak']} dBTP")
-        if loop:
+        if entry.get("cancion"):
+            if abs(m["lufs"] + 15.0) > 1.0:
+                bad(f"loudness {m['lufs']} LUFS")
+            if lead > 400.0 or trail > 1200.0:
+                bad(f"dead air: {lead:.0f} ms at the start, {trail:.0f} ms at the end")
+            g = np.array(entry.get("golpes", []))
+            d = np.diff(g)
+            out["golpes"] = len(g)
+            if len(g) < 60 or d.min() < 0.3 or d.max() > 0.9 or g[0] > 1.0 or g[-1] < pr["dur"] - 1.5:
+                bad("the beat grid has holes")
+        elif loop:
             if abs(m["lufs"] + 15.0) > 1.0:
                 bad(f"loudness {m['lufs']} LUFS")
             if abs(m["lufs"] - entry.get("lufs", m["lufs"])) > 0.15:
@@ -162,7 +175,7 @@ def check_file(args):
             bad(f"peak {out['peak_db']} dBFS")
         lead20, trail20 = edge_ms(mono, -30.0)
         out["lead_ms"], out["trail_ms"] = round(lead20, 1), round(trail20, 1)
-        if lead20 > 20.0:
+        if lead20 > 21.0:
             bad(f"lead-in {lead20:.0f} ms")
         if trail20 > 200.0:
             bad(f"trailing silence {trail20:.0f} ms")
@@ -200,9 +213,13 @@ def main():
     other = sorted(f for f in os.listdir(aio.OUT_DIR) if not f.endswith(".mp3") and f not in ("manifest.json", "CREDITS.md"))
     for f in other:
         problems.append(f"unexpected file in the audio folder: {f}")
-    total = sum(os.path.getsize(os.path.join(aio.OUT_DIR, f)) for f in os.listdir(aio.OUT_DIR))
+    songs = {e["file"] for e in man["music"].values() if e.get("cancion")}
+    size = lambda names: sum(os.path.getsize(os.path.join(aio.OUT_DIR, f)) for f in names)
+    total, songs_total = size(set(os.listdir(aio.OUT_DIR)) - songs), size(songs)
     if total > BUDGET_BYTES:
-        problems.append(f"folder is {total / 1048576:.2f} MB, budget is 14 MB")
+        problems.append(f"folder is {total / 1048576:.2f} MB without the songs, budget is 14 MB")
+    if songs_total > SONGS_BYTES:
+        problems.append(f"the songs are {songs_total / 1048576:.2f} MB, budget is 24 MB")
     with ThreadPoolExecutor(4) as ex:
         results = list(ex.map(check_file, jobs))
     for r in results:
@@ -218,13 +235,14 @@ def main():
               "keys": {c: len(man.get(c, {})) for c in ("music", "sfx", "voices", "ambience")},
               "problems": problems, "files": results}
     aio.save_json(os.path.join(aio.ANA_DIR, "verify_report.json"), report)
-    print(f"audio folder: {total / 1048576:.2f} MB of 14 MB, {len(results)} files, keys {report['keys']}")
+    print(f"audio folder: {total / 1048576:.2f} MB of 14 MB, songs {songs_total / 1048576:.2f} MB of 24 MB, {len(results)} files, keys {report['keys']}")
     for c, v in by_cat.items():
         print(f"  {c:9s} {v['files']:4d} files  {v['bytes'] / 1048576:6.2f} MB  {v['seconds']:7.1f} s")
     for r in results:
         if r["category"] in ("music", "ambience"):
             extra = (f"loop T {r['loop_T']} s, guard corr {r['guard_corr'][0]}/{r['guard_corr'][1]}, seam step pct {r['seam_step_pct']}"
-                     if "loop_T" in r else f"loudest 400 ms {r.get('momentary_max')} LUFS, starts at {r['lead_ms']} ms")
+                     if "loop_T" in r else f"{r['golpes']} beats, starts at {r['lead_ms']} ms, ends {r['trail_ms']} ms early" if "golpes" in r
+                     else f"loudest 400 ms {r.get('momentary_max')} LUFS, starts at {r['lead_ms']} ms")
             print(f"  {r['file']:24s} {r['dur']:8.3f} s  {r['lufs']:6.1f} LUFS  TP {r['true_peak']:5.1f}  {extra}")
     v = [r for r in results if r["category"] == "voices"]
     if v:

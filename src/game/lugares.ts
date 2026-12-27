@@ -22,6 +22,8 @@ export interface Lugar {
   /** Lo que se canta cuando la chapa le da a algo con premio. */
   premios: Record<string, string>;
   ambiente: string;
+  /** La cancion de esa cuadra: la que viene cuando se juega ahi por primera vez. */
+  cancion?: string;
   rival: Rival;
   /** Ya esta construido. */
   listo: boolean;
@@ -35,6 +37,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     regla: 'A los zapatos del cable: jonrón con ñapa, una carrera de más.',
     premios: { zapatos_cable: '¡A los zapatos del cable! Con ñapa' },
     ambiente: 'amb_barrio_tarde',
+    cancion: 'caldero',
     rival: {
       name: 'Los de Las Minas',
       short: 'Minas',
@@ -56,6 +59,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     regla: 'Al balancín: jonrón con ñapa, una carrera de más.',
     premios: { balancin: '¡Al balancín! Con ñapa' },
     ambiente: 'amb_ucv_tarde',
+    cancion: 'cancha_de_honor',
     rival: {
       name: 'Los Repitentes',
       short: 'Repit.',
@@ -77,6 +81,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     regla: 'En la maleta abierta: doble, caiga como caiga.',
     premios: { maleta: '¡En la maleta!' },
     ambiente: 'amb_parroquia_noche',
+    cancion: 'la_ultima_y_nos_vamos',
     rival: {
       name: 'Los de la Maleta',
       short: 'Maleta',
@@ -98,6 +103,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     regla: 'Las paredes están en juego: si la agarran de rebote, es out.',
     premios: {},
     ambiente: 'amb_callejon_noche',
+    cancion: 'se_volteo_guille',
     rival: {
       name: 'Los del Callejón',
       short: 'Callejón',
