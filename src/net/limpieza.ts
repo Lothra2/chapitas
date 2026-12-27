@@ -5,6 +5,7 @@ import type { NetMsg } from './session';
 import { PITCH_BY_ID } from '../sim/pitches';
 import type { OutcomeType } from '../sim/play';
 import type { SwingInput } from '../sim/swing';
+import { esLugar } from '../game/lugares';
 
 const TIPOS: NetMsg['t'][] = ['hola', 'dale', 'listo', 'pitch', 'va', 'swing', 'result', 'bye', 'lleno', 'ping'];
 const FINALES: OutcomeType[] = ['strike_cantado', 'strike_abanicado', 'bola', 'foul', 'golpeado', 'out_fly', 'out_rolin', 'out_techo', 'hit', 'jonron'];
@@ -37,6 +38,7 @@ export function limpia(x: unknown): NetMsg | null {
     m.seed = Math.round(num(o.seed, 0, 0x7fffffff) ?? 1);
     m.innings = ([3, 5, 7, 9] as const).find((k) => k === o.innings) ?? 5;
     m.foulPoncha = o.foulPoncha === true;
+    m.lugar = esLugar(o.lugar) ? o.lugar : 'lasminas';
   } else if (t === 'pitch') {
     const c = o.call as Record<string, unknown> | null;
     if (!c || typeof c !== 'object' || typeof c.pitchId !== 'string' || !Object.hasOwn(PITCH_BY_ID, c.pitchId)) return null;
@@ -52,6 +54,7 @@ export function limpia(x: unknown): NetMsg | null {
     if (!FINALES.includes(o.type as OutcomeType)) return null;
     m.type = o.type as OutcomeType;
     m.bases = Math.round(num(o.bases, 0, 4) ?? 0) as 0 | 1 | 2 | 3 | 4;
+    m.napa = m.type === 'jonron' && o.napa === true;
     m.swing = swing(o.swing);
   }
   return m;

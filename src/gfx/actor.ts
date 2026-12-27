@@ -8,6 +8,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadGLB } from './props';
 import { ProbeLight, ProbeGrid, StageLight, applyDynamicLighting } from './lighting';
 import { vistePiel } from './piel';
+import { bota } from './memoria';
 import { ArmGoal, Hand, HandPose, freeGoal, gripGoal, measureHand, moveArm, poseFingers, setSlope } from './grip';
 import { BatterRig } from './batter';
 import { PitcherRig } from './pitcher';
@@ -977,9 +978,10 @@ export class Actor {
     if (this.eyeR) this.eyeR.quaternion.slerp(this.eyeRestR, Math.min(1, dt * 8));
   }
 
+  /** Sus materiales son propios; la geometria y las texturas son del molde y se quedan. */
   dispose(): void {
     this.mixer.stopAllAction();
-    this.root.removeFromParent();
+    bota(this.root, true);
   }
 }
 

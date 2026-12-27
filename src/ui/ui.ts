@@ -7,6 +7,7 @@ import type { Viewport } from '../core/viewport';
 import type { Settings, Tier } from '../core/settings';
 import type { MatchState } from '../sim/rules';
 import type { PitchDef } from '../sim/pitches';
+import type { Lugar, LugarId } from '../game/lugares';
 import { DIFFICULTY, DifficultyId } from '../sim/ai';
 
 export interface TeamView {
@@ -131,7 +132,7 @@ export class UI {
 
   // ----------------------------------------------------------------- menu
 
-  menu(hd: { onPlay: () => void; onTwo: () => void; onOnline: () => void; onHow: () => void; onSettings: () => void }): void {
+  menu(hd: { donde: string; onPlay: () => void; onTwo: () => void; onOnline: () => void; onHow: () => void; onSettings: () => void }): void {
     clear(this.lMenu);
     clear(this.lSheet);
     const b = (cls: string, label: string, sub: string, fn: () => void) =>
@@ -164,7 +165,7 @@ export class UI {
             tap(h('div', { class: 'btn chico azul', role: 'button', style: { flex: '1' } }, 'Ajustes'), hd.onSettings),
           ),
         ),
-        h('div', { class: 'pie' }, 'Las Minas de Baruta · atardecer'),
+        h('div', { class: 'pie' }, hd.donde),
       ),
     );
   }
@@ -206,6 +207,28 @@ export class UI {
       row.append(el);
     });
     return row;
+  }
+
+  /** Donde se juega hoy: una foto por lugar, con su gente y su regla de la casa. */
+  lugares(sitios: Lugar[], cur: LugarId, onPick: (id: LugarId) => void, onBack: () => void): void {
+    const tarjetas = sitios.map((l) =>
+      tap(
+        h(
+          'div',
+          { class: 'sitio' + (l.id === cur ? ' on' : ''), role: 'button', 'aria-label': l.nombre },
+          h('div', { class: 'foto', style: { backgroundImage: `url(${import.meta.env.BASE_URL}assets/stage/${l.id}/foto.webp)` } }),
+          h('div', { class: 'nombre' }, h('b', null, l.nombre), h('span', null, l.hora)),
+          h('p', null, h('strong', { style: { color: l.rival.css } }, l.rival.name), h('br'), l.regla),
+        ),
+        () => onPick(l.id),
+      ),
+    );
+    const paper = this.sheet(
+      h('h2', null, '¿Dónde jugamos?'),
+      h('div', { class: 'sitios' }, ...tarjetas),
+      h('div', { class: 'pie-hoja' }, tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Volver'), onBack), h('span')),
+    );
+    paper.classList.add('ancho');
   }
 
   /** Antes de arrancar: innings y dificultad. */
@@ -250,7 +273,7 @@ export class UI {
         'div',
         { class: 'pie-hoja' },
         tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Volver'), onBack),
-        tap(h('div', { class: 'btn', role: 'button' }, '¡Play ball!'), () => onStart(cfg)),
+        tap(h('div', { class: 'btn', role: 'button' }, mode === 'online' ? 'Listo' : '¡Play ball!'), () => onStart(cfg)),
       ),
     );
   }
@@ -288,7 +311,7 @@ export class UI {
           null,
           h('b', null, 'Cosas de la calle'),
           h('p', null, 'Atrapada de aire es out. Un rolin recogido rápido también, y si se embarca en un techo.'),
-          h('p', null, 'Pegarle al carro es doble. A los zapatos del cable, jonrón. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
+          h('p', null, 'Pegarle al carro es doble. Cada lugar esconde un blanco que trae carrera de ñapa. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
         ),
       ),
       h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Dale'), onClose)),
@@ -453,6 +476,9 @@ export class UI {
     onJoin: (code: string) => void;
     onBack: () => void;
     note: string;
+    /** Con que se va a abrir la sala: lugar e innings. */
+    reglas: string;
+    onReglas: () => void;
   }): { salas(codes: string[], gente: number): void } {
     let typed = '';
     const shown = h('div', { class: 'rotulo codigo' }, o.code || '····');
@@ -484,7 +510,13 @@ export class UI {
                 null,
                 h('b', null, 'Abrir una sala'),
                 h('p', null, 'Te sale un código de 4 números. Pásaselo a tu pana.'),
-                tap(h('div', { class: 'btn chico', role: 'button' }, 'Abrir sala'), o.onHost),
+                h('p', { class: 'reglas' }, o.reglas),
+                h(
+                  'div',
+                  { class: 'fila' },
+                  tap(h('div', { class: 'btn chico', role: 'button' }, 'Abrir sala'), o.onHost),
+                  tap(h('div', { class: 'btn chico sec', role: 'button' }, 'Cambiar'), o.onReglas),
+                ),
                 gente,
               ),
               h('div', null, h('b', null, 'Entrar'), lista, shown, keys),

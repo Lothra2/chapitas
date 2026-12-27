@@ -2,6 +2,7 @@
 
 import type { DifficultyId } from '../sim/ai';
 import type { Innings } from '../sim/rules';
+import { LugarId, lugarValido } from '../game/lugares';
 
 export type Tier = 'bajo' | 'medio' | 'alto' | 'ultra';
 
@@ -15,6 +16,8 @@ export interface Settings {
   difficulty: DifficultyId;
   innings: Innings;
   foulPoncha: boolean;
+  /** Donde se juega. */
+  lugar: LugarId;
   /** Mostrar por donde va a cruzar la chapa mientras se batea. */
   rastro: boolean;
   vibrar: boolean;
@@ -32,6 +35,7 @@ const DEFAULTS: Settings = {
   difficulty: 'normal',
   innings: 5,
   foulPoncha: false,
+  lugar: 'lasminas',
   rastro: true,
   vibrar: true,
   seenHelp: false,
@@ -40,7 +44,11 @@ const DEFAULTS: Settings = {
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+    if (raw) {
+      const s = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
+      s.lugar = lugarValido(s.lugar);
+      return s;
+    }
   } catch {
     /* sin almacenamiento: se juega igual */
   }

@@ -14,6 +14,7 @@ import type { Innings } from '../sim/rules';
 import type { Settings } from '../core/settings';
 import type { UI } from '../ui/ui';
 import { urlFlags } from '../core/settings';
+import { LUGARES, LugarId } from '../game/lugares';
 import { limpia } from './limpieza';
 import { Lobby, SalaTransport, buscarLobby, cuantosHay, hayPagina, salasAbiertas } from './sala';
 
@@ -33,10 +34,13 @@ export interface NetMsg {
   seed?: number;
   innings?: Innings;
   foulPoncha?: boolean;
+  /** Donde se juega: lo escoge quien abre la sala. */
+  lugar?: LugarId;
+  napa?: boolean;
   v?: number;
 }
 
-const PROTOCOL = 1;
+const PROTOCOL = 2;
 
 export interface Transport {
   send(m: NetMsg): void;
@@ -50,6 +54,8 @@ export class NetSession {
   onMessage: ((m: NetMsg) => void) | null = null;
   onClose: (() => void) | null = null;
   private closed = false;
+  /** Lo que llega antes de que el juego este listo para oirlo. */
+  private cola: NetMsg[] = [];
   private beat = 0;
   private lastHeard = performance.now();
 
@@ -57,13 +63,24 @@ export class NetSession {
     tr.onMessage = (m) => {
       this.lastHeard = performance.now();
       if (m.t === 'ping') return;
-      this.onMessage?.(m);
+      if (this.onMessage) this.onMessage(m);
+      else this.cola.push(m);
     };
     tr.onClose = () => this.lost();
     this.beat = window.setInterval(() => {
       this.tr.send({ t: 'ping' });
       if (performance.now() - this.lastHeard > 20000) this.lost();
     }, 4000);
+  }
+
+  get viva(): boolean {
+    return !this.closed;
+  }
+
+  /** Empieza a oir, con lo que se habia quedado esperando de primero. */
+  escucha(fn: (m: NetMsg) => void): void {
+    this.onMessage = fn;
+    for (const m of this.cola.splice(0)) fn(m);
   }
 
   private lost(): void {
@@ -158,10 +175,18 @@ function relayUrl(): string {
   return (import.meta.env.VITE_RELEVO as string | undefined) ?? '';
 }
 
+interface NetCfg {
+  innings: Innings;
+  foulPoncha: boolean;
+  lugar: LugarId;
+}
+
 interface LobbyCb {
-  onStart: (net: NetSession, seed: number, localHome: boolean, cfg: { innings: Innings; foulPoncha: boolean }) => void;
+  onStart: (net: NetSession, seed: number, localHome: boolean, cfg: NetCfg) => void;
   onBack: () => void;
   onTwo: () => void;
+  /** Cambiar el lugar o los innings de la sala que voy a abrir. */
+  onReglas: () => void;
 }
 
 const SIN_LINEA =
@@ -216,6 +241,12 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
       status,
       canHost: available() && !code,
       note: 'Cada quien en su teléfono. Uno abre la sala y el otro entra.',
+      reglas: `${LUGARES[s.lugar].nombre}, ${s.innings} innings`,
+      onReglas: () => {
+        stop();
+        cierra();
+        cb.onReglas();
+      },
       onHost: host,
       onJoin: join,
       onTwo: () => {
@@ -236,7 +267,7 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
     vista.salas(code ? [] : salasAbiertas(lobby), cuantosHay(lobby));
   };
 
-  function begin(localHome: boolean, cfg: { innings: Innings; foulPoncha: boolean }): void {
+  function begin(localHome: boolean, cfg: NetCfg): void {
     const net = new NetSession(tr!);
     tr = null;
     anuncia(null);
@@ -265,7 +296,7 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
         status = 'Tu pana tiene otra versión del juego. Que recargue la página.';
         return show();
       }
-      const cfg = { innings: s.innings, foulPoncha: s.foulPoncha };
+      const cfg = { innings: s.innings, foulPoncha: s.foulPoncha, lugar: s.lugar };
       tr!.send({ t: 'dale', seed, ...cfg, v: PROTOCOL });
       begin(true, cfg);
     };
@@ -312,7 +343,7 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
       if (m.t !== 'dale') return;
       clearTimeout(knock);
       seed = m.seed ?? 1;
-      begin(false, { innings: m.innings ?? 5, foulPoncha: !!m.foulPoncha });
+      begin(false, { innings: m.innings ?? 5, foulPoncha: !!m.foulPoncha, lugar: m.lugar ?? 'lasminas' });
     };
     tr.onClose = () => {
       clearTimeout(knock);

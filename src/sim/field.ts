@@ -67,10 +67,18 @@ export interface Box {
   name?: string;
 }
 
+/**
+ * Algo del lugar que tiene premio si la chapa le pega en el aire.
+ *  - napa: jonron con una carrera de mas, la ñapa.
+ *  - doble: vale dos bases, caiga donde caiga.
+ */
+export type Premio = 'napa' | 'doble';
+
 export interface Landmark {
   name: string;
   p: V3;
   r: number;
+  premio: Premio;
 }
 
 export interface StageGeom {
@@ -120,7 +128,7 @@ export function defaultStage(): StageGeom {
   boxes.push(makeBox([-2.15, 0.7, -17], [1.7, 1.4, 4.0], 0, 'car', 'carro'));
   return {
     boxes,
-    landmarks: [{ name: 'zapatos_cable', p: v3(0.4, 5.2, -36), r: 0.35 }],
+    landmarks: [{ name: 'zapatos_cable', p: v3(0.4, 5.2, -36), r: 0.35, premio: 'napa' }],
     roofMinY: 2.4,
   };
 }
@@ -147,15 +155,16 @@ export function stageFromJson(j: StageJson): StageGeom {
   const landmarks: Landmark[] = [];
   const lm = j.landmarks;
   const pushLm = (name: string, raw: unknown) => {
-    const o = raw as { p?: number[]; pos?: number[]; position?: number[] } | number[];
+    const o = raw as { p?: number[]; pos?: number[]; position?: number[]; r?: number; premio?: string } | number[];
     const arr = Array.isArray(o) ? o : (o?.p ?? o?.pos ?? o?.position);
-    if (Array.isArray(arr) && arr.length >= 3 && name === 'zapatos_cable') {
-      landmarks.push({ name, p: v3(arr[0], arr[1], arr[2]), r: 0.35 });
+    const premio = Array.isArray(o) ? undefined : (o?.premio ?? (name === 'zapatos_cable' ? 'napa' : undefined));
+    if (Array.isArray(arr) && arr.length >= 3 && premio) {
+      const r = Math.max(0.35, Math.min(1.5, (o as { r?: number }).r ?? 0.35));
+      landmarks.push({ name, p: v3(arr[0], arr[1], arr[2]), r, premio: premio === 'doble' ? 'doble' : 'napa' });
     }
   };
   if (Array.isArray(lm)) for (const l of lm) pushLm(l.name, l);
   else if (lm) for (const k of Object.keys(lm)) pushLm(k, (lm as Record<string, unknown>)[k]);
-  if (!landmarks.length) landmarks.push(...base.landmarks);
   return { boxes, landmarks, roofMinY: 2.4 };
 }
 

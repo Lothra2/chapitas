@@ -7,6 +7,7 @@ import type { Gfx } from '../gfx/renderer';
 import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
 import { World, TeamDef, Control } from './world';
+import { LUGARES, LugarId, abiertos, lugarValido } from './lugares';
 import { UI, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
 import { SHOTS, closeUp, Shot } from '../gfx/camera';
@@ -31,7 +32,7 @@ interface Timer {
 
 const WIN = strikeWindow();
 
-function teamsFor(mode: Mode | 'demo', localHome: boolean): [TeamDef, TeamDef] {
+function teamsFor(mode: Mode | 'demo', localHome: boolean, lugar: LugarId): [TeamDef, TeamDef] {
   let c0: Control = 'cpu';
   let c1: Control = 'human';
   if (mode === 'dos') {
@@ -44,19 +45,8 @@ function teamsFor(mode: Mode | 'demo', localHome: boolean): [TeamDef, TeamDef] {
     c0 = 'cpu';
     c1 = 'cpu';
   }
-  const minas: TeamDef = {
-    name: 'Los de Las Minas',
-    short: 'Minas',
-    css: '#d8432b',
-    top: 0xc23a26,
-    control: c0,
-    roster: [
-      { name: 'Cabilla', char: 'gian', voice: 'pana3', piel: [0.6, 0.55, 0.52], cabeza: [0.95, 1.035, 1], pantalon: 0x7f858c },
-      { name: 'El Menor', char: 'goleo', voice: 'pana2', piel: [1.42, 1.38, 1.3], cabeza: [0.95, 1.02, 0.98], pantalon: 0x6f7470 },
-      { name: 'Pichón', char: 'chamo', voice: 'pana1', piel: [0.66, 0.6, 0.57], cabeza: [1.03, 0.975, 1.02], pantalon: 0xb9a07c },
-      { name: 'Tuerca', char: 'gian', voice: 'pana3', piel: [1.16, 1.14, 1.12], cabeza: [1.055, 0.975, 1.03] },
-    ],
-  };
+  // Los del lugar baten de primero: llegaron antes.
+  const locales: TeamDef = { ...LUGARES[lugar].rival, control: c0 };
   const panas: TeamDef = {
     name: 'Los Panas',
     short: 'Panas',
@@ -70,13 +60,13 @@ function teamsFor(mode: Mode | 'demo', localHome: boolean): [TeamDef, TeamDef] {
       { name: 'El Catire', char: 'chamo', voice: 'pana1', piel: [1.36, 1.34, 1.32], cabeza: [0.975, 1.02, 1] },
     ],
   };
-  return [minas, panas];
+  return [locales, panas];
 }
 
 export class Game {
   phase: Phase = 'menu';
   mode: Mode | 'demo' = 'demo';
-  private teams: [TeamDef, TeamDef] = teamsFor('demo', true);
+  private teams: [TeamDef, TeamDef] = teamsFor('demo', true, 'lasminas');
   match: MatchState = newMatch();
   private diff: Difficulty = DIFFICULTY.normal;
   private rng = new Rng(1);
@@ -145,10 +135,15 @@ export class Game {
   debug = false;
   /** El jugador cambio la calidad o el motor a mano. */
   onMotor: (() => void) | null = null;
+  private world!: World;
+  /** Arma otro lugar. Lo pone quien sabe de rutas y de la pantalla de carga. */
+  cargaLugar: ((id: LugarId, antes: World) => Promise<World>) | null = null;
+  /** En plena mudanza no se mueve ni se dibuja nada. */
+  mudando = false;
 
   constructor(
     private gfx: Gfx,
-    private world: World,
+    world: World,
     private ui: UI,
     private audio: AudioEngine,
     private vp: Viewport,
@@ -166,6 +161,13 @@ export class Game {
       if (document.hidden && this.phase !== 'menu' && this.phase !== 'final' && this.mode !== 'online') this.pause();
       audio.suspend(document.hidden);
     });
+    this.montaMundo(world);
+    this.applyVolumes();
+  }
+
+  /** El juego escucha lo que pasa en la calle: pasos, palos, guacamayas. */
+  private montaMundo(world: World): void {
+    this.world = world;
     world.alPasarGuacamayas = () => this.audio.sfx('guacamayas', { gain: 0.55, pan: Math.random() * 0.8 - 0.4, wet: 0.2, delay: 0.4 + Math.random() });
     world.onPaso = (p, f) => {
       const d = this.gfx.camera.position.distanceTo(p);
@@ -174,10 +176,30 @@ export class Game {
     };
     world.onStick = (what, k) => {
       const g = this.phase === 'menu' ? 0.3 : 1;
-      if (what === 'piso') this.audio.sfx(audio.has('palo_piso') ? 'palo_piso' : 'hit_weak', { gain: k * g });
-      else if (audio.has('palo_toque')) this.audio.sfx('palo_toque', { gain: k * g });
+      if (what === 'piso') this.audio.sfx(this.audio.has('palo_piso') ? 'palo_piso' : 'hit_weak', { gain: k * g });
+      else if (this.audio.has('palo_toque')) this.audio.sfx('palo_toque', { gain: k * g });
     };
-    this.applyVolumes();
+  }
+
+  /** Se va con todo el mundo a jugar a otro lugar. */
+  private async muda(id: LugarId): Promise<void> {
+    if (!this.cargaLugar || this.mudando) return;
+    this.mudando = true;
+    this.clearTimers();
+    this.sim = null;
+    this.envio = null;
+    this.cortaRepe();
+    this.ui.menuHide();
+    this.ui.closeSheet();
+    this.ui.hudShow(false);
+    this.ui.controlsHide();
+    void this.audio.ambience(null);
+    try {
+      this.montaMundo(await this.cargaLugar(id, this.world));
+    } finally {
+      this.sideKey = '';
+      this.mudando = false;
+    }
   }
 
   // ------------------------------------------------------------- utilidades
@@ -289,10 +311,10 @@ export class Game {
     this.world.cam.go(SHOTS.menu, 1.4);
     this.audio.tension(0);
     void this.audio.music(this.audio.musicNames.includes('tema_menu') ? 'tema_menu' : 'duelo_a');
-    void this.audio.ambience('amb_barrio_tarde');
+    void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
     void this.audio.radio(false);
     // De fondo, un partido de la maquina contra si misma.
-    this.teams = teamsFor('demo', true);
+    this.teams = teamsFor('demo', true, this.world.lugar);
     this.match = newMatch({ innings: 9 });
     this.seed = (Math.random() * 1e9) | 0;
     this.rng = new Rng(this.seed);
@@ -300,17 +322,33 @@ export class Game {
     this.sideKey = '';
     this.setSides();
     this.at(2.5, () => this.demoPitch());
+    const l = LUGARES[this.world.lugar];
     this.ui.menu({
-      onPlay: () => this.ui.setup('cpu', this.settings, (s) => this.start('cpu', s), () => this.ui.closeSheet()),
-      onTwo: () => this.elegirDos(),
+      donde: `${l.nombre} · ${l.hora}`,
+      onPlay: () => this.elegir('cpu'),
+      onTwo: () => this.elegir('dos'),
       onOnline: () => this.openLobby(),
       onHow: () => this.ui.how(() => this.ui.closeSheet()),
       onSettings: () => this.openSettings(),
     });
   }
 
-  private elegirDos(): void {
-    this.ui.setup('dos', this.settings, (s) => this.start('dos', s), () => this.ui.closeSheet());
+  /** Primero donde, despues con que reglas. Con un solo lugar abierto se va directo a las reglas. */
+  private elegir(modo: Mode, fin: (s: Settings) => void = (s) => this.start(modo, s), atras: () => void = () => this.ui.closeSheet()): void {
+    const sitios = abiertos();
+    const reglas = (): void => this.ui.setup(modo, this.settings, fin, sitios.length > 1 ? donde : atras);
+    const donde = (): void =>
+      this.ui.lugares(
+        sitios,
+        this.settings.lugar,
+        (id) => {
+          this.settings.lugar = id;
+          reglas();
+        },
+        atras,
+      );
+    if (sitios.length > 1) donde();
+    else reglas();
   }
 
   private guardaAjustes(s: Settings): void {
@@ -349,6 +387,11 @@ export class Game {
       saveSettings(this.settings);
     }
     this.audio.unlock();
+    const lugar = lugarValido(s.lugar);
+    if (lugar !== this.world.lugar && this.cargaLugar) {
+      void this.muda(lugar).then(() => this.start(mode, { ...s, lugar: this.world.lugar }, opts));
+      return;
+    }
     this.audio.preload(
       ['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga'],
       ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo'],
@@ -359,7 +402,7 @@ export class Game {
     this.netPending = null;
     this.netListo = 0;
     this.rtt = 0.35;
-    this.teams = teamsFor(mode, opts.localHome ?? true);
+    this.teams = teamsFor(mode, opts.localHome ?? true, this.world.lugar);
     this.diff = mode === 'cpu' ? DIFFICULTY[this.settings.difficulty] : DIFFICULTY.normal;
     this.match = newMatch({ innings: s.innings, foulPoncha: s.foulPoncha });
     this.seed = opts.seed ?? (Math.random() * 1e9) | 0;
@@ -383,6 +426,7 @@ export class Game {
     this.audio.tension(0);
     this.musicFlip = 0;
     this.dicho.clear();
+    void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
     void this.audio.radio(false);
     void this.audio.music(null, 0.6);
     // El redoble cae en 2.4 s: ahi entran el letrero, la voz y la camara.
@@ -401,6 +445,12 @@ export class Game {
       this.presenta(true);
       this.nextPitch();
     });
+    // Lo que el otro mando mientras aqui se armaba la calle entra ahora.
+    const net = opts.net;
+    if (net) {
+      net.escucha((msg) => this.onNet(msg));
+      if (!net.viva) this.at(0.1, () => this.seFue('Tu pana se desconectó antes de empezar.'));
+    }
   }
 
   /** Desde donde le toca ver al que tiene el aparato. */
@@ -916,9 +966,9 @@ export class Game {
         this.audio.sfx('alarma_carro', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         this.at(4.1, () => this.audio.sfx('alarma_off', { gain: g }));
         break;
-      case 'zapatos':
-        w.vida.golpeaZapatos(sim.chapa.v);
-        this.audio.sfx('zapatos', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
+      case 'premio':
+        w.vida.golpea(e.name ?? '', sim.chapa.v);
+        this.audio.sfx(e.name === 'zapatos_cable' ? 'zapatos' : this.audio.has('premio_' + e.name) ? 'premio_' + e.name : 'chapa_carro', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         break;
       default:
         break;
@@ -934,13 +984,14 @@ export class Game {
     if (this.mode === 'online') {
       if (bc === 'human') {
         // Yo batee: mi resultado manda.
-        this.net?.send({ t: 'result', n: this.pitchNo, type: o.type, bases: o.bases, swing: sim.input });
+        this.net?.send({ t: 'result', n: this.pitchNo, type: o.type, bases: o.bases, napa: o.napa === true, swing: sim.input });
       } else {
         if (!this.netResult) {
           this.awaitingResult = true;
           return;
         }
-        if (this.netResult.type !== o.type || this.netResult.bases !== o.bases) o = { ...o, type: this.netResult.type!, bases: this.netResult.bases! };
+        const r = this.netResult;
+        if (r.type !== o.type || r.bases !== o.bases || !!r.napa !== !!o.napa) o = { ...o, type: r.type!, bases: r.bases!, napa: !!r.napa };
       }
     }
     this.awaitingResult = false;
@@ -957,6 +1008,7 @@ export class Game {
     const wasView = this.view;
     const evs: RuleEvent[] = applyOutcome(m, o);
     const has = (t: string) => evs.some((e) => e.type === t);
+    const canto = o.premio ? LUGARES[w.lugar].premios[o.premio] : undefined;
     const runs = evs.filter((e) => e.type === 'carrera').reduce((s, e) => s + (e.n ?? 1), 0);
     this.phase = 'muestra';
     this.ui.controlsHide();
@@ -1103,7 +1155,7 @@ export class Game {
       }
       case 'hit': {
         const word = o.bases === 1 ? '¡Hit!' : o.bases === 2 ? '¡Doble!' : '¡Triple!';
-        const sub = o.carro ? '¡le dio al carro!' : o.metros ? `${Math.round(o.metros)} metros` : '';
+        const sub = canto ?? (o.carro ? '¡le dio al carro!' : o.metros ? `${Math.round(o.metros)} metros` : '');
         this.ui.banner(word, { kind: goodFor(bat), sub, ms: 1700 });
         this.voice(o.bases === 1 ? (Math.random() < 0.35 ? 'quieto' : 'hit') : o.bases === 2 ? 'doble' : 'triple', 'narrador');
         if (o.carro) this.at(0.6, () => this.voice('carro'));
@@ -1117,7 +1169,7 @@ export class Game {
         break;
       }
       case 'jonron': {
-        this.ui.banner('¡Jonrón!', { kind: goodFor(bat), size: 'grande', sub: o.zapatos ? '¡le dio a los zapatos del cable!' : o.metros ? `${Math.round(o.metros)} metros` : 'la botó', ms: 2600 });
+        this.ui.banner('¡Jonrón!', { kind: goodFor(bat), size: 'grande', sub: canto ?? (o.metros ? `${Math.round(o.metros)} metros` : 'la botó'), ms: 2600 });
         this.voice('jonron', 'narrador');
         this.at(0.8, () => this.shout(['la_boto'], bat));
         this.at(2.0, () => this.shout(['chupalo', 'epa_chamo', 'tomate_otra'], bat));
@@ -1373,12 +1425,15 @@ export class Game {
     void import('../net/session').then(({ openLobby }) => {
       openLobby(this.ui, this.settings, {
         onStart: (net, seed, localHome, cfg) => {
-          net.onMessage = (msg) => this.onNet(msg);
           net.onClose = () => this.seFue('Tu pana se desconectó o se fue la señal.');
-          this.start('online', { ...this.settings, innings: cfg.innings, foulPoncha: cfg.foulPoncha }, { seed, localHome, net });
+          this.start('online', { ...this.settings, ...cfg }, { seed, localHome, net });
         },
         onBack: () => this.ui.closeSheet(),
-        onTwo: () => this.elegirDos(),
+        onTwo: () => this.elegir('dos'),
+        onReglas: () => {
+          const listo = (): void => this.openLobby();
+          this.elegir('online', (s) => (this.guardaAjustes(s), listo()), listo);
+        },
       });
     });
   }
@@ -1643,12 +1698,12 @@ export class Game {
 
   snapshot(): unknown {
     if (this.phase === 'menu' || this.mode === 'demo' || this.mode === 'online') return {};
-    return { mode: this.mode, match: this.match, seed: this.seed, pitchNo: this.pitchNo };
+    return { lugar: this.world.lugar, mode: this.mode, match: this.match, seed: this.seed, pitchNo: this.pitchNo };
   }
 
   restore(data: any): boolean {
     if (!data || !data.match || (data.mode !== 'cpu' && data.mode !== 'dos')) return false;
-    this.start(data.mode, this.settings, { seed: data.seed });
+    this.start(data.mode, { ...this.settings, lugar: this.world.lugar }, { seed: data.seed });
     this.clearTimers();
     this.match = data.match as MatchState;
     this.pitchNo = data.pitchNo ?? 0;

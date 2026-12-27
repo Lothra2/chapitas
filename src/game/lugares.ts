@@ -1,0 +1,129 @@
+// Los lugares donde se juega. Cada uno trae su hora, su gente y su regla de la
+// casa: en la calle cada cuadra pone la suya.
+
+import type { PlayerDef } from './world';
+
+export type LugarId = 'lasminas' | 'ucv' | 'parroquia' | 'polar';
+
+export interface Rival {
+  name: string;
+  short: string;
+  css: string;
+  top: number;
+  roster: PlayerDef[];
+}
+
+export interface Lugar {
+  id: LugarId;
+  nombre: string;
+  hora: string;
+  /** La regla de la casa, en una linea. */
+  regla: string;
+  /** Lo que se canta cuando la chapa le da a algo con premio. */
+  premios: Record<string, string>;
+  ambiente: string;
+  rival: Rival;
+  /** Ya esta construido. */
+  listo: boolean;
+}
+
+export const LUGARES: Record<LugarId, Lugar> = {
+  lasminas: {
+    id: 'lasminas',
+    nombre: 'Las Minas',
+    hora: 'Baruta, cinco de la tarde',
+    regla: 'A los zapatos del cable: jonrón con ñapa, una carrera de más.',
+    premios: { zapatos_cable: '¡A los zapatos del cable! Con ñapa' },
+    ambiente: 'amb_barrio_tarde',
+    rival: {
+      name: 'Los de Las Minas',
+      short: 'Minas',
+      css: '#d8432b',
+      top: 0xc23a26,
+      roster: [
+        { name: 'Cabilla', char: 'gian', voice: 'pana3', piel: [0.6, 0.55, 0.52], cabeza: [0.95, 1.035, 1], pantalon: 0x7f858c },
+        { name: 'El Menor', char: 'goleo', voice: 'pana2', piel: [1.42, 1.38, 1.3], cabeza: [0.95, 1.02, 0.98], pantalon: 0x6f7470 },
+        { name: 'Pichón', char: 'chamo', voice: 'pana1', piel: [0.66, 0.6, 0.57], cabeza: [1.03, 0.975, 1.02], pantalon: 0xb9a07c },
+        { name: 'Tuerca', char: 'gian', voice: 'pana3', piel: [1.16, 1.14, 1.12], cabeza: [1.055, 0.975, 1.03] },
+      ],
+    },
+    listo: true,
+  },
+  ucv: {
+    id: 'ucv',
+    nombre: 'Escuela de Petróleo',
+    hora: 'UCV, cuatro de la tarde',
+    regla: 'Al balancín: jonrón con ñapa, una carrera de más.',
+    premios: { balancin: '¡Al balancín! Con ñapa' },
+    ambiente: 'amb_ucv_tarde',
+    rival: {
+      name: 'Los Repitentes',
+      short: 'Repit.',
+      css: '#2f74d0',
+      top: 0x2b62b5,
+      roster: [
+        { name: 'El Eterno', char: 'gian', voice: 'pana3', piel: [1.08, 1.03, 0.98], cabeza: [1.045, 1.0, 1.04], pantalon: 0x59687f },
+        { name: 'Cálculo Tres', char: 'chamo', voice: 'pana1', piel: [0.78, 0.72, 0.68], cabeza: [0.965, 1.03, 0.98], pantalon: 0x8a8f86 },
+        { name: 'Preparador', char: 'goleo', voice: 'pana2', piel: [1.26, 1.21, 1.15], cabeza: [1.03, 0.985, 1.02], pantalon: 0xa8946c },
+        { name: 'Bombillo', char: 'gian', voice: 'pana3', piel: [0.68, 0.62, 0.58], cabeza: [0.955, 1.045, 0.97], pantalon: 0x6d7c8f },
+      ],
+    },
+    listo: false,
+  },
+  parroquia: {
+    id: 'parroquia',
+    nombre: 'La Parroquia',
+    hora: 'UCV, viernes en la noche',
+    regla: 'En la maleta abierta: doble, caiga como caiga.',
+    premios: { maleta: '¡En la maleta!' },
+    ambiente: 'amb_parroquia_noche',
+    rival: {
+      name: 'Los de la Maleta',
+      short: 'Maleta',
+      css: '#8a4bd8',
+      top: 0x6f3fae,
+      roster: [
+        { name: 'Corneta', char: 'goleo', voice: 'pana2', piel: [0.7, 0.64, 0.6], cabeza: [1.05, 0.98, 1.03], pantalon: 0x7d8794 },
+        { name: 'Voltio', char: 'chamo', voice: 'pana1', piel: [1.22, 1.19, 1.16], cabeza: [0.955, 1.04, 0.98], pantalon: 0x5f6d80 },
+        { name: 'El Compadre', char: 'gian', voice: 'pana3', piel: [0.86, 0.8, 0.76], cabeza: [1.06, 0.985, 1.04], pantalon: 0xb7a98d },
+        { name: 'Hielito', char: 'goleo', voice: 'pana2', piel: [1.36, 1.33, 1.28], cabeza: [0.96, 1.025, 0.97], pantalon: 0x9aa1a8 },
+      ],
+    },
+    listo: false,
+  },
+  polar: {
+    id: 'polar',
+    nombre: 'Callejón Polar',
+    hora: 'Baruta, de noche y con un bombillo',
+    regla: 'Las paredes están en juego: si la agarran de rebote, es out.',
+    premios: {},
+    ambiente: 'amb_callejon_noche',
+    rival: {
+      name: 'Los del Callejón',
+      short: 'Callejón',
+      css: '#1f9f96',
+      top: 0x1e7f79,
+      roster: [
+        { name: 'Perolito', char: 'chamo', voice: 'pana1', piel: [0.72, 0.66, 0.62], cabeza: [1.04, 0.98, 1.03], pantalon: 0x77706a },
+        { name: 'Chuo', char: 'gian', voice: 'pana3', piel: [1.2, 1.16, 1.12], cabeza: [0.96, 1.03, 0.985], pantalon: 0x64748a },
+        { name: 'Sombra', char: 'goleo', voice: 'pana2', piel: [0.58, 0.53, 0.5], cabeza: [0.97, 1.035, 0.99], pantalon: 0x8c8f92 },
+        { name: 'Chivo', char: 'chamo', voice: 'pana1', piel: [1.18, 1.15, 1.12], cabeza: [1.02, 1.0, 1.0], pantalon: 0xa39a84 },
+      ],
+    },
+    listo: false,
+  },
+};
+
+export const ORDEN: LugarId[] = ['lasminas', 'ucv', 'parroquia', 'polar'];
+
+/** Los que ya se pueden jugar. */
+export const abiertos = (): Lugar[] => ORDEN.map((id) => LUGARES[id]).filter((l) => l.listo);
+
+export function esLugar(x: unknown): x is LugarId {
+  return typeof x === 'string' && Object.hasOwn(LUGARES, x);
+}
+
+/** El pedido si existe y esta listo; si no, Las Minas. */
+export function lugarValido(x: unknown): LugarId {
+  return esLugar(x) && LUGARES[x].listo ? x : 'lasminas';
+}

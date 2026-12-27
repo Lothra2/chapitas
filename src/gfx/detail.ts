@@ -677,26 +677,33 @@ export class Detalle {
   constructor(stage: StageInfo, tier: TierSpec, probe: ProbeLight, canto: () => void) {
     const bajo = tier.id === 'bajo';
     const medio = tier.id === 'medio';
+    const hay = stage.vida;
     this.group.name = 'vida';
     if (!bajo) {
-      this.guaca = new Guacamayas(medio ? 4 : 6, stage, canto);
-      this.group.add(this.guaca.band.mesh);
-      this.zamuros = new Zamuros(medio ? 4 : 7, stage);
-      this.group.add(this.zamuros.band.mesh);
+      if (hay.guacamayas) {
+        this.guaca = new Guacamayas(medio ? 4 : 6, stage, canto);
+        this.group.add(this.guaca.band.mesh);
+      }
+      if (hay.zamuros) {
+        this.zamuros = new Zamuros(medio ? 4 : 7, stage);
+        this.group.add(this.zamuros.band.mesh);
+      }
       this.group.add(monte(medio ? 90 : 190, this.t, stage, probe));
     }
     this.group.add(chapasEnElPiso(bajo ? 40 : medio ? 80 : 150, stage, probe));
-    this.group.add(papagayo(this.t, { p: new THREE.Vector3(-11, 23, -74), cols: [0xf2c21b, 0x1d4fa8, 0xc8281e], esc: 1.5, fase: 0 }, stage));
-    this.group.add(papagayo(this.t, { p: new THREE.Vector3(9.5, 21, 62), cols: [0xe8432e, 0xf4e7c8, 0x2a8f5b], esc: 1.4, fase: 2.4 }, stage));
-    if (!bajo) this.group.add(papagayo(this.t, { p: new THREE.Vector3(-15, 25, 80), cols: [0x7b3fb0, 0xf2c21b, 0x2fa7c4], esc: 1.4, fase: 4.1 }, stage));
+    if (hay.papagayos) {
+      this.group.add(papagayo(this.t, { p: new THREE.Vector3(-11, 23, -74), cols: [0xf2c21b, 0x1d4fa8, 0xc8281e], esc: 1.5, fase: 0 }, stage));
+      this.group.add(papagayo(this.t, { p: new THREE.Vector3(9.5, 21, 62), cols: [0xe8432e, 0xf4e7c8, 0x2a8f5b], esc: 1.4, fase: 2.4 }, stage));
+      if (!bajo) this.group.add(papagayo(this.t, { p: new THREE.Vector3(-15, 25, 80), cols: [0x7b3fb0, 0xf2c21b, 0x2fa7c4], esc: 1.4, fase: 4.1 }, stage));
+    }
     if (!bajo) brisa(stage.group, this.t);
     const z = stage.group.getObjectByName('zapatos_tela');
     if (z) this.zapatos = new Zapatos(z);
   }
 
-  /** La chapa le dio a los zapatos del cable. */
-  golpeaZapatos(v: { x: number; z: number }): void {
-    this.zapatos?.golpe(v);
+  /** La chapa le dio a algo con premio: que se note. */
+  golpea(name: string, v: { x: number; z: number }): void {
+    if (name === 'zapatos_cable') this.zapatos?.golpe(v);
   }
 
   update(dt: number): void {

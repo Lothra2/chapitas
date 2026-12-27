@@ -8,6 +8,7 @@ import { UI } from './ui/ui';
 import { AudioEngine } from './audio/engine';
 import { World } from './game/world';
 import { Game } from './game/game';
+import { LugarId, lugarValido } from './game/lugares';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -42,23 +43,44 @@ async function start(saved: unknown): Promise<void> {
   vp.onResize((s) => gfx.resize(s.w, s.h));
 
   const audio = new AudioEngine();
-  const [world] = await Promise.all([World.create(gfx, BASE, (p, t) => ui.loading(p, t)), audio.init(BASE)]);
+  const arma = (lugar: LugarId, antes: World | null = null) => World.create(gfx, BASE, lugar, (p, t) => ui.loading(p, t), antes);
+  const lugar = lugarValido(flags.lugar ?? (saved as { lugar?: string } | null)?.lugar ?? settings.lugar);
+  const [world] = await Promise.all([arma(lugar), audio.init(BASE)]);
   gfx.buildPipeline();
 
   const game = new Game(gfx, world, ui, audio, vp, settings);
+  let tapado = 0;
+  game.cargaLugar = async (id, antes) => {
+    ui.loading(0.02, 'Recogiendo las gaveras');
+    // Dos cuadros para que la pantalla de carga salga antes de ponerse a desarmar.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const w2 = await arma(id, antes);
+    tapado = 3;
+    return w2;
+  };
   game.debug = flags.dbg === '1';
   game.onMotor = () => motor.olvida();
   const w = window as any;
-  w.__chapitas = { gfx, world, ui, audio, game, vp };
+  w.__chapitas = {
+    gfx,
+    ui,
+    audio,
+    game,
+    vp,
+    get world() {
+      return (game as any).world as World;
+    },
+  };
 
   let frames = 0;
   const loop = new Loop({
     frame: (dt) => {
+      if (game.mudando) return;
       game.frame(dt);
       gfx.render(loop.frameMs);
       frames++;
       w.__frames = frames;
-      if (frames === 2) ui.loadingDone();
+      if (frames === 2 || (tapado && !--tapado)) ui.loadingDone();
       if ((frames === 20 || frames === 90) && gfx.info.webgpu && estaNegro(canvas) && motor.negro()) location.reload();
       if (frames === 240) motor.firme();
       if (gfx.ahogado) {

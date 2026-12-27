@@ -240,7 +240,7 @@ export function applyOutcome(m: MatchState, o: Outcome): RuleEvent[] {
       m.hits[bat]++;
       addPower(m, bat, 3);
       ev.push({ type: 'jonron' });
-      const r = advance(m, 4);
+      const r = advance(m, 4) + (o.napa ? 1 : 0);
       nextBatter(m);
       score(m, r, ev);
       break;

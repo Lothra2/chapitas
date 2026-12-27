@@ -6,8 +6,9 @@ import * as THREE from 'three/webgpu';
 import { vec3, uniform } from 'three/tsl';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Gfx } from './renderer';
-import { Air } from './air';
+import { Air, AirOpts } from './air';
 import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson } from './lighting';
+import { bota, sueltaCopia } from './memoria';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
 import { V3, v3 } from '../sim/vec';
 import { loadGLB } from './props';
@@ -20,6 +21,15 @@ export interface Spot {
   facing: number;
   /** Hay donde sentarse. */
   sit?: boolean;
+  /** El banco ya viene en el escenario: no hace falta traer un cuñete. */
+  propio?: boolean;
+}
+
+/** Que anda por el cielo de cada lugar. */
+export interface VidaJson {
+  guacamayas?: boolean;
+  papagayos?: boolean;
+  zamuros?: boolean;
 }
 
 export interface StageInfo {
@@ -37,9 +47,18 @@ export interface StageInfo {
   group: THREE.Group;
   sun: THREE.DirectionalLight;
   baked: boolean;
+  vida: VidaJson;
+  /** Lo que trae el escenario para mover: los balancines. */
+  animados: unknown;
+  /** Lo desarma y suelta su memoria. */
+  dispose(): void;
 }
 
 interface FullStageJson extends StageJson {
+  title?: string;
+  vida?: VidaJson;
+  animados?: unknown;
+  aire?: AirOpts;
   sun?: { dir_to_sun: number[]; color: number[]; intensity: number };
   sky?: string;
   exposure_hint?: number;
@@ -76,7 +95,21 @@ async function fetchJson<T>(url: string): Promise<T | null> {
   }
 }
 
-function loadTexture(url: string): Promise<THREE.Texture | null> {
+/** Mapa de luz. Se decodifica fuera del hilo del juego y suelta su copia al subir. */
+async function loadTexture(url: string): Promise<THREE.Texture | null> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const r = await fetch(url, { cache: 'no-cache' });
+      if (!r.ok) return null;
+      const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      const t = new THREE.Texture(bmp as unknown as HTMLImageElement);
+      t.needsUpdate = true;
+      sueltaCopia(t);
+      return t;
+    } catch {
+      /* por el camino de siempre */
+    }
+  }
   return new Promise((res) => texLoader.load(url, (t) => res(t), undefined, () => res(null)));
 }
 
@@ -180,8 +213,8 @@ async function buildBaked(
   const geom = stageFromJson(json);
   const { spots, landmarks } = readLandmarks(json);
   const sun = setupSun(gfx, sunDir, sunColor, sunIntensity);
-  setupAir(gfx, sun, sunDir, sunColor, sunIntensity, skyAverage(env));
-  addSunDisc(gfx, sunDir, sunColor);
+  setupAir(gfx, sun, sunDir, sunColor, sunIntensity, skyAverage(env), json.aire);
+  const disco = addSunDisc(gfx, sunDir, sunColor);
   for (const l of json.lights ?? []) {
     const p = l.p ?? l.pos ?? l.position;
     if (!p) continue;
@@ -196,7 +229,7 @@ async function buildBaked(
   onProgress?.(1);
   return {
     id,
-    name: 'Las Minas de Baruta',
+    name: json.title ?? id,
     geom,
     sunDir,
     sunColor,
@@ -209,7 +242,19 @@ async function buildBaked(
     group,
     sun,
     baked,
+    vida: json.vida ?? { guacamayas: true, papagayos: true, zamuros: true },
+    animados: json.animados,
+    dispose: () => desarma(gfx, group, disco, [...lightmaps, env]),
   };
+}
+
+function desarma(gfx: Gfx, group: THREE.Group, disco: THREE.Mesh, texs: (THREE.Texture | null)[]): void {
+  gfx.scene.background = null;
+  gfx.scene.environment = null;
+  bota(group);
+  bota(disco);
+  for (const t of texs) t?.dispose();
+  clearMaterialCache();
 }
 
 function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked: boolean): void {
@@ -262,7 +307,7 @@ function readLandmarks(json: FullStageJson): { spots: Spot[]; landmarks: Record<
     landmarks[name] = p;
     if (/^spot_/.test(name)) {
       const facing = typeof raw?.facing === 'number' ? raw.facing : typeof raw?.rotY === 'number' ? raw.rotY : Math.atan2(-p.x, -2 - p.z);
-      spots.push({ p, facing, sit: raw?.sit === true });
+      spots.push({ p, facing, sit: raw?.sit === true, propio: raw?.asiento === 'propio' });
     }
   };
   const lm: any = json.landmarks;
@@ -273,8 +318,14 @@ function readLandmarks(json: FullStageJson): { spots: Spot[]; landmarks: Record<
 
 // --------------------------------------------------------------- sol y aire
 
+/**
+ * El sol. Es uno solo para todo el juego: al cambiar de lugar se mueve y se
+ * vuelve a pintar, asi los rayos y las particulas siguen leyendo el mismo mapa.
+ */
 function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity: number): THREE.DirectionalLight {
-  const sun = new THREE.DirectionalLight(color, intensity);
+  const sun = gfx.sun ?? new THREE.DirectionalLight();
+  sun.color.copy(color);
+  sun.intensity = intensity;
   sun.name = 'sol';
   // La caja de sombra se ajusta a la calle vista desde el sol. Como el sol esta
   // casi alineado con la calle, un solo mapa la cubre con buen detalle.
@@ -314,16 +365,19 @@ function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 2.2;
+  sun.shadow.needsUpdate = true;
   return sun;
 }
 
 /** Paso 9: aire. Dispersion de la luz por canal, con el sol y el cielo de esta calle. */
-function setupAir(gfx: Gfx, sun: THREE.DirectionalLight, sunDir: THREE.Vector3, sunColor: THREE.Color, sunIntensity: number, sky: THREE.Color): Air {
-  const air = new Air(sunDir, sunColor, sunIntensity, sky);
+function setupAir(gfx: Gfx, sun: THREE.DirectionalLight, sunDir: THREE.Vector3, sunColor: THREE.Color, sunIntensity: number, sky: THREE.Color, o?: AirOpts): Air {
+  const nuevo = !gfx.air;
+  const air = gfx.air ?? new Air(sunDir, sunColor, sunIntensity, sky);
+  air.pon(sunDir, sunColor, sunIntensity, sky, o);
   air.marched.value = gfx.tier.post && gfx.tier.volSteps > 0 ? 1 : 0;
   gfx.air = air;
   gfx.sun = sun;
-  gfx.scene.fogNode = air.fogNode();
+  if (nuevo) gfx.scene.fogNode = air.fogNode();
   return air;
 }
 
@@ -355,7 +409,7 @@ function skyAverage(env: THREE.Texture | null): THREE.Color {
   return w > 0 ? new THREE.Color(r / w, g / w, b / w) : def;
 }
 
-function addSunDisc(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color): void {
+function addSunDisc(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color): THREE.Mesh {
   const m = new THREE.MeshBasicNodeMaterial();
   (m as any).colorNode = vec3(color.r, color.g, color.b).mul(260);
   m.fog = false;
@@ -367,6 +421,7 @@ function addSunDisc(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color): void {
   disc.name = 'disco_sol';
   disc.renderOrder = -5;
   gfx.scene.add(disc);
+  return disc;
 }
 
 /** Cielo de atardecer calculado, para cuando no hay HDR. */
@@ -504,8 +559,9 @@ function buildFallback(gfx: Gfx): StageInfo {
   const probes = new ProbeGrid(new THREE.Color(0.3, 0.34, 0.44));
   const sun = setupSun(gfx, sunDir, sunColor, 4);
   setupAir(gfx, sun, sunDir, sunColor, 4, new THREE.Color(0.32, 0.38, 0.5));
-  addSunDisc(gfx, sunDir, sunColor);
+  const disco = addSunDisc(gfx, sunDir, sunColor);
   gfx.setExposure(0.9);
+  gfx.sol = sunDir;
   const spots: Spot[] = [
     { p: v3(3.45, 0.15, -1.5), facing: -1.9 },
     { p: v3(3.4, 0.15, -3.2), facing: -1.7 },
@@ -529,6 +585,9 @@ function buildFallback(gfx: Gfx): StageInfo {
     group,
     sun,
     baked: false,
+    vida: { guacamayas: true, papagayos: true, zamuros: true },
+    animados: null,
+    dispose: () => desarma(gfx, group, disco, [sky]),
   };
 }
 

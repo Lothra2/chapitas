@@ -339,6 +339,75 @@ body {
   flex-wrap: wrap;
   gap: calc(var(--u) * 1.6);
 }
+
+/* Las fotos de los lugares. */
+.sitios {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: calc(var(--u) * 2.4);
+}
+.tableta .sitios {
+  grid-auto-flow: row;
+  grid-template-columns: 1fr 1fr;
+}
+.sitio {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: calc(var(--u) * 0.7) solid var(--tinta);
+  border-radius: calc(var(--u) * 2.2);
+  background: #fffaf0;
+  box-shadow: 0 calc(var(--u) * 1.1) 0 var(--tinta);
+  transition: transform 0.08s, box-shadow 0.08s;
+  cursor: pointer;
+}
+.sitio.down,
+.sitio:active {
+  transform: translateY(calc(var(--u) * 0.8));
+  box-shadow: 0 calc(var(--u) * 0.3) 0 var(--tinta);
+}
+.sitio.on {
+  border-color: var(--rojo);
+}
+.sitio .foto {
+  aspect-ratio: 16 / 9;
+  background: #3a2413 center / cover no-repeat;
+}
+.sitio .nombre {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: calc(var(--u) * 1.6) calc(var(--u) * 2.4) calc(var(--u) * 5);
+  background: linear-gradient(180deg, rgba(14, 11, 8, 0.82), rgba(14, 11, 8, 0));
+  color: var(--tiza);
+}
+.sitio .nombre b {
+  display: block;
+  font-family: 'Bowlby One', Impact, sans-serif;
+  font-weight: 400;
+  font-size: calc(var(--u) * 4.4);
+  text-transform: uppercase;
+}
+.sitio .nombre span {
+  font-size: calc(var(--u) * 3.1);
+  font-weight: 700;
+}
+.sitio p {
+  margin: 0;
+  padding: calc(var(--u) * 1.6) calc(var(--u) * 2.4) calc(var(--u) * 2);
+  font-size: calc(var(--u) * 3.3);
+  line-height: 1.15;
+}
+.sitio p strong {
+  font-size: calc(var(--u) * 3.7);
+}
+.papel p.reglas {
+  font-weight: 700;
+}
 .pie-hoja {
   display: flex;
   justify-content: space-between;

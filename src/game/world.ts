@@ -11,6 +11,8 @@ import { CameraDirector } from '../gfx/camera';
 import { Fx } from '../gfx/fx';
 import { Rod } from '../gfx/rod';
 import { Detalle } from '../gfx/detail';
+import { bota } from '../gfx/memoria';
+import type { LugarId } from './lugares';
 import { buildCorotos, Corotos } from '../gfx/corotos';
 import { ASIENTO, cargaGente, tieneGesto } from '../gfx/gente';
 import { Fildeador, estorbos } from './fildeo';
@@ -123,6 +125,7 @@ export class World {
   /** El que anda con su botella en la acera. */
   private tomador: Actor | null = null;
   private corotos: Corotos | null = null;
+  private tiza: THREE.Group | null = null;
   /** Acaba de llegar al plato: todavia no se ha puesto el palo al hombro. */
   private nuevo = true;
   spinVis = 0;
@@ -147,28 +150,38 @@ export class World {
 
   private constructor(
     readonly gfx: Gfx,
+    readonly lugar: LugarId,
     readonly stage: StageInfo,
     readonly db: AnimDb,
+    fx: Fx | null,
   ) {
     this.cam = new CameraDirector(gfx);
-    this.fx = new Fx(gfx.tier.particles, gfx.air!, gfx.sun!);
+    this.fx = fx ?? new Fx(gfx.tier.particles, gfx.air!, gfx.sun!);
     this.rod.onHit = (v, at) => {
       this.onStick?.('piso', Math.min(1, v / 5));
       if (v > 1.5) this.fx.dust(at, Math.min(0.5, v / 9));
     };
   }
 
-  static async create(gfx: Gfx, base: string, onProgress: (p: number, text: string) => void): Promise<World> {
+  /**
+   * Arma un lugar completo. Si ya habia uno, primero lo desarma: dos calles a la
+   * vez no caben en un telefono. La gente se queda, solo se cambia de cuadra.
+   */
+  static async create(gfx: Gfx, base: string, lugar: LugarId, onProgress: (p: number, text: string) => void, antes: World | null = null): Promise<World> {
+    antes?.desarma();
     onProgress(0.05, 'Barriendo la calle');
-    const stage = await loadStage(gfx, 'lasminas', base, (f) => onProgress(0.05 + f * 0.45, 'Barriendo la calle'));
-    onProgress(0.52, 'Buscando a los panas');
-    const [db] = await Promise.all([loadAnims(base), cargaGente()]);
-    const w = new World(gfx, stage, db);
-    for (const n of CHAR_NAMES) {
-      const a = (await loadCharacter(base, n, db)) ?? (n === 'chamo' ? await loadCharacter(base, 'rick', db) : null);
-      if (a) w.assets.set(n, a);
-      onProgress(0.52 + (0.26 * (w.assets.size + 1)) / CHAR_NAMES.length, 'Buscando a los panas');
-    }
+    const tope = antes ? 0.78 : 0.45;
+    const stage = await loadStage(gfx, lugar, base, (f) => onProgress(0.05 + f * tope, 'Barriendo la calle'));
+    if (!antes) onProgress(0.52, 'Buscando a los panas');
+    const db = antes ? antes.db : (await Promise.all([loadAnims(base), cargaGente()]))[0];
+    const w = new World(gfx, lugar, stage, db, antes?.fx ?? null);
+    if (antes) for (const [n, a] of antes.assets) w.assets.set(n, a);
+    else
+      for (const n of CHAR_NAMES) {
+        const a = await loadCharacter(base, n, db);
+        if (a) w.assets.set(n, a);
+        onProgress(0.52 + (0.26 * (w.assets.size + 1)) / CHAR_NAMES.length, 'Buscando a los panas');
+      }
     if (w.assets.size === 0) w.assets.set('dummy', makeDummyAsset());
     onProgress(0.8, 'Apilando las gaveras');
     w.propProbe.update(stage.probes, 0, 0.6, 0.5, 1);
@@ -180,7 +193,7 @@ export class World {
       const q = stage.spots[i];
       return { x: q.p.x + Math.sin(q.facing) * d, y: q.p.y, z: q.p.z + Math.cos(q.facing) * d };
     };
-    const asientos = stage.spots.flatMap((q, i) => (q.sit ? [pie(i, -ASIENTO * 0.58)] : []));
+    const asientos = stage.spots.flatMap((q, i) => (q.sit && !q.propio ? [pie(i, -ASIENTO * 0.58)] : []));
     // Una cava por acera, entre el segundo y el tercero de cada banca.
     const medio = Math.floor(stage.spots.length / 2);
     const cavas = [1, medio + 1].flatMap((i) => {
@@ -192,8 +205,8 @@ export class World {
     });
     w.corotos = await buildCorotos(base, stage, asientos, cavas);
     gfx.scene.add(w.corotos.group);
-    const chalk = buildChalk(stage, w.propProbe);
-    gfx.scene.add(w.gavera.group, w.chapa.group, w.palo.group, chalk, w.reticles.group, w.fx.group);
+    w.tiza = buildChalk(stage, w.propProbe);
+    gfx.scene.add(w.gavera.group, w.chapa.group, w.palo.group, w.tiza, w.reticles.group, w.fx.group);
     w.reticles.group.visible = false;
     w.chapa.visible = false;
     w.vida = new Detalle(stage, gfx.tier, w.propProbe, () => w.alPasarGuacamayas?.());
@@ -203,6 +216,15 @@ export class World {
     stage.geom.boxes.push(makeBox([0, FIELD.gaveraBaseH / 2, gz], [0.5, FIELD.gaveraBaseH, 0.34], 0, 'prop', 'gavera_base'));
     onProgress(0.95, 'Pintando las rayas');
     return w;
+  }
+
+  /** Suelta todo lo de esta calle. Los moldes de la gente y el polvo pasan al lugar que viene. */
+  private desarma(): void {
+    for (const a of this.actors.values()) a.dispose();
+    this.actors.clear();
+    for (const g of [this.gavera.group, this.chapa.group, this.palo.group, this.reticles.group, this.tiza, this.corotos?.group, this.vida.group]) if (g) bota(g);
+    this.fx.group.removeFromParent();
+    this.stage.dispose();
   }
 
   get hasRealChars(): boolean {

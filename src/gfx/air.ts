@@ -53,6 +53,16 @@ const PI4 = 4 * Math.PI;
 /** Hasta que distancia se recorre el rayo. Mas alla manda la formula. */
 export const MARCH_FAR = 48;
 
+/** Como es el aire de un lugar, en veces lo de Las Minas a las cinco de la tarde. */
+export interface AirOpts {
+  /** Polvo, humo y humedad. */
+  calima?: number;
+  /** Azul de la distancia. */
+  azul?: number;
+  /** Fuerza de los rayos de luz. */
+  rayos?: number;
+}
+
 export class Air {
   readonly sunDir: Node;
   /** Luz del sol que entra al aire. */
@@ -84,6 +94,16 @@ export class Air {
     this.nearLit = uniform(0.45);
     this.marched = uniform(0);
     this.shafts = uniform(0.6);
+  }
+
+  /** Cambia el sol, el cielo y la calima sin rehacer ningun programa: es el mismo aire en otro lugar. */
+  pon(sunDir: THREE.Vector3, sunColor: THREE.Color, sunIntensity: number, sky: THREE.Color, o: AirOpts = {}): void {
+    this.sunDir.value.copy(sunDir).normalize();
+    this.sunE.value.set(sunColor.r, sunColor.g, sunColor.b).multiplyScalar(sunIntensity);
+    this.sky.value.set(sky.r, sky.g, sky.b);
+    this.betaR.value.set(5.8e-6, 13.5e-6, 33.1e-6).multiplyScalar(11 * (o.azul ?? 1));
+    this.betaM.value = 0.0007 * (o.calima ?? 1);
+    this.shafts.value = o.rayos ?? 0.6;
   }
 
   /** Funcion de fase de Mie, aproximada por Henyey y Greenstein. */

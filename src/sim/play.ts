@@ -44,7 +44,10 @@ export interface Outcome {
   where?: V3;
   fielder?: number;
   carro?: boolean;
-  zapatos?: boolean;
+  /** Le pego a algo del lugar que tiene premio: su nombre. */
+  premio?: string;
+  /** El jonron trae una carrera de mas. */
+  napa?: boolean;
   pared?: boolean;
   /** Se quedo corta: no paso la primera raya. */
   corta?: boolean;
@@ -65,11 +68,13 @@ export type SimEventType =
   | 'fildeada'
   | 'resultado'
   | 'alarma'
-  | 'zapatos';
+  | 'premio';
 
 export interface SimEvent {
   tick: number;
   type: SimEventType;
+  /** Que cosa del lugar fue, en 'premio'. */
+  name?: string;
   p?: V3;
   impact?: Impact;
   contact?: Contact;
@@ -180,6 +185,7 @@ export class PlaySim {
   private firstTouchFair: boolean | null = null;
   private firstTouchGround = false;
   private wallTouched = false;
+  private premiado = false;
   private contactTick = 0;
   private settleTick = -1;
   private chaser = -1;
@@ -444,28 +450,37 @@ export class PlaySim {
       const prevZ = c.p.z;
       const imp = stepWorld(c, h, this.cfg.stage, this.rngBounce, null);
       if (imp) this.onImpact(imp);
+      if (wasAir && !this.touched && !this.premiado) this.buscaPremio();
       if (this.outcome) continue;
       // Jonron de aire: cruza la raya sin haber tocado nada, por la calle o por
       // encima de los techos.
       if (wasAir && !this.touched && prevZ > FIELD.lines.jonron && c.p.z <= FIELD.lines.jonron && isFair(c.p)) {
         this.finish('jonron', 4, { contact: this.contact!, where: { ...c.p } }, 2.6);
       }
-      // Los zapatos del cable.
-      if (wasAir && !this.touched) {
-        for (const lm of this.cfg.stage.landmarks) {
-          if (dist(c.p, lm.p) < lm.r) {
-            this.events.push({ tick: this.tick, type: 'zapatos', p: { ...lm.p } });
-            c.v = mul(c.v, 0.35);
-            this.finish('jonron', 4, { contact: this.contact!, where: { ...lm.p }, zapatos: true }, 2.6);
-            break;
-          }
-        }
-      }
     }
     this.stepFielders();
     if (!this.outcome) {
       const since = (this.tick - this.contactTick) * DT;
       if (c.mode === 'rest' || since > MAX_INPLAY) this.resolveAtRest();
+    }
+  }
+
+  /** Lo que guinda, se mueve o esta abierto y vale mas. Puede mejorar un jonron ya cantado. */
+  private buscaPremio(): void {
+    const c = this.chapa;
+    for (const lm of this.cfg.stage.landmarks) {
+      if (dist(c.p, lm.p) >= lm.r) continue;
+      const o = this.outcome;
+      if (o && !(o.type === 'jonron' && lm.premio === 'napa')) return;
+      this.premiado = true;
+      this.events.push({ tick: this.tick, type: 'premio', name: lm.name, p: { ...lm.p } });
+      c.v = mul(c.v, 0.35);
+      if (o) {
+        o.premio = lm.name;
+        o.napa = true;
+      } else if (lm.premio === 'napa') this.finish('jonron', 4, { contact: this.contact!, where: { ...lm.p }, premio: lm.name, napa: true }, 2.6);
+      else this.finish('hit', 2, { contact: this.contact!, where: { ...lm.p }, premio: lm.name }, 2.6);
+      return;
     }
   }
 

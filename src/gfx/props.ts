@@ -10,6 +10,7 @@ import { strikeWindow } from '../sim/pitches';
 import type { StageInfo } from './stage';
 import { ProbeLight, applyDynamicLighting } from './lighting';
 import { cameraMotionOnly } from './motion';
+import { sueltaCopias } from './memoria';
 import { binario } from '../core/binario';
 
 type Node = any;
@@ -52,6 +53,7 @@ export async function loadGLB(url: string): Promise<{ scene: THREE.Group; animat
     const buf = await binario(url);
     if (!buf) return null;
     const g = await loader.parseAsync(buf, url.slice(0, url.lastIndexOf('/') + 1));
+    sueltaCopias(g.scene);
     return { scene: g.scene as THREE.Group, animations: g.animations };
   } catch (e) {
     console.warn('[props] no cargo', url, e);
