@@ -59,6 +59,10 @@ export class BatterRig extends Cuerpo {
   private sched: number | null = null;
   readonly knob = V();
   readonly dir = V(0, 1, 0);
+  /** El palo paso y no toco nada. */
+  fallo = false;
+  /** Cuanto lleva parado en el final del swing. */
+  private finT = 0;
   /** Se llama cuando la punta toca el piso mientras espera. */
   onTap: (() => void) | null = null;
 
@@ -224,6 +228,7 @@ export class BatterRig extends Cuerpo {
     }
     this.state = 'swing';
     this.phi = 0;
+    this.fallo = false;
   }
 
   /** Vuelve a agarrar el palo desde donde este, sin que salte. */
@@ -232,6 +237,7 @@ export class BatterRig extends Cuerpo {
     this.readStick(knob, dir);
     this.vel.fill(0);
     this.state = 'fin';
+    this.finT = -1e9; // el que lo toma dice cuando seguir
     this.mark();
     this.t = 1;
   }
@@ -299,11 +305,19 @@ export class BatterRig extends Cuerpo {
       if (this.state === 'swing') {
         // Se queda en la pose final hasta que le digan otra cosa.
         this.state = 'fin';
+        this.finT = 0;
         this.mark();
         this.t = 1;
       }
+      // Nadie se queda de estatua: el que abanico se recoge de una vez, el que le
+      // dio se queda viendola un momento y despues baja el palo.
+      this.finT += dt;
+      if (this.state === 'fin' && this.finT > (this.fallo ? 0.1 : 0.5)) this.rest(this.fallo ? 1.05 : 1.25, this.fallo ? 'hombro' : 'piso');
       this.stepIdle(dt);
     }
+    const abajo = this.fallo && ((this.state === 'swing' && this.phi > 1.1) || this.state === 'fin' || (this.state === 'descanso' && this.t < 0.45)) ? 1 : 0;
+    this.agacha += (abajo - this.agacha) * (1 - Math.exp(-dt * (abajo ? 9 : 4)));
+    if (this.agacha < 0.002) this.agacha = 0;
     this.medir(before, dt);
   }
 

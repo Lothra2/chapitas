@@ -34,6 +34,15 @@ export interface LegRig {
   ballY: number;
 }
 
+/** Lo que un cuello gira comodo respecto al pecho, y el tope. A los lados, hacia abajo y hacia arriba. */
+const CUELLO = { lado: [50 * DEG, 80 * DEG], abajo: [34 * DEG, 56 * DEG], arriba: [22 * DEG, 40 * DEG], ladeo: [22 * DEG, 38 * DEG] };
+
+/** Hasta lo comodo pasa igual. De ahi en adelante cuesta cada vez mas y nunca llega al tope. */
+function aprieta(a: number, [comodo, tope]: number[]): number {
+  const x = Math.abs(a);
+  return x <= comodo ? a : Math.sign(a) * (comodo + (tope - comodo) * (1 - Math.exp(-(x - comodo) / (tope - comodo))));
+}
+
 /** Orientacion de un marco dado por una direccion y una bisagra. */
 export function frameQ(dir: THREE.Vector3, hinge: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   const d = dir.clone().normalize();
@@ -99,9 +108,10 @@ export abstract class Cuerpo {
   protected vel: Float64Array;
   protected sinceFrom = 0;
   private srcBuf: Float64Array;
-  readonly headUp = V(0, 1, 0);
   /** Cuanto le hace caso la cabeza a lo que mira: 1 = lo sigue, 0 = va como en la captura. */
   atencion = 1;
+  /** 0..1: agacha la cabeza, el que abanico o se poncho no anda mirando el cielo. */
+  protected agacha = 0;
 
   /** Hay que crearlo con el esqueleto en reposo y la raiz en el origen. */
   constructor(protected r: RigBones, canales: number) {
@@ -316,22 +326,46 @@ export abstract class Cuerpo {
       if (b[n]) put(n, chest.clone().multiply(clav[s]).multiply(this.restQ[n]), prev);
     }
     // Cuello y cabeza: la cabeza sigue la chapa con la inclinacion que traia el bateador.
-    const cab = q4(p, CH.cab);
-    const headUp = V(0, 1, 0).applyQuaternion(cab);
-    this.headUp.copy(headUp);
     if (b['Neck'] && b['Head']) {
-      const f = V(0, 0, 1).applyQuaternion(cab);
-      if (lookDir) f.lerp(lookDir, 0.92 * this.atencion).normalize();
-      const zc = f;
-      const xc = V().crossVectors(headUp, zc).normalize();
-      const yc = V().crossVectors(zc, xc);
-      const look = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xc, yc, zc));
+      const look = this.cabeza(q4(p, CH.cab), chest, lookDir);
       const neckQ = chest.clone().slerp(look, 0.45).multiply(this.restQ['Neck']);
       put('Neck', neckQ, prev);
       put('Head', look.multiply(this.restQ['Head']), neckQ);
     }
     this.leg(this.legs.L, hipP, hipQ, p, CH.pieL, CH.girL, CH.rodL, w);
     this.leg(this.legs.R, hipP, hipQ, p, CH.pieR, CH.girR, CH.rodR, w);
+  }
+
+  /**
+   * Como queda la cabeza. Parte de como la llevaba la captura y se va hacia lo que
+   * mira, pero solo hasta donde da un cuello desde donde esta el pecho en ese
+   * instante. Lo que quedo a la espalda no se mira: para eso hay que voltearse.
+   */
+  private cabeza(cab: THREE.Quaternion, chest: THREE.Quaternion, lookDir: THREE.Vector3 | null): THREE.Quaternion {
+    const inv = chest.clone().invert();
+    const f0 = V(0, 0, 1).applyQuaternion(cab).applyQuaternion(inv);
+    // Angulos respecto al pecho: a los lados, y positivo hacia abajo.
+    const lado0 = Math.atan2(f0.x, f0.z);
+    const baja0 = -Math.asin(clamp(f0.y, -1, 1));
+    let lado = lado0;
+    let baja = baja0;
+    if (lookDir) {
+      const d = lookDir.clone().applyQuaternion(inv).normalize();
+      const l = Math.atan2(d.x, d.z);
+      const b = -Math.asin(clamp(d.y, -1, 1));
+      const k = 0.92 * this.atencion * (1 - smooth((Math.abs(l) - 98 * DEG) / (42 * DEG)));
+      lado += (aprieta(l, CUELLO.lado) - lado) * k;
+      baja += (aprieta(b, b > 0 ? CUELLO.abajo : CUELLO.arriba) - baja) * k;
+    }
+    if (this.agacha > 0) baja += Math.max(0, CUELLO.abajo[1] - baja) * 0.62 * this.agacha;
+    const f = V(Math.sin(lado) * Math.cos(baja), -Math.sin(baja), Math.cos(lado) * Math.cos(baja)).applyQuaternion(chest);
+    // La inclinacion es la de la captura, sin que la oreja llegue al hombro.
+    const up = V(0, 1, 0).applyQuaternion(cab);
+    const x = V().crossVectors(up, f).normalize();
+    const look = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, V().crossVectors(f, x), f));
+    const e = new THREE.Euler().setFromQuaternion(inv.multiply(look), 'YXZ');
+    const ladeo = aprieta(e.z, CUELLO.ladeo);
+    return ladeo === e.z ? look : Q().setFromEuler(e.set(e.x, e.y, ladeo)).premultiply(chest);
   }
 
   private leg(L: LegRig, hipP: THREE.Vector3, hipQ: THREE.Quaternion, p: Float64Array, a: number, g: number, k: number, w: number): void {

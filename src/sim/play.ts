@@ -333,7 +333,7 @@ export class PlaySim {
         } else {
           c.v = v3(c.v.x * 0.2, Math.abs(c.v.y) * 0.3 + 0.8, -Math.abs(c.v.z) * 0.25);
         }
-        this.finish(sw ? 'strike_abanicado' : 'strike_cantado', 0, { adentro: g.inside });
+        this.finish(sw ? 'strike_abanicado' : 'strike_cantado', 0, { adentro: g.inside }, sw ? 0.62 : 0.8);
         continue;
       }
       // El bateador.

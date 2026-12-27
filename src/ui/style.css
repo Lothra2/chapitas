@@ -838,6 +838,11 @@ body {
 .pregon.on {
   opacity: 1;
 }
+/* Despues de la jugada: el centro es del letrero grande. */
+.pregon.abajo {
+  top: auto;
+  bottom: calc(var(--u) * 9 + var(--sb));
+}
 .pregon small {
   margin-left: calc(var(--u) * 2);
   font-family: 'Barlow Condensed', sans-serif;

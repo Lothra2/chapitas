@@ -370,8 +370,9 @@ export class Actor {
   // palo en las manos
   batIK = 0;
   private batIKGoal = 0;
-  private batKnob = new THREE.Vector3();
-  private batDir = new THREE.Vector3(0, 1, 0);
+  /** Donde quedo el palo despues de acercarlo a la mano. */
+  readonly batKnob = new THREE.Vector3();
+  readonly batDir = new THREE.Vector3(0, 1, 0);
   private breath = Math.random() * 6;
   private scaleHips = 1;
   private facingGoal = 0;
@@ -806,6 +807,7 @@ export class Actor {
     const c = 0.115;
     const pole = _v1;
     const palm = _v2;
+    this.acercaPalo(L, R, c, span, scale);
     const P = _v3.copy(this.batKnob).addScaledVector(this.batDir, c - span / 2);
     this.rig.elbow('L', pole);
     gripGoal(L, P, this.batDir, this.rig.palm('L', palm), pole, scale, this.goalA);
@@ -834,6 +836,36 @@ export class Actor {
       }
     }
     moveArm(R, g, pole, w, scale);
+  }
+
+  /**
+   * El palo va donde va la mano. El profesional termina con el brazo estirado y
+   * nuestra gente tiene otros largos: si no alcanza, el palo se acerca. Al reves
+   * quedaba flotando a un palmo del puno.
+   */
+  private acercaPalo(L: Hand, R: Hand, c: number, span: number, scale: number): void {
+    const two = this.rig.two;
+    const pole = _v1;
+    const palm = _v2;
+    const P = _v3;
+    const S = _v4;
+    for (let i = 0; i < 3; i++) {
+      let falta = 0;
+      for (const [h, side, k] of [[L, 'L', 1], [R, 'R', two]] as [Hand, 'L' | 'R', number][]) {
+        if (k < 0.02) continue;
+        P.copy(this.batKnob).addScaledVector(this.batDir, side === 'L' ? c - span / 2 : c + span / 2);
+        this.rig.elbow(side, pole);
+        gripGoal(h, P, this.batDir, this.rig.palm(side, palm), pole, scale, this.goalB);
+        h.arm.getWorldPosition(S);
+        const d = P.copy(this.goalB.w).sub(S);
+        const D = d.length();
+        const over = (D - (h.l1 + h.l2) * scale * 0.986) * k * this.batIK;
+        if (over <= 0.0005) continue;
+        this.batKnob.addScaledVector(d, -over / D);
+        falta = Math.max(falta, over);
+      }
+      if (falta < 0.002) break;
+    }
   }
 
   /** Los brazos van a donde iban los de la captura. */
@@ -900,13 +932,14 @@ export class Actor {
       if (want.lengthSq() < 1e-4) want.copy(cf);
       want.normalize();
     } else want.copy(cf);
-    // El cuello tiene limite: 78 grados a los lados.
+    // Con un cuerpo de captura el limite lo pone el pecho de verdad (ver Cuerpo.cabeza).
+    const libre = Math.max(this.rig.w, this.pitch.w, this.gente.w) > 0.5;
     const flatC = Math.atan2(cf.x, cf.z);
     const yawW = Math.atan2(want.x, want.z);
     let dy = yawW - flatC;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const lim = 1.36;
-    if (Math.abs(dy) > lim) {
+    if (!libre && Math.abs(dy) > lim) {
       const y = flatC + Math.sign(dy) * lim;
       const h = Math.hypot(want.x, want.z);
       want.set(Math.sin(y) * h, want.y, Math.cos(y) * h);
@@ -983,10 +1016,12 @@ export class Actor {
       const et = this.lookTarget.clone().sub(ep).normalize().add(this.salto).normalize();
       const ea = ef.angleTo(et);
       const lim = 0.5;
+      // Lo que esta muy atras no se busca con el rabo del ojo.
+      const alcanza = 1 - Math.min(1, Math.max(0, (ea - 1.05) / 0.6));
       if (ea > lim) et.copy(ef).lerp(et, lim / ea).normalize();
       baja = Math.max(baja, (-et.dot(arriba) - 0.06) / 0.34);
       // Doblado de la risa no va a estar pendiente de la jugada.
-      this.aimBone(eye, ef, et, this.lookW * (1 - this.gente.w * (1 - this.gente.atencion) * 0.8));
+      this.aimBone(eye, ef, et, alcanza * this.lookW * (1 - this.gente.w * (1 - this.gente.atencion) * 0.8));
     }
     this.face.baja += (Math.min(1, Math.max(0, baja)) - this.face.baja) * Math.min(1, dt * 16);
   }

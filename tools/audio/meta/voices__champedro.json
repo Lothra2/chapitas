@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "champedro",
+ "entry": {
+  "file": "voz_champedro_pana1_1.mp3",
+  "duration": 1.118,
+  "gain": 1.0,
+  "variants": [
+   "voz_champedro_pana1_1.mp3",
+   "voz_champedro_pana2_2.mp3",
+   "voz_champedro_pana3_3.mp3"
+  ],
+  "durations": [
+   1.118,
+   1.332,
+   1.45
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Champedroooo!",
+  "event": "champedro"
+ }
+}

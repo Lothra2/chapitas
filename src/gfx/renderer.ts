@@ -41,6 +41,7 @@ import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { Tier } from '../core/settings';
 import { menor } from '../core/motor';
 import { camaraCorto, trackCamera } from './motion';
+import { Paso } from '../core/paso';
 import { Air, sunVolume, lensBlur, lensAt, motionTiles, motionResolve } from './air';
 
 type Node = any;
@@ -165,13 +166,11 @@ export class Gfx {
   private h = 720;
   /** Escala dinamica de resolucion, 0.55..1. */
   private dyn = 1;
-  private slowFrames = 0;
-  private fastFrames = 0;
-  /** Cuadros que faltan para volver a probar mas resolucion. */
-  private espera = 0;
-  private subio = 0;
+  private paso = new Paso();
   /** Ni con la resolucion en el minimo da la talla. */
   ahogado = false;
+  /** Promedios de lo que dura un cuadro y de lo que gasta el procesador en el. */
+  readonly medida = { cuadro: 16.7, cpu: 5 };
   private canvas: HTMLCanvasElement;
   dynamicRes = true;
   exposure = 1;
@@ -363,43 +362,26 @@ export class Gfx {
     this.renderer.toneMappingExposure = this.exposure * Math.pow(2, this.pasos);
   }
 
+  /** El jugador ya puso un dedo en la pagina: desde aqui medir el paso sirve. */
+  tocado(): void {
+    this.paso.arranca();
+  }
+
   /** Dibuja un cuadro y ajusta la resolucion si el equipo no da. */
-  render(frameMs: number): void {
-    if (this.dynamicRes && !this.info.software) this.adapt(frameMs);
+  render(frameMs: number, crudo = frameMs): void {
+    this.medida.cuadro += (crudo - this.medida.cuadro) * 0.03;
+    if (this.dynamicRes && !this.info.software) {
+      const d = this.paso.mide(crudo);
+      if (d !== this.dyn) {
+        this.dyn = d;
+        this.applySize();
+      }
+      if (this.paso.ahogado) this.ahogado = true;
+    }
     this.pupila(Math.min(0.1, frameMs / 1000));
     trackCamera(this.camera);
     if (this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
-  }
-
-  private adapt(ms: number): void {
-    if (this.espera > 0) this.espera--;
-    if (this.subio > 0) this.subio--;
-    if (ms > 21) {
-      this.slowFrames++;
-      this.fastFrames = 0;
-    } else if (ms < 17.6) {
-      this.fastFrames++;
-      this.slowFrames = 0;
-    } else {
-      this.slowFrames = Math.max(0, this.slowFrames - 1);
-      this.fastFrames = Math.max(0, this.fastFrames - 1);
-    }
-    if (this.slowFrames > 45 && this.dyn > 0.5) {
-      // Si se puso lento justo despues de subir, ese era el techo: se espera un buen rato.
-      if (this.subio > 0) this.espera = 60 * 90;
-      this.dyn = Math.max(0.5, this.dyn - (ms > 30 ? 0.14 : 0.08));
-      this.slowFrames = 0;
-      this.applySize();
-    } else if (this.slowFrames > 240) {
-      this.ahogado = true;
-      this.slowFrames = 0;
-    } else if (this.fastFrames > 600 && this.dyn < 1 && this.espera === 0) {
-      this.dyn = Math.min(1, this.dyn + 0.06);
-      this.fastFrames = 0;
-      this.subio = 200;
-      this.applySize();
-    }
   }
 
   get renderScale(): number {

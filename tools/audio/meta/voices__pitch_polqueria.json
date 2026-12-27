@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_polqueria",
+ "entry": {
+  "file": "voz_pitch_polqueria_narrador_1.mp3",
+  "duration": 1.563,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_polqueria_narrador_1.mp3"
+  ],
+  "durations": [
+   1.563
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡El Polquería!",
+  "event": "pitch_polqueria"
+ }
+}

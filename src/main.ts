@@ -39,6 +39,10 @@ async function start(saved: unknown): Promise<void> {
   const gl = flags.gl === '1' || settings.motor === 'webgl' || (settings.motor === 'auto' && (motor.soloGl || esApple()));
   await gfx.init({ forceWebGL: gl, tier: (flags.q as Tier | undefined) ?? settings.tier, tope: motor.tope });
   motor.empieza(gfx.info.webgpu, gfx.tier.id);
+  window.addEventListener('pagehide', () => motor.firme());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) motor.firme();
+  });
   if (flags.fijo === '1') gfx.dynamicRes = false;
   vp.onResize((s) => gfx.resize(s.w, s.h));
 
@@ -76,8 +80,10 @@ async function start(saved: unknown): Promise<void> {
   const loop = new Loop({
     frame: (dt) => {
       if (game.mudando) return;
+      const t0 = performance.now();
       game.frame(dt);
-      gfx.render(loop.frameMs);
+      gfx.render(loop.frameMs, loop.crudo);
+      gfx.medida.cpu += (performance.now() - t0 - gfx.medida.cpu) * 0.03;
       frames++;
       w.__frames = frames;
       if (frames === 2 || (tapado && !--tapado)) ui.loadingDone();
@@ -89,6 +95,8 @@ async function start(saved: unknown): Promise<void> {
       }
     },
   });
+
+  window.addEventListener('pointerdown', () => gfx.tocado(), { once: true, capture: true });
 
   let restored = false;
   if (saved && typeof saved === 'object') {

@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "cancha_honor",
+ "entry": {
+  "file": "voz_cancha_honor_pana1_1.mp3",
+  "duration": 1.556,
+  "gain": 1.0,
+  "variants": [
+   "voz_cancha_honor_pana1_1.mp3",
+   "voz_cancha_honor_pana2_2.mp3",
+   "voz_cancha_honor_pana3_3.mp3"
+  ],
+  "durations": [
+   1.556,
+   1.428,
+   1.645
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Vamos pa' Cancha de Honor!",
+  "event": "cancha_honor"
+ }
+}

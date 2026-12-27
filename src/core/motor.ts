@@ -2,11 +2,15 @@
 // aguanto, y si no aguanto baja un escalon la proxima vez:
 //   1. dos arranques seguidos que no llegan a buen puerto, cambia de motor o de calidad
 //   2. imagen completamente negra, vuelve a WebGL2
-//   3. lento aun con la resolucion en el minimo, tope de calidad mas bajo
+//   3. lento aun con la resolucion en el minimo, tope de calidad mas bajo por unos dias
 
 import type { Tier } from './settings';
 
-const KEY = 'chapitas.motor.v1';
+// La v1 aprendia mal: tomaba por lento un telefono en ahorro de bateria y lo
+// dejaba en Bajo para siempre. Lo que haya guardado se bota.
+const KEY = 'chapitas.motor.v2';
+/** Lo que dura un tope de calidad antes de volver a probar mas arriba. */
+const VENCE = 3 * 24 * 3600 * 1000;
 const ESCALA: Tier[] = ['bajo', 'medio', 'alto', 'ultra'];
 
 interface Memo {
@@ -18,11 +22,12 @@ interface Memo {
   tier: Tier | null;
   /** WebGPU ya fallo en este equipo. */
   soloGl: boolean;
-  /** Calidad maxima que aguanta. */
+  /** Calidad maxima que aguanta, y hasta cuando se le cree. */
   tope: Tier | null;
+  topeHasta: number;
 }
 
-const VACIO: Memo = { intentos: 0, gpu: false, tier: null, soloGl: false, tope: null };
+const VACIO: Memo = { intentos: 0, gpu: false, tier: null, soloGl: false, tope: null, topeHasta: 0 };
 
 export function abajo(t: Tier): Tier {
   return ESCALA[Math.max(0, ESCALA.indexOf(t) - 1)];
@@ -42,9 +47,15 @@ export class Motor {
     } catch {
       /* sin memoria se arranca normal */
     }
+    try {
+      localStorage.removeItem('chapitas.motor.v1');
+    } catch {
+      /* nada */
+    }
+    if (this.m.tope && Date.now() > this.m.topeHasta) this.m.tope = null;
     if (this.m.intentos >= 2) {
       if (this.m.gpu) this.m.soloGl = true;
-      else if (this.m.tier) this.m.tope = abajo(this.m.tier);
+      else if (this.m.tier) this.topa(abajo(this.m.tier));
       this.m.intentos = 0;
       this.guarda();
     }
@@ -56,6 +67,11 @@ export class Motor {
 
   get tope(): Tier | null {
     return this.m.tope;
+  }
+
+  private topa(t: Tier): void {
+    this.m.tope = t;
+    this.m.topeHasta = Date.now() + VENCE;
   }
 
   private guarda(): void {
@@ -73,7 +89,11 @@ export class Motor {
     this.guarda();
   }
 
-  /** Ya lleva rato dibujando bien. */
+  /**
+   * Ya lleva rato dibujando bien, o el jugador se fue por su cuenta. Lo segundo
+   * tambien cuenta: cuando el telefono mata la pagina por falta de memoria no
+   * avisa, asi que si aviso no fue un arranque fallido.
+   */
   firme(): void {
     if (this.m.intentos === 0) return;
     this.m.intentos = 0;
@@ -92,7 +112,7 @@ export class Motor {
   lento(tier: Tier): void {
     const t = abajo(tier);
     if (t === tier || (this.m.tope && ESCALA.indexOf(this.m.tope) <= ESCALA.indexOf(t))) return;
-    this.m.tope = t;
+    this.topa(t);
     this.guarda();
   }
 

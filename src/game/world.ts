@@ -654,6 +654,7 @@ export class World {
       sw = { pose: batPose(plan, this.swingT), tau: swingTau(plan, this.swingT), phi };
       if (swingOver(plan, this.swingT)) this.plan = null;
     }
+    if (sw && sw.phi > 1.1) rig.fallo = !!this.jugada && !this.jugada.contact;
     rig.step(sdt, sw);
     if (this.stickMode !== 'cuerpo') return;
     this.palo.set(rig.knob, rig.dir);
@@ -675,6 +676,8 @@ export class World {
       this.corotos!.luzBotella.update(this.stage.probes, bot.position.x, bot.position.y, bot.position.z, dt);
     }
     const b = this.batter;
+    // Donde de verdad quedo la mano: el palo va con ella.
+    if (this.stickMode === 'cuerpo' && b && b.batIK > 0.5) this.palo.set(b.batKnob, b.batDir);
     if (this.stickMode === 'mano' && b?.stickInHand('L', this.knob, this.dir)) this.palo.set(this.knob, this.dir);
     else if (this.stickMode === 'suelto') {
       this.rod.step(sdt, (x) => (Math.abs(x) > 3 ? 0.15 : 0));

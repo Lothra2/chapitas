@@ -148,9 +148,9 @@ export const PITCHES: PitchDef[] = [
     trick: 0.65,
   },
   {
-    id: 'polequeria',
-    name: 'El Polequería',
-    blurb: 'Sin giro. Aletea y ni ella sabe donde cae.',
+    id: 'polqueria',
+    name: 'El Polquería',
+    blurb: 'Una polquería de pitcheo: aletea y ni ella sabe dónde cae.',
     delivery: 'lateral',
     speed: 16,
     bank: 10,

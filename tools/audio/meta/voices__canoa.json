@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "canoa",
+ "entry": {
+  "file": "voz_canoa_pana1_1.mp3",
+  "duration": 1.335,
+  "gain": 1.0,
+  "variants": [
+   "voz_canoa_pana1_1.mp3",
+   "voz_canoa_pana2_2.mp3",
+   "voz_canoa_pana3_3.mp3"
+  ],
+  "durations": [
+   1.335,
+   1.302,
+   1.37
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¿Se te moja la canoa?",
+  "event": "canoa"
+ }
+}

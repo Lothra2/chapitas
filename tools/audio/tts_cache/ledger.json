@@ -1278,5 +1278,435 @@
     "bytes": 58,
     "cost_usd": 0.00087,
     "ok": true
+  },
+  {
+    "key": "562e1637dba668537c78",
+    "model": "s3-pro",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "take": 1,
+    "text": "[shouting, epic sports announcer] ¡El Polquería!",
+    "bytes": 50,
+    "cost_usd": 0.00075,
+    "ok": true
+  },
+  {
+    "key": "36ef3a58ab88952cfb24",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "bytes": 59,
+    "cost_usd": 0.000885,
+    "ok": true
+  },
+  {
+    "key": "99cbc30c2481d443804d",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "bytes": 59,
+    "cost_usd": 0.000885,
+    "ok": true
+  },
+  {
+    "key": "7af0999a4b38627d4f5d",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "bytes": 59,
+    "cost_usd": 0.000885,
+    "ok": true
+  },
+  {
+    "key": "01edb2adad2a5e77e8e3",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "bytes": 59,
+    "cost_usd": 0.000885,
+    "ok": true
+  },
+  {
+    "key": "1addb884891047893b7d",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 2,
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "bytes": 59,
+    "cost_usd": 0.000885,
+    "ok": true
+  },
+  {
+    "key": "323223eaf917698169bb",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 2,
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "bytes": 59,
+    "cost_usd": 0.000885,
+    "ok": true
+  },
+  {
+    "key": "15a8a2e6a5c3fb97068d",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "bytes": 43,
+    "cost_usd": 0.000645,
+    "ok": true
+  },
+  {
+    "key": "ea3a5e7bb8d1fe43834f",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "bytes": 43,
+    "cost_usd": 0.000645,
+    "ok": true
+  },
+  {
+    "key": "c9a90f8f49e344e251b9",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "bytes": 43,
+    "cost_usd": 0.000645,
+    "ok": true
+  },
+  {
+    "key": "deb5c6e3f01ddfec8c45",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 2,
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "bytes": 43,
+    "cost_usd": 0.000645,
+    "ok": true
+  },
+  {
+    "key": "66c8d76e1f178c9c6bc2",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 2,
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "bytes": 43,
+    "cost_usd": 0.000645,
+    "ok": true
+  },
+  {
+    "key": "6a600e6ea10b77fe7f26",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "bytes": 43,
+    "cost_usd": 0.000645,
+    "ok": true
+  },
+  {
+    "key": "e97ab6ae7b2f909822af",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "41649e00603ab461fe2a",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "432e05bfa08fc867578c",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "bdcea6caba0ca35ed03a",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 2,
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "7d609608e2a2295b3f60",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 2,
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "bd509495949a424ff5e7",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "992c956273329959d6a1",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "273f5b117a174841bd97",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "f8eac2a033285ff343b0",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "b1b4abbb2b23800a2d6b",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 2,
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "968b4d06aafef3ccaada",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 2,
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "c3233a43486aec679b32",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "2d8134ae34b16add68ee",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "bytes": 71,
+    "cost_usd": 0.001065,
+    "ok": true
+  },
+  {
+    "key": "6c864faea2792e15d993",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "bytes": 71,
+    "cost_usd": 0.001065,
+    "ok": true
+  },
+  {
+    "key": "d6d7410844863b5d01ca",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "bytes": 71,
+    "cost_usd": 0.001065,
+    "ok": true
+  },
+  {
+    "key": "3be1eb672cfd94b53733",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 2,
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "bytes": 71,
+    "cost_usd": 0.001065,
+    "ok": true
+  },
+  {
+    "key": "26f9fbb2c1de8ea7c583",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 2,
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "bytes": 71,
+    "cost_usd": 0.001065,
+    "ok": true
+  },
+  {
+    "key": "6d1b2f5d899cefc870da",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "bytes": 71,
+    "cost_usd": 0.001065,
+    "ok": true
+  },
+  {
+    "key": "bf41d8e0f4ab2f75b2a7",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "962b30ec8f81c67df5f2",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "55772c3a655bd840593d",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "06bbe6e3c7e9648061e4",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 2,
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "7710c33cfe7d62a3aa53",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 2,
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "fa44fc1d788c46062f59",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "bytes": 60,
+    "cost_usd": 0.0009,
+    "ok": true
+  },
+  {
+    "key": "59132ee43197ae4ef365",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "01134b85e29d540a656b",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "41dbb1e2bf899c134eee",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "1841dee8e483e37ec733",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 2,
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "5866b2ddb619932cdc34",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 2,
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
+  },
+  {
+    "key": "e0425b758bebc977f60e",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "bytes": 52,
+    "cost_usd": 0.00078,
+    "ok": true
   }
 ]

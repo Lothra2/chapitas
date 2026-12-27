@@ -50,6 +50,25 @@ LINES = {
     "epa_chamo": ("¡Epaaa chamooo!", ["¡Epaaa, chamooo!", "¡Eeepaaa, chaaamooo!"], ["epa chamo"], [(P1, D_SIG), (P2, D_SIG), (P3, D_SIG)]),
     "chupalo": ("¡Chuuuúpalo!", ["¡Chuuuúpalo!", "¡Chuuuuúpalo!"], ["chupalo"],
                 [(P1, "[shouting, mocking, drawn-out]"), (P2, "[shouting, mocking, drawn-out]"), (P3, "[shouting, mocking, drawn-out]")]),
+    # ---- the owner's second batch of in-jokes: three friends each ----
+    "guille": ("¡Se volteó Guille!", ["¡Se volteó Guille!", "¡Se volteó Guiye!"],
+               ["se volteo guille", "se volteo guiye", "se volteo gille", "se volteo guiyel"],
+               [(P1, "[shouting across the street, laughing]"), (P2, "[shouting across the street, laughing]"), (P3, "[shouting across the street, laughing]")]),
+    "gasbarri": ("¡Llamen a Gasbarri!", ["¡Llamen a Gasbarri!", "¡Llamen a Gas-barri!"],
+                 ["llamen a gasbarri", "llamen a gas barri", "llame a gasbarri", "llamen a gazbarri", "llamen agasbarri"],
+                 [(P1, "[shouting, mock alarm]"), (P2, "[shouting, mock alarm]"), (P3, "[shouting, mock alarm]")]),
+    "canoa": ("¿Se te moja la canoa?", ["¿Se te moja la canoa?"], ["se te moja la canoa"],
+              [(P1, "[shouting, teasing, laughing]"), (P2, "[shouting, teasing, laughing]"), (P3, "[shouting, teasing, laughing]")]),
+    "cancha_honor": ("¡Vamos pa' Cancha de Honor!", ["¡Vamos pa' cancha de honor!", "¡Vamos pa cancha de honor!"],
+                     ["vamos pa cancha de honor", "vamos para cancha de honor", "vamos pa' cancha de honor"],
+                     [(P1, "[shouting to friends, cheerful]"), (P2, "[shouting to friends, cheerful]"), (P3, "[shouting to friends, cheerful]")]),
+    "parroquia": ("¡Vamos a tomar tranqui a la Parroquia!", ["¡Vamos a tomar tranqui a la Parroquia!", "¡Vamos a tomar, tranqui, a la Parroquia!"],
+                  ["vamos a tomar tranqui a la parroquia", "vamos a tomar tranquila la parroquia", "vamos a tomar tranquilo a la parroquia"],
+                  [(P1, "[shouting to friends, cheerful]"), (P2, "[shouting to friends, cheerful]"), (P3, "[shouting to friends, cheerful]")]),
+    "si_lloras": ("¡Si tú lloras, yo lloro!", ["¡Si tú lloras, yo lloro!"], ["si tu lloras yo lloro"],
+                  [(P1, "[shouting, mock crying, dramatic]"), (P2, "[shouting, mock crying, dramatic]"), (P3, "[shouting, mock crying, dramatic]")]),
+    "champedro": ("¡Champedroooo!", ["¡Champedrooo!", "¡Chaampeeedrooo!"],
+                  ["champedro", "chan pedro", "cham pedro", "champe dro", "champedroo", "san pedro"], [(P1, D_SIG), (P2, D_SIG), (P3, D_SIG)]),
     # ---- umpire / play calls: take 1 is always the announcer ----
     "strike": ("¡Strike!", ["¡Estrái!", "¡Estráik!", "¡Strike!"], ["estrai", "strike", "estraik", "estray", "es trai"], [(NA, D_UMP), (P3, D_FAN)]),
     "bola": ("¡Bola!", ["¡Bola!"], ["bola"], [(NA, D_UMP), (P1, D_FAN)]),
@@ -85,7 +104,7 @@ LINES = {
     "error": ("¡Se le cayó!", ["¡Se le cayó!"], ["se le cayo"], [(P2, "[shouting, mocking]"), (P1, "[shouting, mocking]")]),
     # ---- pitch names, announcer ----
     "pitch_lenadora": ("¡La Leñadora!", ["¡La Leñadora!"], ["la leñadora"], [(NA, D_ANN)]),
-    "pitch_polequeria": ("¡El Polequería!", ["¡El Polequería!"], ["el polequeria", "el poliqueria", "el pole queria"], [(NA, D_ANN)]),
+    "pitch_polqueria": ("¡El Polquería!", ["¡El Polquería!", "¡El Pol-quería!"], ["el polqueria", "el polkeria", "el pol queria"], [(NA, D_ANN)]),
     "pitch_guajiro": ("¡Guajiro Salvaje!", ["¡Guajiro Salvaje!"], ["guajiro salvaje"], [(NA, D_ANN)]),
     "pitch_polinizame": ("¡Polinízame!", ["¡Polinízame!"], ["polinizame"], [(NA, D_ANN)]),
     "pitch_subeero": ("¡El Subeeeero!", ["¡El Subeeeero!", "¡El Subeeero!"], ["el subero", "el suvero", "el sube ero"], [(NA, D_ANN)]),
@@ -101,7 +120,8 @@ LINES = {
     "pitch_teleferico": ("¡El Teleférico!", ["¡El Teleférico!"], ["el teleferico"], [(NA, D_ANN)]),
     "pitch_guarapita": ("¡La Guarapita!", ["¡La Guarapita!"], ["la guarapita"], [(NA, D_ANN)]),
 }
-SIGNATURE = ("tomate_otra", "llego_goleo", "viene_gian", "epa_chamo", "chupalo")
+SIGNATURE = ("tomate_otra", "llego_goleo", "viene_gian", "epa_chamo", "chupalo",
+             "guille", "gasbarri", "canoa", "cancha_honor", "parroquia", "si_lloras", "champedro")
 # very short calls: ASR is unreliable on sub-second shouts, so these need BOTH local models to agree
 STRICT = ("strike", "out", "foul", "hit", "play", "bola", "ponche")
 PASS = 0.72

@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "guille",
+ "entry": {
+  "file": "voz_guille_pana1_1.mp3",
+  "duration": 1.337,
+  "gain": 1.0,
+  "variants": [
+   "voz_guille_pana1_1.mp3",
+   "voz_guille_pana2_2.mp3",
+   "voz_guille_pana3_3.mp3"
+  ],
+  "durations": [
+   1.337,
+   1.289,
+   1.472
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Se volteó Guille!",
+  "event": "guille"
+ }
+}

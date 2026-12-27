@@ -65,7 +65,8 @@ export class UI {
   private padLabel: HTMLElement | null = null;
   private cartas: HTMLElement | null = null;
   onPause: (() => void) | null = null;
-  onAnyTap: (() => void) | null = null;
+  /** Un toque en cualquier parte. `suelto` cuando el dedo ya se levanto. */
+  onAnyTap: ((suelto: boolean) => void) | null = null;
   /** Que boton sono. */
   onSound: ((name: string) => void) | null = null;
 
@@ -89,12 +90,17 @@ export class UI {
     root.addEventListener(
       'pointerdown',
       (e) => {
-        this.onAnyTap?.();
+        this.onAnyTap?.(false);
+        // Los botones que se quitan al tocarlos ya no estan en la pagina cuando el
+        // dedo se levanta, y ese aviso no llega a la ventana: se escucha en ellos.
+        for (const ev of ['pointerup', 'touchend']) e.target?.addEventListener(ev, () => this.onAnyTap?.(true), { once: true, passive: true });
         const b = (e.target as Element | null)?.closest?.('.btn, .opcion, .pausa');
         if (b) this.onSound?.(b.classList.contains('opcion') ? 'ui_elegir' : b.classList.contains('sec') ? 'ui_atras' : 'ui_click');
       },
       { capture: true },
     );
+    // El permiso para sonar lo da el dedo al levantarse, no al apoyarse.
+    for (const ev of ['pointerup', 'touchend', 'click', 'keydown'] as const) window.addEventListener(ev, () => this.onAnyTap?.(true), { capture: true, passive: true });
     // Nada de menu contextual ni zoom por gesto.
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -626,8 +632,10 @@ export class UI {
     }, o.ms ?? 1500);
   }
 
-  callout(text: string, extra = '', ms = 1800): void {
+  /** `abajo` cuando arriba hay un letrero grande: asi no se tapan. */
+  callout(text: string, extra = '', ms = 1800, abajo = false): void {
     clearTimeout(this.calloutTimer);
+    this.elCallout.classList.toggle('abajo', abajo);
     clear(this.elCallout);
     this.elCallout.append(text, extra ? h('small', null, extra) : '');
     this.elCallout.classList.add('on');

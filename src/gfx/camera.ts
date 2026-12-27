@@ -38,9 +38,11 @@ export const SHOTS = {
   /** El valle completo al empezar a fildear: el barrio, la ciudad y el cerro. */
   valle: shot(-0.9, 6.9, -25.5, 0.25, 2.7, 12, 33, 22, 90, 0.3, 0.05),
   /** Detras del bateador y de la gavera: lente largo que agranda la zona. */
-  bateador: shot(0.1, 1.55, 4.35, -0.12, 0.94, -10, 23.5, 13.5, 58, 0.55, 0.32),
+  bateador: shot(0.1, 1.55, 4.35, -0.12, 0.94, -10, 23.5, 13.5, 58, 0.24, 0.75),
   /** Lo mismo, cerrado, cuando el pitcher arranca. */
-  bateadorFoco: shot(0.08, 1.5, 4.15, -0.12, 0.92, -10, 21.5, 13.5, 50, 0.6, 0.45),
+  bateadorFoco: shot(0.08, 1.5, 4.15, -0.12, 0.92, -10, 21.5, 13.5, 50, 0.3, 0.9),
+  /** Paso la chapa: el foco se viene al bateador, que es el que tiene algo que decir. */
+  bateadorCara: shot(0.3, 1.52, 3.95, -0.34, 1.02, -10, 22, 4.3, 5.4, 0.42, 0.55),
   /** Repeticion: de frente al bateador, a la altura del palo... */
   repeA: shot(2.3, 0.92, -1.95, -0.3, 0.96, -0.05, 29, 3.6, 3.4, 1.0),
   repeA2: shot(2.2, 1.12, -0.85, -0.26, 0.96, -0.1, 28, 3.1, 3.4, 1.0),

@@ -887,5 +887,306 @@
     "model": "s3-pro",
     "take": 1,
     "file": "cf4bfa27e923051c1b9c.mp3"
+  },
+  "562e1637dba668537c78": {
+    "text": "[shouting, epic sports announcer] ¡El Polquería!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "562e1637dba668537c78.mp3"
+  },
+  "36ef3a58ab88952cfb24": {
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "36ef3a58ab88952cfb24.mp3"
+  },
+  "99cbc30c2481d443804d": {
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "99cbc30c2481d443804d.mp3"
+  },
+  "7af0999a4b38627d4f5d": {
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "7af0999a4b38627d4f5d.mp3"
+  },
+  "01edb2adad2a5e77e8e3": {
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "01edb2adad2a5e77e8e3.mp3"
+  },
+  "1addb884891047893b7d": {
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "1addb884891047893b7d.mp3"
+  },
+  "323223eaf917698169bb": {
+    "text": "[shouting across the street, laughing] ¡Se volteó Guille!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "323223eaf917698169bb.mp3"
+  },
+  "15a8a2e6a5c3fb97068d": {
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "15a8a2e6a5c3fb97068d.mp3"
+  },
+  "ea3a5e7bb8d1fe43834f": {
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "ea3a5e7bb8d1fe43834f.mp3"
+  },
+  "c9a90f8f49e344e251b9": {
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "c9a90f8f49e344e251b9.mp3"
+  },
+  "deb5c6e3f01ddfec8c45": {
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "deb5c6e3f01ddfec8c45.mp3"
+  },
+  "66c8d76e1f178c9c6bc2": {
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "66c8d76e1f178c9c6bc2.mp3"
+  },
+  "6a600e6ea10b77fe7f26": {
+    "text": "[shouting, mock alarm] ¡Llamen a Gasbarri!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "6a600e6ea10b77fe7f26.mp3"
+  },
+  "e97ab6ae7b2f909822af": {
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "e97ab6ae7b2f909822af.mp3"
+  },
+  "41649e00603ab461fe2a": {
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "41649e00603ab461fe2a.mp3"
+  },
+  "432e05bfa08fc867578c": {
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "432e05bfa08fc867578c.mp3"
+  },
+  "bdcea6caba0ca35ed03a": {
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "bdcea6caba0ca35ed03a.mp3"
+  },
+  "7d609608e2a2295b3f60": {
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "7d609608e2a2295b3f60.mp3"
+  },
+  "bd509495949a424ff5e7": {
+    "text": "[shouting, teasing, laughing] ¿Se te moja la canoa?",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "bd509495949a424ff5e7.mp3"
+  },
+  "992c956273329959d6a1": {
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "992c956273329959d6a1.mp3"
+  },
+  "273f5b117a174841bd97": {
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "273f5b117a174841bd97.mp3"
+  },
+  "f8eac2a033285ff343b0": {
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "f8eac2a033285ff343b0.mp3"
+  },
+  "b1b4abbb2b23800a2d6b": {
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "b1b4abbb2b23800a2d6b.mp3"
+  },
+  "968b4d06aafef3ccaada": {
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "968b4d06aafef3ccaada.mp3"
+  },
+  "c3233a43486aec679b32": {
+    "text": "[shouting to friends, cheerful] ¡Vamos pa' cancha de honor!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "c3233a43486aec679b32.mp3"
+  },
+  "2d8134ae34b16add68ee": {
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "2d8134ae34b16add68ee.mp3"
+  },
+  "6c864faea2792e15d993": {
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "6c864faea2792e15d993.mp3"
+  },
+  "d6d7410844863b5d01ca": {
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "d6d7410844863b5d01ca.mp3"
+  },
+  "3be1eb672cfd94b53733": {
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "3be1eb672cfd94b53733.mp3"
+  },
+  "26f9fbb2c1de8ea7c583": {
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "26f9fbb2c1de8ea7c583.mp3"
+  },
+  "6d1b2f5d899cefc870da": {
+    "text": "[shouting to friends, cheerful] ¡Vamos a tomar tranqui a la Parroquia!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "6d1b2f5d899cefc870da.mp3"
+  },
+  "bf41d8e0f4ab2f75b2a7": {
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "bf41d8e0f4ab2f75b2a7.mp3"
+  },
+  "962b30ec8f81c67df5f2": {
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "962b30ec8f81c67df5f2.mp3"
+  },
+  "55772c3a655bd840593d": {
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "55772c3a655bd840593d.mp3"
+  },
+  "06bbe6e3c7e9648061e4": {
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "06bbe6e3c7e9648061e4.mp3"
+  },
+  "7710c33cfe7d62a3aa53": {
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "7710c33cfe7d62a3aa53.mp3"
+  },
+  "fa44fc1d788c46062f59": {
+    "text": "[shouting, mock crying, dramatic] ¡Si tú lloras, yo lloro!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "fa44fc1d788c46062f59.mp3"
+  },
+  "59132ee43197ae4ef365": {
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "59132ee43197ae4ef365.mp3"
+  },
+  "01134b85e29d540a656b": {
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "01134b85e29d540a656b.mp3"
+  },
+  "41dbb1e2bf899c134eee": {
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "41dbb1e2bf899c134eee.mp3"
+  },
+  "1841dee8e483e37ec733": {
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "1841dee8e483e37ec733.mp3"
+  },
+  "5866b2ddb619932cdc34": {
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "5866b2ddb619932cdc34.mp3"
+  },
+  "e0425b758bebc977f60e": {
+    "text": "[shouting across the street, playful] ¡Champedrooo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "e0425b758bebc977f60e.mp3"
   }
 }

@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "gasbarri",
+ "entry": {
+  "file": "voz_gasbarri_pana1_1.mp3",
+  "duration": 1.182,
+  "gain": 1.0,
+  "variants": [
+   "voz_gasbarri_pana1_1.mp3",
+   "voz_gasbarri_pana2_2.mp3",
+   "voz_gasbarri_pana3_3.mp3"
+  ],
+  "durations": [
+   1.182,
+   1.139,
+   1.483
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Llamen a Gasbarri!",
+  "event": "gasbarri"
+ }
+}

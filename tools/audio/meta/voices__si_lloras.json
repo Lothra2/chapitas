@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "si_lloras",
+ "entry": {
+  "file": "voz_si_lloras_pana1_1.mp3",
+  "duration": 1.934,
+  "gain": 1.0,
+  "variants": [
+   "voz_si_lloras_pana1_1.mp3",
+   "voz_si_lloras_pana2_2.mp3",
+   "voz_si_lloras_pana3_3.mp3"
+  ],
+  "durations": [
+   1.934,
+   1.671,
+   2.177
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Si tú lloras, yo lloro!",
+  "event": "si_lloras"
+ }
+}

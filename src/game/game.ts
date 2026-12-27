@@ -150,17 +150,21 @@ export class Game {
     private settings: Settings,
   ) {
     ui.onPause = () => this.pause();
-    ui.onAnyTap = () => {
-      audio.unlock();
-      if (this.repe && !this.paused) this.finRepe();
+    ui.onAnyTap = (suelto) => {
+      audio.unlock(suelto);
+      if (!suelto && this.repe && !this.paused) this.finRepe();
     };
     ui.onSound = (n) => audio.sfx(n);
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.phase !== 'menu' && this.phase !== 'final' && this.mode !== 'online') this.pause();
-      audio.suspend(document.hidden);
-    });
+    const seFue = (fuera: boolean): void => {
+      if (fuera && this.phase !== 'menu' && this.phase !== 'final' && this.mode !== 'online') this.pause();
+      if (fuera) audio.salir();
+      else audio.volver();
+    };
+    document.addEventListener('visibilitychange', () => seFue(document.hidden));
+    window.addEventListener('pagehide', () => seFue(true));
+    window.addEventListener('pageshow', () => seFue(document.hidden));
     this.montaMundo(world);
     this.applyVolumes();
   }
@@ -269,9 +273,9 @@ export class Game {
     if (this.clock < this.charlaEn) return;
     this.charlaEn = this.clock + 9 + Math.random() * 8;
     const m = this.match;
-    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria'], this.batTeam, 0.8);
-    else if (m.strikes === 2) this.shout(['dale', 'tomate_otra', 'casi'], this.fldTeam, 0.8);
-    else this.shout(['batea', 'dale', 'fria'], this.batTeam, 0.8);
+    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria', 'parroquia'], this.batTeam, 0.8);
+    else if (m.strikes === 2) this.shout(['dale', 'tomate_otra', 'canoa'], this.fldTeam, 0.8);
+    else this.shout(['batea', 'dale', 'fria', 'champedro'], this.batTeam, 0.8);
   }
 
   /** De que lado de la pantalla queda un punto del mundo. */
@@ -363,7 +367,7 @@ export class Game {
       this.settings,
       (s) => this.guardaAjustes(s),
       () => this.ui.closeSheet(),
-      `${this.gfx.info.name} · calidad ${this.gfx.tier.label}`,
+      this.ficha(),
     );
   }
 
@@ -394,7 +398,7 @@ export class Game {
     }
     this.audio.preload(
       ['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga'],
-      ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo'],
+      ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo', 'champedro', 'guille', 'si_lloras', 'gasbarri'],
       ['sting_playball', 'sting_hit', 'sting_out', 'sting_ponche', 'sting_jonron'],
     );
     this.mode = mode;
@@ -432,7 +436,7 @@ export class Game {
     // El redoble cae en 2.4 s: ahi entran el letrero, la voz y la camara.
     this.audio.sting('sting_playball');
     this.ui.callout(this.teams[0].name, 'contra ' + this.teams[1].name, 2100);
-    this.at(0.7, () => this.shout(['epa_chamo'], 1));
+    this.at(0.7, () => this.shout(['epa_chamo', 'champedro'], 1));
     this.at(2.4, () => {
       this.ui.banner('¡Play ball!', { size: 'grande', ms: 1500 });
       this.voice('play', 'narrador');
@@ -491,7 +495,7 @@ export class Game {
     this.ui.callout('Al bate: ' + who.name, this.teams[bat].short, 2000);
     if (/goleo/i.test(who.name)) this.shout(['llego_goleo'], bat);
     else if (/gian/i.test(who.name)) this.shout(['viene_gian'], bat);
-    else if (entrada) this.shout(['epa_chamo', 'dale', 'batea'], bat);
+    else if (entrada) this.shout(['epa_chamo', 'champedro', 'dale', 'batea'], bat);
   }
 
   private shotForView(): Shot {
@@ -957,7 +961,7 @@ export class Game {
         if (!demo) this.shout(['atrapada', 'mio'], this.fldTeam);
         break;
       case 'se_cayo':
-        if (!demo) this.shout(['error', 'casi'], this.batTeam);
+        if (!demo) this.shout(['error', 'casi', 'guille'], this.batTeam);
         break;
       case 'fildeada':
         this.audio.sfx('fildeada', { gain: g * 0.6, pan: this.lado(e.p ?? sim.chapa.p) });
@@ -1090,7 +1094,9 @@ export class Game {
           this.audio.sting('sting_ponche');
           pitcherDo('celebra', una<Gesto>('burla', 'risa'), null, 'taunt');
           batterDo('react_ponche_bat', 'pena', 'mano', o.type === 'strike_abanicado' ? 0.35 : 0.1);
-          this.at(0.9, () => this.shout(['tomate_otra', 'chupalo', 'burla_bate'], fld));
+          // Cada ponche tiene su chiste: el que se quedo mirando, el que se volteo tirandole duro.
+          const chiste = o.type === 'strike_cantado' ? ['canoa', 'canoa', 'si_lloras', 'chupalo'] : sim.swing?.power ? ['guille', 'guille', 'si_lloras', 'burla_bate'] : ['tomate_otra', 'chupalo', 'burla_bate', 'si_lloras', 'guille'];
+          this.at(0.9, () => this.shout(chiste, fld));
           this.at(1.5, () => this.palmas(5));
           fieldDo('cheer', 'bien');
           benchDo('lament', 'mal');
@@ -1137,6 +1143,7 @@ export class Game {
         this.ui.banner('¡Golpeado!', { kind: goodFor(bat), size: 'chico', sub: 'toma tu base', ms: 1500 });
         pitcherDo('lamenta', 'pena', null, 'lament');
         batterDo('complain', 'rabia', 'mano', 0);
+        this.at(0.5, () => this.shout(['gasbarri'], bat));
         hold = 2.0;
         break;
       }
@@ -1147,7 +1154,7 @@ export class Game {
         this.ui.banner('¡Out!', { kind: goodFor(fld), sub, ms: 1500 });
         this.voice('out', 'narrador');
         if (o.type === 'out_rolin' && !o.corta) this.at(0.75, () => this.shout(['rolin'], fld));
-        else if (o.type === 'out_techo') this.at(0.75, () => this.shout(['chupalo', 'burla_bate', 'casi'], fld));
+        else if (o.type === 'out_techo') this.at(0.75, () => this.shout(['gasbarri', 'chupalo', 'burla_bate', 'casi'], fld));
         this.audio.sting('sting_out', 0.8);
         pitcherDo('celebra', una<Gesto>('sonrisa', 'risa'), null, 'cheer');
         batterDo('react_ponche_bat', 'rabia');
@@ -1162,7 +1169,7 @@ export class Game {
         this.ui.banner(word, { kind: goodFor(bat), sub, ms: 1700 });
         this.voice(o.bases === 1 ? (Math.random() < 0.35 ? 'quieto' : 'hit') : o.bases === 2 ? 'doble' : 'triple', 'narrador');
         if (o.carro) this.at(0.6, () => this.voice('carro'));
-        else if (o.bases > 1) this.at(0.8, () => this.shout(['epa_chamo', 'batazo', 'chupalo'], bat));
+        else if (o.bases > 1) this.at(0.8, () => this.shout(['epa_chamo', 'champedro', 'batazo', 'chupalo'], bat));
         this.palmas(3 + o.bases * 2, 0.5);
         this.audio.sting('sting_hit', 0.8);
         pitcherDo(o.bases > 1 ? 'lamenta' : 'rodillas', 'rabia', 'no', o.bases > 1 ? 'lament' : 'complain');
@@ -1175,7 +1182,7 @@ export class Game {
         this.ui.banner('¡Jonrón!', { kind: goodFor(bat), size: 'grande', sub: canto ?? (o.metros ? `${Math.round(o.metros)} metros` : 'la botó'), ms: 2600 });
         this.voice('jonron', 'narrador');
         this.at(0.8, () => this.shout(['la_boto'], bat));
-        this.at(2.0, () => this.shout(['chupalo', 'epa_chamo', 'tomate_otra'], bat));
+        this.at(2.0, () => this.shout(['chupalo', 'champedro', 'si_lloras', 'gasbarri', 'tomate_otra'], bat));
         this.palmas(12, 0.9);
         this.audio.sting('sting_jonron');
         pitcherDo('lamenta', 'pena', null, 'lament');
@@ -1196,8 +1203,9 @@ export class Game {
         this.voice('carrera', 'narrador');
       });
     }
+    if (wasView === 'batter' && this.mode !== 'demo' && ['strike_cantado', 'strike_abanicado', 'bola', 'golpeado'].includes(o.type) && !has('ponche')) w.cam.go(SHOTS.bateadorCara, 0.55);
     // El que bateaba ve despues que pitcheo era.
-    if (wasView === 'batter' && this.mode !== 'demo') this.ui.callout('Era ' + def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 1900);
+    if (wasView === 'batter' && this.mode !== 'demo') this.ui.callout('Era ' + def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 1900, true);
     // Un jonron se vuelve a ver, siempre.
     const cierre = (fn: () => void) => (o.type === 'jonron' ? () => this.repite(fn) : fn);
     if (has('fin')) {
@@ -1215,7 +1223,7 @@ export class Game {
         // Entre innings se oye el carro con la changa puesta.
         void this.audio.music(null, 0.9);
         void this.audio.radio(true);
-        this.at(1.5, () => this.shout(['fria', 'tomate_otra', 'dale'], bat));
+        this.at(1.5, () => this.shout(['parroquia', 'cancha_honor', 'fria', 'tomate_otra'], bat));
       });
       hold += 3.4;
     }
@@ -1352,7 +1360,8 @@ export class Game {
     this.audio.sting(perdi ? 'sting_derrota' : 'sting_victoria');
     this.voice('fin', 'narrador');
     this.palmas(14, 0.6);
-    this.at(1.6, () => this.shout(['epa_chamo', 'chupalo', 'tomate_otra'], gana));
+    this.at(1.6, () => this.shout(['epa_chamo', 'champedro', 'chupalo', 'si_lloras'], gana));
+    this.at(4.4, () => this.phase === 'final' && this.shout(['parroquia', 'cancha_honor'], gana));
     this.at(6.5, () => this.phase === 'final' && void this.audio.radio(true));
     // Corte a la calle: los que ganaron la agarran para ellos.
     w.cam.stopTrack();
@@ -1418,7 +1427,7 @@ export class Game {
             this.ui.closeSheet();
             this.pause();
           },
-          `${this.gfx.info.name} · calidad ${this.gfx.tier.label}`,
+          this.ficha(),
         ),
       onHow: () =>
         this.ui.how(() => {
@@ -1427,6 +1436,13 @@ export class Game {
           this.pause();
         }),
     });
+  }
+
+  /** Con que se esta dibujando y a que paso: sirve para saber que le pesa a cada equipo. */
+  private ficha(): string {
+    const { info, tier, pixelSize, medida } = this.gfx;
+    const como = info.webgpu ? 'WebGPU' : 'WebGL2';
+    return `${como} · ${tier.label} · ${pixelSize[0]}×${pixelSize[1]} · ${Math.round(1000 / medida.cuadro)} cps · ${medida.cpu.toFixed(1)} ms`;
   }
 
   private resume(): void {

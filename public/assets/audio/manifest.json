@@ -699,6 +699,52 @@
       "text": "¡Cambio!",
       "event": "cambio"
     },
+    "cancha_honor": {
+      "file": "voz_cancha_honor_pana1_1.mp3",
+      "duration": 1.556,
+      "gain": 1.0,
+      "variants": [
+        "voz_cancha_honor_pana1_1.mp3",
+        "voz_cancha_honor_pana2_2.mp3",
+        "voz_cancha_honor_pana3_3.mp3"
+      ],
+      "durations": [
+        1.556,
+        1.428,
+        1.645
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Vamos pa' Cancha de Honor!",
+      "event": "cancha_honor"
+    },
+    "canoa": {
+      "file": "voz_canoa_pana1_1.mp3",
+      "duration": 1.335,
+      "gain": 1.0,
+      "variants": [
+        "voz_canoa_pana1_1.mp3",
+        "voz_canoa_pana2_2.mp3",
+        "voz_canoa_pana3_3.mp3"
+      ],
+      "durations": [
+        1.335,
+        1.302,
+        1.37
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¿Se te moja la canoa?",
+      "event": "canoa"
+    },
     "carrera": {
       "file": "voz_carrera_narrador_1.mp3",
       "duration": 0.92,
@@ -758,6 +804,29 @@
       "speaker": "pana2",
       "text": "¡Uy, por un pelo!",
       "event": "casi"
+    },
+    "champedro": {
+      "file": "voz_champedro_pana1_1.mp3",
+      "duration": 1.118,
+      "gain": 1.0,
+      "variants": [
+        "voz_champedro_pana1_1.mp3",
+        "voz_champedro_pana2_2.mp3",
+        "voz_champedro_pana3_3.mp3"
+      ],
+      "durations": [
+        1.118,
+        1.332,
+        1.45
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Champedroooo!",
+      "event": "champedro"
     },
     "chupalo": {
       "file": "voz_chupalo_pana1_1.mp3",
@@ -925,6 +994,52 @@
       "text": "¡Pásame una fría!",
       "event": "fria"
     },
+    "gasbarri": {
+      "file": "voz_gasbarri_pana1_1.mp3",
+      "duration": 1.182,
+      "gain": 1.0,
+      "variants": [
+        "voz_gasbarri_pana1_1.mp3",
+        "voz_gasbarri_pana2_2.mp3",
+        "voz_gasbarri_pana3_3.mp3"
+      ],
+      "durations": [
+        1.182,
+        1.139,
+        1.483
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Llamen a Gasbarri!",
+      "event": "gasbarri"
+    },
+    "guille": {
+      "file": "voz_guille_pana1_1.mp3",
+      "duration": 1.337,
+      "gain": 1.0,
+      "variants": [
+        "voz_guille_pana1_1.mp3",
+        "voz_guille_pana2_2.mp3",
+        "voz_guille_pana3_3.mp3"
+      ],
+      "durations": [
+        1.337,
+        1.289,
+        1.472
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Se volteó Guille!",
+      "event": "guille"
+    },
     "hit": {
       "file": "voz_hit_narrador_1.mp3",
       "duration": 0.481,
@@ -1047,6 +1162,29 @@
       "speaker": "narrador",
       "text": "¡Out!",
       "event": "out"
+    },
+    "parroquia": {
+      "file": "voz_parroquia_pana1_1.mp3",
+      "duration": 1.923,
+      "gain": 1.0,
+      "variants": [
+        "voz_parroquia_pana1_1.mp3",
+        "voz_parroquia_pana2_2.mp3",
+        "voz_parroquia_pana3_3.mp3"
+      ],
+      "durations": [
+        1.923,
+        1.825,
+        1.956
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Vamos a tomar tranqui a la Parroquia!",
+      "event": "parroquia"
     },
     "pitch_camionetica": {
       "file": "voz_pitch_camionetica_narrador_1.mp3",
@@ -1184,23 +1322,6 @@
       "text": "¡El Pelícano de Nieto!",
       "event": "pitch_pelicano"
     },
-    "pitch_polequeria": {
-      "file": "voz_pitch_polequeria_narrador_1.mp3",
-      "duration": 1.465,
-      "gain": 1.0,
-      "variants": [
-        "voz_pitch_polequeria_narrador_1.mp3"
-      ],
-      "durations": [
-        1.465
-      ],
-      "speakers": [
-        "narrador"
-      ],
-      "speaker": "narrador",
-      "text": "¡El Polequería!",
-      "event": "pitch_polequeria"
-    },
     "pitch_polinizame": {
       "file": "voz_pitch_polinizame_narrador_1.mp3",
       "duration": 1.269,
@@ -1217,6 +1338,23 @@
       "speaker": "narrador",
       "text": "¡Polinízame!",
       "event": "pitch_polinizame"
+    },
+    "pitch_polqueria": {
+      "file": "voz_pitch_polqueria_narrador_1.mp3",
+      "duration": 1.563,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_polqueria_narrador_1.mp3"
+      ],
+      "durations": [
+        1.563
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡El Polquería!",
+      "event": "pitch_polqueria"
     },
     "pitch_ponsigue": {
       "file": "voz_pitch_ponsigue_narrador_1.mp3",
@@ -1365,6 +1503,29 @@
       "speaker": "pana1",
       "text": "¡Rolin!",
       "event": "rolin"
+    },
+    "si_lloras": {
+      "file": "voz_si_lloras_pana1_1.mp3",
+      "duration": 1.934,
+      "gain": 1.0,
+      "variants": [
+        "voz_si_lloras_pana1_1.mp3",
+        "voz_si_lloras_pana2_2.mp3",
+        "voz_si_lloras_pana3_3.mp3"
+      ],
+      "durations": [
+        1.934,
+        1.671,
+        2.177
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Si tú lloras, yo lloro!",
+      "event": "si_lloras"
     },
     "strike": {
       "file": "voz_strike_narrador_1.mp3",

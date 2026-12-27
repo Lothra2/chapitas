@@ -72,7 +72,7 @@ const GESTO: Record<string, Gesto> = {
   lenadora: { brazo: 58, alza: 1.06 },
   sifrino: { ritmo: 0.92, pausa: 0.2, alza: 1.1 },
   ponsigue: { ritmo: 1.05 },
-  polequeria: { ritmo: 0.95, brazo: 30 },
+  polqueria: { ritmo: 0.95, brazo: 30 },
   mango: { ritmo: 0.95 },
   polinizame: { brazo: 24 },
   flamenco: { pausa: 0.42, zapateo: 2 },

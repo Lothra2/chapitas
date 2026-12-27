@@ -62,6 +62,16 @@ interface Canal {
 
 type Lane = 'narrador' | 'gente';
 
+/** Algo que suena en bucle, con lo que hace falta para saber por donde va. */
+interface Sonando {
+  name: string;
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+  /** Instante del contexto en que arranco y desde que segundo del archivo. */
+  t0: number;
+  desde: number;
+}
+
 /** Donde esta el golpe dentro de cada archivo, para que caiga a tiempo. */
 const PICO: Record<string, number> = { swing: 0.11, swing_fuerte: 0.15, lanzamiento: 0.09 };
 /** Tramo util de los que empiezan callados. */
@@ -81,6 +91,8 @@ export class AudioEngine {
   private base = '';
   private man: Manifest = { music: {}, sfx: {}, voices: {}, ambience: {} };
   private buffers = new Map<string, Promise<AudioBuffer | null>>();
+  /** Los que todavia se estan bajando o decodificando. */
+  private enCamino = new Set<string>();
   private master!: GainNode;
   private musicBus!: GainNode;
   private musicDuck!: GainNode;
@@ -97,12 +109,18 @@ export class AudioEngine {
   private bags = new Map<string, number[]>();
   private voiceIndex = new Map<string, VoiceItem[]>();
   private lanes!: Record<Lane, Canal>;
-  private curMusic: { name: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private curMusic: Sonando | null = null;
   private wantMusic: string | null = null;
-  private curAmb: { name: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private curAmb: Sonando | null = null;
   private wantAmb: string | null = null;
-  private curRadio: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private curRadio: Sonando | null = null;
   private wantRadio = false;
+  /** El jugador se fue a otra cosa: aqui no suena nada. */
+  private fuera = false;
+  /** El aparato de sonido quedo muerto. El proximo toque arma uno nuevo. */
+  private muerto = false;
+  /** Para vigilar que el reloj del sonido camine de verdad. */
+  private reloj = { t: -1, ms: 0, reintento: 0 };
   private duckHasta = 0;
   private duckNivel = 1;
   private tensionV = 0;
@@ -125,7 +143,7 @@ export class AudioEngine {
     }
     this.indexVoices();
     // En la pagina publicada los sonidos cortos vienen juntos: baja uno solo y ya estan todos.
-    if (empacado) this.banco = fetch(this.base + 'cortos.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (empacado) this.banco = fetch(this.base + 'cortos.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     this.ready = true;
   }
 
@@ -144,21 +162,15 @@ export class AudioEngine {
     }
   }
 
-  /** Hay que llamarlo desde un toque: el navegador no deja sonar antes. */
-  unlock(): void {
+  /**
+   * Hay que llamarlo desde un toque: el navegador no deja sonar antes. `firme`
+   * dice que el toque ya se solto. En iPhone solo ese cuenta como permiso, el de
+   * apoyar el dedo no, y por eso al volver de otra app no arrancaba nada.
+   */
+  unlock(firme = true): void {
     try {
-      if (!this.ctx) {
-        const AC = window.AudioContext ?? (window as any).webkitAudioContext;
-        if (!AC) return;
-        // En iPhone, que suene aunque este en silencio: el volumen se baja en ajustes.
-        try {
-          const ses = (navigator as any).audioSession;
-          if (ses) ses.type = 'playback';
-        } catch {
-          /* solo Safari lo tiene */
-        }
-        this.armar(new AC({ latencyHint: 'interactive' }));
-      }
+      if (!this.ctx) this.armar(this.nuevo()!);
+      else if (this.muerto && firme) this.renace();
       const ctx = this.ctx!;
       if (ctx.state !== 'running') void ctx.resume().catch(() => {});
       this.unlocked = true;
@@ -170,6 +182,97 @@ export class AudioEngine {
       if (this.wantAmb && !this.curAmb) void this.ambience(this.wantAmb);
     } catch {
       /* nada */
+    }
+  }
+
+  private nuevo(): AudioContext | null {
+    const AC = window.AudioContext ?? (window as any).webkitAudioContext;
+    if (!AC) return null;
+    // En iPhone, que suene aunque este en silencio: el volumen se baja en ajustes.
+    try {
+      const ses = (navigator as any).audioSession;
+      if (ses) ses.type = 'playback';
+    } catch {
+      /* solo Safari lo tiene */
+    }
+    return new AC({ latencyHint: 'interactive' });
+  }
+
+  /**
+   * El telefono le quito el sonido a la pagina (otra app, una llamada, la pantalla
+   * apagada) y ese aparato no siempre revive. Se arma otro y todo sigue por donde
+   * iba. Los audios ya decodificados sirven igual.
+   */
+  private renace(): void {
+    const viejo = this.ctx;
+    const otro = this.nuevo();
+    if (!viejo || !otro) return;
+    const m = this.curMusic;
+    const a = this.curAmb;
+    const r = this.curRadio;
+    const pos = { m: m ? this.vaPor(m) : 0, a: a ? this.vaPor(a) : 0, r: r ? this.vaPor(r) : 0 };
+    const music = m?.name ?? this.wantMusic;
+    this.curMusic = this.curAmb = this.curRadio = null;
+    this.wantMusic = null;
+    for (const c of [this.lanes.narrador, this.lanes.gente]) for (const p of c.cola.splice(0)) p.resolve(null);
+    // Lo que el aparato viejo tenia a medio decodificar puede no llegar nunca.
+    for (const f of this.enCamino) this.buffers.delete(f);
+    this.enCamino.clear();
+    this.duckHasta = 0;
+    this.speaker = '';
+    this.armar(otro);
+    this.muerto = false;
+    this.musicFilter.frequency.value = 20000 * Math.pow(0.03, this.tensionV);
+    void viejo.close().catch(() => {});
+    if (music) void this.music(music, 0.5, pos.m);
+    if (this.wantAmb) void this.ambience(this.wantAmb, 1, pos.a);
+    if (this.wantRadio) void this.radio(true, 0.8, pos.r);
+  }
+
+  /** Por que segundo del archivo va algo que suena en bucle. */
+  private vaPor(s: Sonando): number {
+    const t = s.desde + Math.max(0, this.ctx!.currentTime - s.t0);
+    const a = s.src.loopStart;
+    const b = s.src.loopEnd || s.src.buffer?.duration || 0;
+    return b > a && t > b ? a + ((t - a) % (b - a)) : t;
+  }
+
+  /** Se fue a otra app o apago la pantalla. */
+  salir(): void {
+    if (this.fuera) return;
+    this.fuera = true;
+    void this.ctx?.suspend().catch(() => {});
+  }
+
+  /** Volvio. Se intenta seguir de una vez, y si el telefono no deja, el proximo toque lo arregla. */
+  volver(): void {
+    if (!this.fuera) return;
+    this.fuera = false;
+    if (!this.ctx) return;
+    // En Apple el aparato viejo puede decir que suena y estar mudo: mejor uno nuevo.
+    this.muerto = this.apple;
+    this.reloj = { t: -1, ms: performance.now(), reintento: performance.now() };
+    void this.ctx.resume().catch(() => {});
+  }
+
+  private readonly apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+  /** El reloj del sonido tiene que caminar. Si se para, algo le quito el aparato a la pagina. */
+  private vigila(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.fuera) return;
+    const ms = performance.now();
+    const r = this.reloj;
+    if (ctx.currentTime !== r.t) {
+      r.t = ctx.currentTime;
+      r.ms = ms;
+      return;
+    }
+    if (ms - r.ms < 900) return;
+    this.muerto = true;
+    if (ms - r.reintento > 1500) {
+      r.reintento = ms;
+      void ctx.resume().catch(() => {});
     }
   }
 
@@ -278,12 +381,6 @@ export class AudioEngine {
     return buf;
   }
 
-  suspend(on: boolean): void {
-    if (!this.ctx) return;
-    if (on) void this.ctx.suspend().catch(() => {});
-    else void this.ctx.resume().catch(() => {});
-  }
-
   setVolumes(music: number, sfx: number, voices: number): void {
     this.vol = { music, sfx, voices };
     this.applyVolumes();
@@ -319,7 +416,10 @@ export class AudioEngine {
         }
       })();
       this.buffers.set(file, p);
+      this.enCamino.add(file);
       void p.then((b) => {
+        if (this.buffers.get(file) !== p) return;
+        this.enCamino.delete(file);
         // Un fallo de red no condena el sonido para siempre.
         if (!b) this.buffers.delete(file);
       });
@@ -386,7 +486,7 @@ export class AudioEngine {
     const when = ctx.currentTime + (o.delay ?? 0);
     const wet = o.wet ?? ECO.find(([re]) => re.test(name))?.[1] ?? 0.2;
     void this.load(file).then((buf) => {
-      if (!buf || !this.ctx) return;
+      if (!buf || this.ctx !== ctx) return;
       // Si tardo en bajar y ya paso el momento, mejor callado que tarde.
       const atraso = ctx.currentTime - when;
       if (atraso > 0.18) return;
@@ -455,12 +555,12 @@ export class AudioEngine {
     lane.andando = true;
     const ctx = this.ctx!;
     const gente = lane === this.lanes.gente;
-    while (lane.cola.length) {
+    while (lane.cola.length && this.ctx === ctx) {
       const it = lane.cola.shift()!;
       const buf = await this.load(it.take.file);
       const wait = lane.hasta - ctx.currentTime;
       if (wait > 0) await new Promise((r) => setTimeout(r, wait * 1000));
-      if (!buf || ctx.currentTime > it.vence) {
+      if (!buf || this.ctx !== ctx || ctx.currentTime > it.vence) {
         it.resolve(null);
         continue;
       }
@@ -484,7 +584,7 @@ export class AudioEngine {
   }
 
   /** Cambia la musica con fundido. null la apaga. */
-  async music(name: string | null, fade = 1.2): Promise<void> {
+  async music(name: string | null, fade = 1.2, desde?: number): Promise<void> {
     const ctx = this.ctx;
     if (!ctx) {
       this.wantMusic = name;
@@ -507,18 +607,17 @@ export class AudioEngine {
     const e = this.man.music[name];
     if (!e?.file) return;
     const buf = await this.load(e.file);
-    if (this.wantMusic !== name || this.curMusic) return;
+    if (this.ctx !== ctx || this.wantMusic !== name || this.curMusic) return;
     if (!buf) {
       // No llego: que se pueda volver a pedir.
       this.wantMusic = null;
       return;
     }
-    const [src, g] = this.bucle(buf, e, this.musicBus);
-    g.gain.setTargetAtTime(e.gain ?? 1, ctx.currentTime, Math.max(0.01, fade / 3));
-    this.curMusic = { name, src, gain: g };
+    this.curMusic = this.bucle(name, buf, e, this.musicBus, desde);
+    this.curMusic.gain.gain.setTargetAtTime(e.gain ?? 1, ctx.currentTime, Math.max(0.01, fade / 3));
   }
 
-  private bucle(buf: AudioBuffer, e: Entry, bus: AudioNode): [AudioBufferSourceNode, GainNode] {
+  private bucle(name: string, buf: AudioBuffer, e: Entry, bus: AudioNode, desde?: number): Sonando {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -530,8 +629,10 @@ export class AudioEngine {
     const g = ctx.createGain();
     g.gain.value = 0;
     src.connect(g).connect(bus);
-    src.start(ctx.currentTime, e.loop ? e.loop.start : 0);
-    return [src, g];
+    const t0 = ctx.currentTime;
+    const pos = desde && desde < buf.duration ? desde : (e.loop?.start ?? 0);
+    src.start(t0, pos);
+    return { name, src, gain: g, t0, desde: pos };
   }
 
   private parar(src: AudioBufferSourceNode, ms: number): void {
@@ -545,7 +646,7 @@ export class AudioEngine {
   }
 
   /** El carro con la changa puesta: se oye entre innings y al final. */
-  async radio(on: boolean, gain = 0.8): Promise<void> {
+  async radio(on: boolean, gain = 0.8, desde?: number): Promise<void> {
     const ctx = this.ctx;
     this.wantRadio = on;
     if (!ctx) return;
@@ -562,10 +663,9 @@ export class AudioEngine {
     }
     if (this.curRadio || !e?.file) return;
     const buf = await this.load(e.file);
-    if (!buf || !this.wantRadio || this.curRadio) return;
-    const [src, g] = this.bucle(buf, e, this.radioBus);
-    g.gain.setTargetAtTime((e.gain ?? 1) * gain, ctx.currentTime, 0.4);
-    this.curRadio = { src, gain: g };
+    if (!buf || this.ctx !== ctx || !this.wantRadio || this.curRadio) return;
+    this.curRadio = this.bucle('radio_changa', buf, e, this.radioBus, desde);
+    this.curRadio.gain.gain.setTargetAtTime((e.gain ?? 1) * gain, ctx.currentTime, 0.4);
   }
 
   /** Un golpe musical corto por encima de todo. */
@@ -575,7 +675,7 @@ export class AudioEngine {
     if (!ctx || !e?.file) return;
     const pedido = ctx.currentTime;
     void this.load(e.file).then((buf) => {
-      if (!buf || ctx.currentTime - pedido > 0.5) return;
+      if (!buf || this.ctx !== ctx || ctx.currentTime - pedido > 0.5) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
       const g = ctx.createGain();
@@ -595,7 +695,7 @@ export class AudioEngine {
     this.musicFilter.frequency.setTargetAtTime(f, t, 0.18);
   }
 
-  async ambience(name: string | null, gain = 1): Promise<void> {
+  async ambience(name: string | null, gain = 1, desde?: number): Promise<void> {
     const ctx = this.ctx;
     this.wantAmb = name;
     if (!ctx) return;
@@ -609,10 +709,9 @@ export class AudioEngine {
     const e = this.man.ambience[name];
     if (!e?.file) return;
     const buf = await this.load(e.file);
-    if (!buf || this.curAmb || this.wantAmb !== name) return;
-    const [src, g] = this.bucle(buf, e, this.ambBus);
-    g.gain.setTargetAtTime((e.gain ?? 1) * gain, ctx.currentTime, 0.8);
-    this.curAmb = { name, src, gain: g };
+    if (!buf || this.ctx !== ctx || this.curAmb || this.wantAmb !== name) return;
+    this.curAmb = this.bucle(name, buf, e, this.ambBus, desde);
+    this.curAmb.gain.gain.setTargetAtTime((e.gain ?? 1) * gain, ctx.currentTime, 0.8);
   }
 
   /** De que lado de la pantalla esta el que grita, y el carro del radio. */
@@ -626,6 +725,7 @@ export class AudioEngine {
 
   /** Se llama una vez por cuadro: mide la voz para mover bocas. */
   update(): void {
+    this.vigila();
     if (!this.ctx || !this.analyser) {
       this.level = 0;
       return;

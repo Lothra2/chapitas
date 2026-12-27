@@ -11,6 +11,8 @@ export class Loop {
   private raf = 0;
   fps = 60;
   frameMs = 16;
+  /** Lo que duro este cuadro, sin suavizar. */
+  crudo = 16;
 
   constructor(private hooks: LoopHooks) {
     this.tick = this.tick.bind(this);
@@ -37,6 +39,7 @@ export class Loop {
     let dt = (now - this.last) / 1000;
     this.last = now;
     if (dt <= 0) return;
+    this.crudo = dt * 1000;
     this.frameMs += (dt * 1000 - this.frameMs) * 0.05;
     this.fps = 1000 / this.frameMs;
     if (dt > 0.1) dt = 0.1;
