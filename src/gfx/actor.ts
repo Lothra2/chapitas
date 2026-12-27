@@ -11,7 +11,7 @@ import { vistePiel } from './piel';
 import { bota } from './memoria';
 import { ArmGoal, FrenoMano, Hand, HandPose, Muneca, abreCodo, elbowAt, freeGoal, giroMano, gripGoal, leeMuneca, measureHand, mezclaMuneca, mideMuneca, moveArm, muneca, ponMuneca, poseFingers, reposo, setSlope, sigueCodo } from './grip';
 import { BatterRig } from './batter';
-import { Contorno, Zona, perfiles } from './contorno';
+import { Contorno, FLOJO, Zona, perfiles } from './contorno';
 import { Cuidado, Pecho, afloja } from './anatomia';
 import type { Contacto } from './contacto';
 import { PitcherRig } from './pitcher';
@@ -909,6 +909,11 @@ export class Actor {
   }
 
   // -------------------------------------------------------------- por cuadro
+
+  /** A cuantos metros esta la camara: de lejos la ropa se mide con menos cuidado. */
+  desde(d: number): void {
+    this.contorno.flojo = d < 4 ? FLOJO : d < 8 ? 0.007 : 0.014;
+  }
 
   update(dt: number, grid: ProbeGrid): void {
     const sdt = dt * this.timeScale;

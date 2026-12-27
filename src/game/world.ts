@@ -939,6 +939,7 @@ export class World {
       const main = a === this.pitcher || a === this.batter || this.fielders.includes(a);
       a.timeScale = main ? simScale : 1;
       a.face.talk = a === talker ? voiceLevel : 0;
+      a.desde(a.root.position.distanceTo(this.gfx.camera.position));
       a.update(dt, this.stage.probes);
     }
     this.attach(sdt, dt);

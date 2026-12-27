@@ -3,7 +3,8 @@
 // Alrededor de cada hueso se mide hasta donde llega la piel (con ropa, pelo y gorra)
 // en cada direccion. Donde la piel va pegada al hueso (cabeza, antebrazos, piernas)
 // se mide una sola vez. En el tronco y los hombros, que se deforman con cada gesto,
-// se vuelve a medir en cada cuadro sobre la piel ya deformada. Con eso se sabe si un
+// se vuelve a medir sobre la piel ya deformada cada vez que un hueso vecino la mueve
+// mas de un par de milimetros. Con eso se sabe si un
 // punto esta adentro, cuanto y por donde sale mas rapido. El palo se prueba por
 // tramos: el que se mete empuja al palo entero, que gira sobre las manos hasta quedar
 // apoyado en la ropa.
@@ -43,12 +44,19 @@ const HUESOS: Hueso[] = [
 const GIROS = 24;
 const REBANADA = 0.02;
 const TOPE = 40;
-/** Vertices por hueso que se vuelven a medir en cada cuadro. */
+/** Vertices por hueso que se vuelven a medir cuando la piel se mueve. */
 const CUANTOS = 620;
+/** Lo que se puede correr la piel desde la ultima medida, en metros, en un cuerpo que se ve de cerca. */
+export const FLOJO = 0.0025;
 
 /** Vertices con lo que cada hueso les pone, listos para deformarlos sin pasar por la malla. */
 interface Piel {
   n: number;
+  /** Los huesos que mandan aqui, y para cada vertice cuales de ellos. */
+  de: number[];
+  /** Lo que se corre la piel por metro y por radian que se mueve cada uno: su peso, y su peso por la distancia. */
+  peso: number[];
+  brazo: number[];
   hb: Uint8Array;
   w: Float32Array;
   loc: Float32Array;
@@ -171,11 +179,16 @@ export function perfiles(clave: object, bones: Record<string, THREE.Bone>, piele
       const total = piel[i].length / 20;
       const cada = Math.max(1, Math.floor(total / CUANTOS));
       const n = Math.floor(total / cada);
-      const q: Piel = { n, hb: new Uint8Array(n * 4), w: new Float32Array(n * 4), loc: new Float32Array(n * 12) };
+      const q: Piel = { n, de: [], peso: [], brazo: [], hb: new Uint8Array(n * 4), w: new Float32Array(n * 4), loc: new Float32Array(n * 12) };
       for (let j = 0; j < n; j++) {
         for (let k = 0; k < 4; k++) {
           const a = (j * cada * 4 + k) * 5;
-          q.hb[j * 4 + k] = piel[i][a];
+          const u = piel[i][a + 1];
+          if (u > 0 && !q.de.includes(piel[i][a])) q.de.push(piel[i][a]);
+          const v = Math.max(0, q.de.indexOf(piel[i][a]));
+          q.peso[v] = Math.max(q.peso[v] ?? 0, u);
+          q.brazo[v] = Math.max(q.brazo[v] ?? 0, u * Math.hypot(piel[i][a + 2], piel[i][a + 3], piel[i][a + 4]));
+          q.hb[j * 4 + k] = v;
           q.w[j * 4 + k] = piel[i][a + 1];
           for (let z = 0; z < 3; z++) q.loc[(j * 4 + k) * 3 + z] = piel[i][a + 2 + z];
         }
@@ -215,12 +228,28 @@ function llena(r: Float32Array, cuantos: number, lee: (k: number, q: [number, nu
   for (let k = 0; k < cuantos; k++) {
     const f = Math.min(n - 1, Math.round((T[k] - a) / REBANADA));
     const q = f * GIROS + giroDe(Z[k], Y[k]);
-    const d = Math.hypot(Y[k], Z[k]);
+    const d = Math.sqrt(Y[k] * Y[k] + Z[k] * Z[k]);
     if (d > r[q]) r[q] = d;
   }
   rellena(r, n);
   return [a, n];
 }
+
+/** Lo mismo que `giroDe`, sin arcotangente: el error es de una centesima de grado. */
+const rapido = (y: number, x: number): number => {
+  const ax = x < 0 ? -x : x;
+  const ay = y < 0 ? -y : y;
+  const mx = ax > ay ? ax : ay;
+  if (mx < 1e-9) return 0;
+  const q = (ax > ay ? ay : ax) / mx;
+  const s = q * q;
+  let r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * q + q;
+  if (ay > ax) r = Math.PI / 2 - r;
+  if (x < 0) r = Math.PI - r;
+  if (y < 0) r = -r;
+  const g = Math.round(r * (GIROS / (Math.PI * 2)));
+  return g < 0 ? g + GIROS : g;
+};
 
 /** Donde no cayo ningun vertice vale lo que digan los vecinos: primero alrededor, despues a lo largo. */
 function rellena(r: Float32Array, n: number): void {
@@ -276,6 +305,9 @@ interface Parte {
   k: number;
   r: Float32Array;
   medida: boolean;
+  /** Como estaban los huesos vecinos, vistos desde este, cuando se midio la piel. */
+  M: Float32Array;
+  M0: Float32Array;
   c: THREE.Vector3;
   R: number;
   /** Por que lado venia pasando el palo (en e1, e2 y a lo largo), y hace cuanto. */
@@ -302,6 +334,8 @@ const _n = V();
 const _m = V();
 
 export class Contorno {
+  /** Lo que se deja correr la piel sin volver a medirla: mas en los que estan lejos. */
+  flojo = FLOJO;
   private partes: Parte[] = [];
   private huesos: (THREE.Bone | null)[];
 
@@ -313,7 +347,8 @@ export class Contorno {
       this.partes.push({
         P, b, hijo: P.def.hijo ? bones[P.def.hijo] ?? null : null,
         o: V(), eje: V(), e1: V(), e2: V(), t0: 0, n: 0, alto: REBANADA, k: 1, r: P.piel ? new Float32Array(TOPE * GIROS) : P.r,
-        medida: false, c: V(), R: 0, l1: 0, l2: 0, l3: 0, hace: 9,
+        medida: false, M: new Float32Array(12 * (P.piel?.de.length ?? 0)), M0: new Float32Array(12 * (P.piel?.de.length ?? 0)).fill(1e6),
+        c: V(), R: 0, l1: 0, l2: 0, l3: 0, hace: 9,
       });
     }
   }
@@ -351,36 +386,82 @@ export class Contorno {
 
   /** Mide una parte sobre la piel tal como esta deformada en este momento. */
   private mide(p: Parte): void {
-    const S = p.P.piel!;
-    const { o, eje, e1, e2 } = p;
-    const { hb, w, loc } = S;
-    [p.t0, p.n] = llena(p.r, S.n, (k, q) => {
-      let x = 0;
-      let y = 0;
-      let z = 0;
-      for (let i = k * 4, f = i + 4; i < f; i++) {
-        const u = w[i];
-        if (u === 0) break;
-        const m = this.huesos[hb[i]]!.matrixWorld.elements;
-        const a = loc[i * 3];
-        const b = loc[i * 3 + 1];
-        const c = loc[i * 3 + 2];
-        x += u * (m[0] * a + m[4] * b + m[8] * c + m[12]);
-        y += u * (m[1] * a + m[5] * b + m[9] * c + m[13]);
-        z += u * (m[2] * a + m[6] * b + m[10] * c + m[14]);
-      }
-      x -= o.x;
-      y -= o.y;
-      z -= o.z;
-      q[0] = x * eje.x + y * eje.y + z * eje.z;
-      q[1] = x * e1.x + y * e1.y + z * e1.z;
-      q[2] = x * e2.x + y * e2.y + z * e2.z;
-    });
-    // Se mide con una muestra de los vertices: la tela de verdad llega un pelo mas afuera.
-    for (let i = p.n * GIROS; i-- > 0; ) p.r[i] += 0.007;
     p.k = 1;
     p.alto = REBANADA;
     p.medida = true;
+    if (!this.cambio(p)) return;
+    const { n: cuantos, hb, w, loc } = p.P.piel!;
+    const { M, r } = p;
+    let a = Infinity;
+    let z = -Infinity;
+    for (let k = 0; k < cuantos; k++) {
+      let t = 0;
+      let y = 0;
+      let x = 0;
+      for (let i = k * 4, f = i + 4; i < f; i++) {
+        const u = w[i];
+        if (u === 0) break;
+        const m = hb[i] * 12;
+        const A = loc[i * 3];
+        const B = loc[i * 3 + 1];
+        const C = loc[i * 3 + 2];
+        t += u * (M[m] * A + M[m + 1] * B + M[m + 2] * C + M[m + 3]);
+        y += u * (M[m + 4] * A + M[m + 5] * B + M[m + 6] * C + M[m + 7]);
+        x += u * (M[m + 8] * A + M[m + 9] * B + M[m + 10] * C + M[m + 11]);
+      }
+      _t[k] = t;
+      _y[k] = y;
+      _z[k] = x;
+      if (t < a) a = t;
+      if (t > z) z = t;
+    }
+    const n = clamp(Math.ceil((z - a) / REBANADA) + 1, 2, TOPE);
+    const todos = n * GIROS;
+    r.fill(0, 0, todos);
+    for (let k = 0; k < cuantos; k++) {
+      const y = _y[k];
+      const x = _z[k];
+      const f = Math.round((_t[k] - a) / REBANADA);
+      const q = (f < n ? f : n - 1) * GIROS + rapido(x, y);
+      const d = y * y + x * x;
+      if (d > r[q]) r[q] = d;
+    }
+    for (let i = 0; i < todos; i++) if (r[i] > 0) r[i] = Math.sqrt(r[i]);
+    rellena(r, n);
+    // Se mide con una muestra de los vertices: la tela de verdad llega un pelo mas afuera.
+    for (let i = 0; i < todos; i++) r[i] += 0.007;
+    p.t0 = a;
+    p.n = n;
+  }
+
+  /** Mira los huesos vecinos desde el marco de la parte y dice si alguno movio la piel desde la ultima medida. */
+  private cambio(p: Parte): boolean {
+    const { o, eje, e1, e2, M, M0 } = p;
+    const { de, peso, brazo } = p.P.piel!;
+    let movio = false;
+    for (let j = 0, i = 0; j < de.length; j++, i += 12) {
+      const m = this.huesos[de[j]]!.matrixWorld.elements;
+      const x = m[12] - o.x;
+      const y = m[13] - o.y;
+      const z = m[14] - o.z;
+      let gira = 0;
+      let corre = 0;
+      for (let f = 0; f < 3; f++) {
+        const v = f === 0 ? eje : f === 1 ? e1 : e2;
+        const q = i + f * 4;
+        for (let c = 0; c < 3; c++) {
+          const e = v.x * m[c * 4] + v.y * m[c * 4 + 1] + v.z * m[c * 4 + 2];
+          M[q + c] = e;
+          gira += (e - M0[q + c]) * (e - M0[q + c]);
+        }
+        const e = v.x * x + v.y * y + v.z * z;
+        M[q + 3] = e;
+        corre += (e - M0[q + 3]) * (e - M0[q + 3]);
+      }
+      if (Math.sqrt(corre) * peso[j] + Math.sqrt(gira / 2) * brazo[j] > this.flojo) movio = true;
+    }
+    if (movio) M0.set(M);
+    return movio;
   }
 
   /** Hasta donde llega la piel en una rebanada y hacia un lado. */
@@ -408,7 +489,7 @@ export class Contorno {
     if (ax < (la ? -radio : 0) || az < (lz ? -radio : 0)) return -Infinity;
     const y1 = _l.dot(p.e1);
     const y2 = _l.dot(p.e2);
-    let d = Math.hypot(y1, y2);
+    let d = Math.sqrt(y1 * y1 + y2 * y2);
     let u1 = d > 1e-6 ? y1 / d : 1;
     let u2 = d > 1e-6 ? y2 / d : 0;
     let R = this.radio(p, f, u1, u2);
