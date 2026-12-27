@@ -203,21 +203,12 @@ export class Cuidado {
     if (corte) {
       this.corre.copy(quiere);
       this.correV.set(0, 0, 0);
-      this.giro = giro;
-      this.giroV = 0;
     } else if (dt > 1e-5) {
       // Con peso: arranca, llega y se queda, sin un tiron de un cuadro al otro.
       const crece = quiere.length() > this.corre.length();
       muelle(this.corre, this.correV, quiere, crece ? 34 + 50 * rapido : 9, dt);
-      const falta = giro - this.giro;
-      const k = libre ? 13 : 22 + 30 * rapido;
-      const e = Math.exp(-k * dt);
-      const x0 = -Math.atan2(Math.sin(falta), Math.cos(falta));
-      const j = this.giroV + k * x0;
-      const x1 = (x0 + j * dt) * e;
-      this.giroV = (this.giroV - k * j * dt) * e;
-      this.giro += clamp(x1 - x0, -dt * (18 + 32 * rapido), dt * (18 + 32 * rapido));
     }
+    this.abre(giro, libre, rapido, dt, corte);
     if (this.corre.lengthSq() < 1e-7 && Math.abs(this.giro) < 1e-3) {
       g.w.copy(W0);
       this.hondo = 0;
@@ -232,6 +223,40 @@ export class Cuidado {
     pole.normalize().applyAxisAngle(d, this.giro);
   }
 
+  /** El codo se abre con peso hasta donde haga falta. */
+  private abre(giro: number, libre: boolean, rapido: number, dt: number, corte: boolean): void {
+    if (corte) {
+      this.giro = giro;
+      this.giroV = 0;
+    } else if (dt > 1e-5) {
+      const falta = giro - this.giro;
+      const k = libre ? 13 : 22 + 30 * rapido;
+      const e = Math.exp(-k * dt);
+      const x0 = -Math.atan2(Math.sin(falta), Math.cos(falta));
+      const j = this.giroV + k * x0;
+      const x1 = (x0 + j * dt) * e;
+      this.giroV = (this.giroV - k * j * dt) * e;
+      this.giro += clamp(x1 - x0, -dt * (18 + 32 * rapido), dt * (18 + 32 * rapido));
+    }
+  }
+
+  /** Con la mano agarrada de algo la muneca no se mueve: nada mas se abre el codo. Con dt = 0 repite lo del cuadro. */
+  codo(h: Hand, g: ArmGoal, pole: THREE.Vector3, P: Pecho, scale: number, dt: number, corte: boolean, quieto: boolean): void {
+    if (corte) this.olvida();
+    const S = h.arm.getWorldPosition(_S);
+    if (dt > 0 || corte) {
+      elbowAt(h, S, g.w, pole, scale, _E);
+      const K = V().copy(h.f).applyQuaternion(g.q).normalize().multiplyScalar(0.085 * scale).add(g.w);
+      const libre = quieto || (this.estorba(_E, g.w, K, false) < 0.002 && this.forzado(_E, S, g.w, P) < 0.004);
+      // Mas que eso le tuerce la muneca a la mano que no puede soltar.
+      this.abre(libre ? 0 : clamp(this.busca(h, S, g.w, K, pole, P, scale, 9), -0.6, 0.6), libre, 0, dt, corte);
+    }
+    if (Math.abs(this.giro) < 1e-3) return;
+    const d = _d.copy(g.w).sub(S).normalize();
+    pole.addScaledVector(d, -pole.dot(d));
+    if (pole.lengthSq() < 1e-6) return;
+    pole.normalize().applyAxisAngle(d, this.giro);
+  }
 }
 
 /** Lo que dobla una muneca hacia los lados y adelante, comodo y al tope. */

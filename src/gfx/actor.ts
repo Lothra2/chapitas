@@ -450,7 +450,7 @@ export class Actor {
   /** Por donde va la ropa de este cuerpo: el palo no puede entrar ahi. */
   private readonly contorno: Contorno;
   /** Los brazos libres, segun quien mande: que ni la mano ni el codo se metan en el cuerpo. */
-  private readonly cuida: { gente: { L: Cuidado; R: Cuidado }; pitch: { L: Cuidado; R: Cuidado }; bate: Cuidado };
+  private readonly cuida: { gente: { L: Cuidado; R: Cuidado }; pitch: { L: Cuidado; R: Cuidado }; bate: Cuidado; palo: Cuidado };
   private readonly pecho: { L: Pecho; R: Pecho };
   /** La derecha venia agarrada del palo en el cuadro anterior. */
   private junta = true;
@@ -516,7 +516,7 @@ export class Actor {
     this.hands.R = measureHand(this.bones, 'Right', PALO_R, CHAPA_R, skins);
     this.contorno = new Contorno(perfiles(asset, this.bones, skins), this.bones);
     const cuida = (): Cuidado => new Cuidado(this.contorno, TRONCO);
-    this.cuida = { gente: { L: cuida(), R: cuida() }, pitch: { L: cuida(), R: cuida() }, bate: cuida() };
+    this.cuida = { gente: { L: cuida(), R: cuida() }, pitch: { L: cuida(), R: cuida() }, bate: cuida(), palo: cuida() };
     const marco = (): Pecho => ({ fr: new THREE.Vector3(), up: new THREE.Vector3(), af: new THREE.Vector3() });
     this.pecho = { L: marco(), R: marco() };
     this.chest = this.bones['Spine2'] ?? this.bones['Spine1'] ?? null;
@@ -760,6 +760,7 @@ export class Actor {
     this.rig.recibe(this.hands, { knob: this.batKnob, dir: this.batDir, vel: this.una.vel, gira: this.una.gira }, dur, how, this.gente);
     this.gente.idle();
     this.una.on = false;
+    this.cuida.palo.olvida();
     if (this.hands.R) this.deLosHuesos(this.hands.R, this.cuida.bate, this.frenos.bate);
     this.junta = false;
     if (this.hands.L) this.palmas.L.va.copy(this.hands.L.p).applyQuaternion(this.hands.L.hand.getWorldQuaternion(_q4));
@@ -1110,6 +1111,12 @@ export class Actor {
     this.rig.elbow('L', pole);
     sigueCodo(L, P, pole);
     gripGoal(L, P, this.batDir, this.palmaEn('L', palm), pole, scale, this.goalA);
+    if (dt > 0 || this.rig.corte) {
+      this.miraPecho();
+      this.contorno.mira(TRONCO);
+    }
+    // Trayendo el palo de vuelta el codo pasa por delante, no por dentro de la barriga.
+    this.cuida.palo.codo(L, this.goalA, pole, this.pecho.L, scale, dt, this.rig.corte, this.rig.suelto);
     moveArm(L, this.goalA, pole, w, scale);
     const two = this.rig.two;
     const wrist = new THREE.Vector3();

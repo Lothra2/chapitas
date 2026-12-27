@@ -424,6 +424,12 @@ export class GenteRig extends CuerpoLibre {
     this.vx = this.vz = 0;
     this.alcance.w = this.alcance.meta = 0;
     this.brinco.t = -1;
+    // Nada de lo que hacia la ultima vez que uso este cuerpo: ni la guardia del que fildea ni el baile.
+    this.guardia = this.arrima = this.lleva = 0;
+    this.palmas.t = this.palmas.w = 0;
+    this.ladea = 1;
+    this.estirado.s.set(0, 0, 0);
+    this.estirado.q.identity();
     this.anota();
   }
 
@@ -773,12 +779,9 @@ export class GenteRig extends CuerpoLibre {
   protected follow(p: Float64Array): Tronco {
     const q = this.postura(p);
     let t = this.llevar(q, V());
-    const A = this.alcance;
-    if (A.w > 0.001) t = this.estirar(q, t);
-    else {
-      this.estirado.s.set(0, 0, 0);
-      this.estirado.q.identity();
-    }
+    const E = this.estirado;
+    // Aunque la mano ya la solto, el tronco termina de enderezarse a su paso.
+    if (this.alcance.w > 0.001 || E.s.lengthSq() > 1e-7 || Math.abs(E.q.w) < 0.999999) t = this.estirar(q, t);
     this.tronco = t;
     return t;
   }
@@ -833,10 +836,12 @@ export class GenteRig extends CuerpoLibre {
     if (!this.corte) {
       const ang = E.q.angleTo(extra);
       const prisa = this.guiada ? 4 : 1;
-      const gira = this.paso * 8.5 * prisa;
+      // Yendo por la chapa llega a tiempo; de regreso se va frenando.
+      const llega = A.meta ? 1 : 1 - Math.exp(-this.paso * 11);
+      const gira = Math.min(this.paso * 8.5 * prisa, ang * llega);
       if (ang > gira) extra.copy(E.q.clone().slerp(extra, gira / ang));
       const l = E.s.distanceTo(shift);
-      const corre = this.paso * 3 * prisa;
+      const corre = Math.min(this.paso * 3 * prisa, l * llega);
       if (l > corre) shift.copy(E.s.clone().lerp(shift, corre / l));
     }
     E.q.copy(extra);

@@ -1,7 +1,7 @@
 // Toda la interfaz: menus, marcador, letreros y controles tactiles. Es HTML
 // encima del lienzo. No guarda estado del juego: recibe datos y avisa toques.
 
-import { h, clear, tap, suelta, capSvg } from './dom';
+import { h, clear, tap, suelta, sigueDedo, capSvg } from './dom';
 import { Cortina } from './cortina';
 import { dibujo } from './recorrido';
 import type { Viewport } from '../core/viewport';
@@ -1226,11 +1226,7 @@ export class UI {
       const p = this.vp.toLocal(e.clientX, e.clientY);
       lx = p.x;
       ly = p.y;
-      try {
-        z.setPointerCapture(e.pointerId);
-      } catch {
-        /* nada */
-      }
+      sigueDedo(z, e);
     });
     z.addEventListener('pointermove', (e) => {
       const p = this.vp.toLocal(e.clientX, e.clientY);
@@ -1319,11 +1315,7 @@ export class UI {
       pull = 0;
       side = 0;
       pad.classList.add('cargando');
-      try {
-        pad.setPointerCapture(e.pointerId);
-      } catch {
-        /* nada */
-      }
+      sigueDedo(pad, e);
       o.onPadDown();
     });
     pad.addEventListener('pointermove', (e) => {
@@ -1451,7 +1443,7 @@ export class UI {
     };
     mouth.addEventListener('pointerdown', (e) => {
       point(e);
-      mouth.setPointerCapture(e.pointerId);
+      sigueDedo(mouth, e);
     });
     mouth.addEventListener('pointermove', (e) => {
       if (e.buttons || e.pointerType !== 'mouse') point(e);

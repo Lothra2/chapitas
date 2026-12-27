@@ -191,6 +191,8 @@ export abstract class Cuerpo {
   protected cabeceo = 0;
   /** Hacia donde dobla cada rodilla, girando sobre la pierna desde el frente de la cadera. */
   private rodilla = { L: 0, R: 0, hay: false };
+  /** Para donde llevaba la cara en el cuadro anterior. */
+  private readonly cara = { f: V(), hay: false };
 
   /** Hay que crearlo con el esqueleto en reposo y la raiz en el origen. */
   constructor(protected r: RigBones, canales: number) {
@@ -253,6 +255,8 @@ export abstract class Cuerpo {
     this.aten = o.aten;
     this.agacha = o.agacha;
     this.rodilla = { ...o.rodilla };
+    this.cara.f.copy(o.cara.f);
+    this.cara.hay = o.cara.hay;
     // Se lee de los huesos ya corridos: de aqui en adelante la cuenta empieza en cero.
     this.corrido.set(0, 0, 0);
   }
@@ -508,7 +512,7 @@ export abstract class Cuerpo {
     }
     // Cuello y cabeza: la cabeza sigue la chapa con la inclinacion que traia el bateador.
     if (b['Neck'] && b['Head']) {
-      const look = this.cabeza(q4(p, CH.cab), chest, lookDir);
+      const look = this.cabeza(q4(p, CH.cab), chest, lookDir, dt);
       const neckQ = chest.clone().slerp(look, 0.45).multiply(this.restQ['Neck']);
       put('Neck', neckQ, prev);
       put('Head', look.multiply(this.restQ['Head']), neckQ);
@@ -524,7 +528,7 @@ export abstract class Cuerpo {
    * mira, pero solo hasta donde da un cuello desde donde esta el pecho en ese
    * instante. Lo que quedo a la espalda no se mira: para eso hay que voltearse.
    */
-  private cabeza(cab: THREE.Quaternion, chest: THREE.Quaternion, lookDir: THREE.Vector3 | null): THREE.Quaternion {
+  private cabeza(cab: THREE.Quaternion, chest: THREE.Quaternion, lookDir: THREE.Vector3 | null, dt: number): THREE.Quaternion {
     const inv = chest.clone().invert();
     const f0 = V(0, 0, 1).applyQuaternion(cab).applyQuaternion(inv);
     // Angulos respecto al pecho: a los lados, y positivo hacia abajo.
@@ -542,7 +546,22 @@ export abstract class Cuerpo {
     }
     baja += this.cabeceo;
     if (this.agacha > 0) baja += Math.max(0, CUELLO.abajo[1] - baja) * 0.62 * this.agacha;
-    const f = V(Math.sin(lado) * Math.cos(baja), -Math.sin(baja), Math.cos(lado) * Math.cos(baja)).applyQuaternion(chest);
+    const hacia = (l: number, b: number, v: THREE.Vector3): THREE.Vector3 => v.set(Math.sin(l) * Math.cos(b), -Math.sin(b), Math.cos(l) * Math.cos(b)).applyQuaternion(chest);
+    const f = hacia(lado, baja, V());
+    // Voltear la cara toma su tiempo, aunque la chapa le pase por encima.
+    const C = this.cara;
+    const ang = C.f.angleTo(f);
+    if (C.hay && !this.corte && ang > dt * 11) {
+      const eje = V().crossVectors(C.f, f);
+      if (eje.lengthSq() > 1e-8) f.copy(C.f).applyAxisAngle(eje.normalize(), dt * 11);
+      // Si el pecho se movio mas que eso, la cabeza va con el.
+      const d = f.clone().applyQuaternion(inv);
+      const l = clamp(Math.atan2(d.x, d.z), Math.min(-CUELLO.lado[1], lado), Math.max(CUELLO.lado[1], lado));
+      const b = clamp(-Math.asin(clamp(d.y, -1, 1)), Math.min(-CUELLO.arriba[1], baja), Math.max(CUELLO.abajo[1], baja));
+      hacia(l, b, f);
+    }
+    C.f.copy(f);
+    C.hay = true;
     // La inclinacion es la de la captura, sin que la oreja llegue al hombro.
     const up = V(0, 1, 0).applyQuaternion(cab);
     const x = V().crossVectors(up, f).normalize();

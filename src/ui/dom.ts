@@ -64,6 +64,15 @@ export function suelta(el: HTMLElement, fn: () => void): HTMLElement {
   return el;
 }
 
+/** El dedo sigue siendo de este elemento aunque se salga. En un toque muy corto ya se fue. */
+export function sigueDedo(el: HTMLElement, e: PointerEvent): void {
+  try {
+    el.setPointerCapture(e.pointerId);
+  } catch {
+    /* ya lo levanto */
+  }
+}
+
 /** Icono de chapa en SVG: corona de 21 dientes. */
 export function capSvg(fill: string, ring = '#232018', inner = ''): string {
   let d = '';

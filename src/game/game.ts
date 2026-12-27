@@ -1193,6 +1193,7 @@ export class Game {
         break;
       case 'se_cayo':
         if (this.ata.viva) this.seLeFue('Se te salió de la mano');
+        if (!demo) this.audio.sfx('gente_ay', { gain: 0.45, delay: 0.1 });
         if (!demo) this.shout(['error', 'casi', 'guille'], this.batTeam);
         break;
       case 'se_fue':
@@ -1496,6 +1497,7 @@ export class Game {
         this.ui.banner('¡Golpeado!', { kind: goodFor(bat), size: 'chico', sub: 'toma tu base', ms: 1500 });
         pitcherDo('lamenta', 'pena', null, 'lament');
         batterDo('complain', 'rabia', 'mano', 0);
+        this.audio.sfx('gente_ay', { gain: 0.8, delay: 0.08 });
         this.at(0.5, () => this.shout(['gasbarri'], bat));
         hold = 2.0;
         break;
@@ -1534,7 +1536,11 @@ export class Game {
         const sub = canto ?? (o.carro ? '¡le dio al carro!' : o.metros ? `${Math.round(o.metros)} metros` : '');
         this.ui.banner(word, { kind: goodFor(bat), sub, ms: 1700 });
         this.voice(o.bases === 1 ? (Math.random() < 0.35 ? 'quieto' : 'hit') : o.bases === 2 ? 'doble' : 'triple', 'narrador');
-        if (o.carro) this.at(0.6, () => this.voice('carro'));
+        if (o.carro) {
+          // Al dueno no le hizo gracia.
+          this.at(0.6, () => this.voice('carro'));
+          for (const [t, r] of [[1.5, 1.04], [1.78, 1.04]]) this.at(t, () => this.audio.sfx('corneta', { gain: 0.42, pan: -0.3, wet: 0.3, rate: r }));
+        }
         else if (o.bases > 1) this.at(0.8, () => this.shout(['epa_chamo', 'champedro', 'batazo', 'chupalo'], bat));
         this.palmas(3 + o.bases * 2, 0.5);
         this.audio.sting('sting_hit', 0.8);
