@@ -135,6 +135,35 @@ describe('atajarla con la mano', () => {
     }
   });
 
+  it('el aro no engana: poner la mano una sola vez, a mitad de camino, es agarrarla', () => {
+    for (const mano of [DIFFICULTY.facil.mano, DIFFICULTY.normal.mano, DIFFICULTY.dificil.mano]) {
+      let n = 0;
+      for (let k = 1; n < 12 && k < 900; k++) {
+        const sim = arma(k, mano, { x: ((k * 37) % 13) / 200 - 0.03, y: -((k * 17) % 11) / 250 });
+        while (!sim.contact && sim.phase !== 'listo') sim.step();
+        if (!sim.chance) continue;
+        n++;
+        const p = { x: 0, y: 0 };
+        let puesta = false;
+        while (sim.phase !== 'listo') {
+          if (sim.atajando && sim.porLlegar <= 0.5) {
+            const q = sim.pista();
+            if (!puesta) {
+              sim.pista(p);
+              sim.lleva(p.x, p.y);
+              puesta = true;
+            }
+            // De aqui en adelante no se mueve de su sitio.
+            expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeLessThan(1e-9);
+          }
+          sim.step();
+        }
+        expect(sim.outcome!.viva).toBe(true);
+      }
+      expect(n).toBe(12);
+    }
+  });
+
   it('la repeticion, con los pasos de la mano grabados, sale igualita', () => {
     for (const { sim, otra } of chances(16)) {
       const p = { x: 0, y: 0 };

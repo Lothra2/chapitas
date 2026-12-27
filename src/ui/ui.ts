@@ -790,7 +790,7 @@ export class UI {
           'div',
           null,
           h('b', null, 'Atajar'),
-          h('p', null, 'Si uno de los tuyos le llega, todo se pone en cámara lenta. Arrastra el dedo y lleva la mano al aro antes de que se cierre.'),
+          h('p', null, 'Si uno de los tuyos le llega, todo se pone en cámara lenta. Arrastra el dedo, lleva la mano al aro y déjala ahí. Si se pone verde, es tuya.'),
           h('p', null, 'Si la agarras viva es out, aunque ya haya picado. Si se te va, es hit. ¿Solo quieres batear y pitchear? Escoge "Van solos" antes de jugar o en Ajustes.'),
         ),
         h(

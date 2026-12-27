@@ -24,6 +24,8 @@ export class Atajada {
   llevo = 0;
   /** Ya movio la mano. */
   movio = false;
+  /** La tiene en el aro: si no la mueve, es suya. */
+  puesta = false;
   private quiere = { x: 0, y: 0 };
   private tmp = new THREE.Vector3();
   private aro = { x: 0, y: 0 };
@@ -43,11 +45,12 @@ export class Atajada {
     this.k = k;
     this.llevo = 0;
     this.movio = false;
+    this.puesta = false;
     this.deFrente = deFrente;
     this.quiere.x = sim.mano.x;
     this.quiere.y = sim.mano.y;
     this.toma = deFrente ? this.frente(k) : this.espalda(sim);
-    this.encuadra(sim, 1);
+    this.encuadra(sim);
     const falta = (k.desde - sim.tick) * DT;
     this.w.cam.go(this.toma, Math.max(0.34, Math.min(0.95, falta + 0.12)), true);
   }
@@ -131,8 +134,12 @@ export class Atajada {
     return { pos: c, look: new THREE.Vector3(mezcla(k.base, k.x, 0.4), 1.1, k.z - 0.3), fov: 36, focus: 3.8, range: 5, bokeh: 0.6, lejos: 0.8, luz: 0 };
   }
 
-  /** Inclina y abre el lente para que quepan la mano y la chapa que viene bajando. */
-  private encuadra(sim: PlaySim, k: number): void {
+  /**
+   * Inclina y abre el lente para que quepan la mano y todo lo que le falta bajar a la chapa.
+   * Se hace una sola vez: si el lente la siguiera, el aro se correria en la pantalla justo
+   * al final, con el dedo ya puesto.
+   */
+  private encuadra(sim: PlaySim): void {
     const t = this.toma!;
     const o = this.k!;
     if (this.deFrente) return;
@@ -143,31 +150,29 @@ export class Atajada {
     const ang = (y: number, z: number): number => Math.atan2(y - c.y, z);
     // Por el piso hace falta calle debajo del aro, que si no queda cortado.
     const abajo = ang(Math.min(0.42, o.y - 0.6), d);
-    const p = sim.chapa.p;
-    const chapa = p.z > o.z + 0.3 ? ang(p.y + 0.25, Math.hypot(p.x - c.x, p.z - c.z)) : -1;
-    const arriba = Math.min(38 * D2R, Math.max(ang(Math.max(1.5, Math.min(2.3, 1.26 + o.y * 0.8)), d), chapa + 0.05));
+    let arriba = ang(Math.max(1.5, Math.min(2.3, 1.26 + o.y * 0.8)), d);
+    for (const p of sim.caminoMano()) if (p.z > o.z + 0.3) arriba = Math.max(arriba, ang(p.y + 0.25, Math.hypot(p.x - c.x, p.z - c.z)) + 0.05);
+    arriba = Math.min(38 * D2R, arriba);
     const fov = Math.max(36 * D2R, Math.min(62 * D2R, arriba - abajo));
     const centro = Math.max(abajo + fov / 2, arriba - fov / 2);
     const L = 8;
-    t.look.x = mezcla(t.look.x, c.x + (ex / d) * L, k);
-    t.look.y = mezcla(t.look.y, c.y + Math.tan(centro) * L, k);
-    t.look.z = mezcla(t.look.z, c.z + (ez / d) * L, k);
-    t.fov = mezcla(t.fov, fov / D2R, k);
+    t.look.set(c.x + (ex / d) * L, c.y + Math.tan(centro) * L, c.z + (ez / d) * L);
+    t.fov = fov / D2R;
   }
 
   /** Un cuadro. `real` es el reloj de la pared, no el de la calle. */
   cuadro(sim: PlaySim, real: number, miras: boolean): void {
     const k = this.k;
     if (!k) return;
-    this.encuadra(sim, 1 - Math.exp(-real * 7));
     const A = this.w.reticles.ataja;
     if (!sim.atajando) return;
     this.llevo += real;
     if (!miras) return;
     const R = sim.cfg.mano!.radio;
     sim.pista(this.aro);
-    const cerca = Math.hypot(sim.mano.x - this.aro.x, sim.mano.y - this.aro.y) < R * 0.9;
-    A.pon(k.z, this.aro, sim.mano, R, sim.porLlegar, cerca, Math.min(1, this.llevo * 6));
+    // Verde es tuya: se prende con la mano bien adentro y se apaga solo si de verdad se sale.
+    this.puesta = sim.lejosMano <= (this.puesta ? 1 : 0.94);
+    A.pon(k.z, this.aro, sim.mano, R, sim.porLlegar, this.puesta, Math.min(1, this.llevo * 6));
   }
 
   private mide(): void {

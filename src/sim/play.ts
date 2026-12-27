@@ -94,7 +94,7 @@ export type FielderState = 'listo' | 'reacciona' | 'corre' | 'ataja' | 'la_tiene
 export interface AMano {
   /** Metros entre la mano y la chapa que se perdonan. */
   radio: number;
-  /** Metros que se equivoca al principio la pista de por donde viene. */
+  /** Metros que se corre el aro mientras la chapa viene lejos. Con 0 no se mueve nunca. */
   baila: number;
 }
 
@@ -113,13 +113,9 @@ export interface Chance {
   aire: boolean;
   /** Donde se para el que fildea si nadie lo mueve. */
   base: number;
-  /** Hacia donde se equivoca la pista. */
+  /** Desde donde llega resbalando el aro a su sitio. */
   ex: number;
   ey: number;
-  /** El mal bote: cuando le falta `bote` (de 1 a 0) cambia de golpe. */
-  bote: number;
-  bx: number;
-  by: number;
   /** Sola era jonron. */
   robo: boolean;
   /** Ya paso, y a cuantos metros de la mano. Negativo mientras no pase. */
@@ -212,6 +208,8 @@ const PARED_X = FIELD.facadeX - 0.4;
 const ALCANCE_Y = 2.15;
 /** Segundos antes de que llegue en que la mano pasa a manos de quien juega. */
 const VENTANA = 0.62;
+/** De aqui en adelante (de 1 a 0) el aro ya no se mueve de su sitio. */
+const ARO_QUIETO = 0.5;
 /** El que ataja se para un poco detras de donde la espera la mano. */
 const ATRAS = 0.36;
 /** Lo que da el brazo de lado con el cuerpo estirado. */
@@ -652,8 +650,6 @@ export class PlaySim {
     const ang = rng.range(0, Math.PI * 2);
     const err = baila * rng.range(0.7, 1.2);
     const alto = s.p.y > 0.5;
-    // Picando, el bote la cambia de rumbo; de aire, la agarra el viento de lado.
-    const salto = baila * rng.range(0.55, 1.15) * (rng.chance(0.5) ? 1 : -1);
     this.mano.x = this.quiere.x = base;
     this.mano.y = this.quiere.y = alto ? 1.15 : 0.62;
     return {
@@ -667,11 +663,8 @@ export class PlaySim {
       aire: !s.touched,
       base,
       ex: Math.cos(ang) * err,
-      // La que viene por el piso no engana tanto de alto.
+      // La que viene por el piso casi no se mueve de alto.
       ey: Math.sin(ang) * err * (alto ? 0.75 : 0.25),
-      bote: rng.range(0.3, 0.5),
-      bx: salto,
-      by: alto ? Math.abs(salto) * rng.range(-0.5, 0.5) : Math.abs(salto) * rng.range(0, 0.5),
       robo: solo === 'jonron',
       lejos: -1,
     };
@@ -689,16 +682,32 @@ export class PlaySim {
     return k ? clamp01((k.tick - this.tick) / Math.max(1, k.tick - k.desde)) : 0;
   }
 
-  /** Por donde parece que viene: la chapa baila, y la pista se afina mientras se acerca. */
+  /**
+   * Donde hay que poner la mano. El aro no engana: dejarla ahi es agarrarla. Donde se mueve,
+   * llega resbalando y se queda quieto con la mitad del tiempo por delante.
+   */
   pista(out: { x: number; y: number } = { x: 0, y: 0 }): { x: number; y: number } {
     const k = this.chance!;
-    const u = this.porLlegar;
-    const f = this.tick * DT;
-    // Antes del bote apunta a otro lado; el cambio no es un corte, son tres o cuatro cuadros.
-    const b = smoothstep(k.bote - 0.05, k.bote + 0.02, u);
-    out.x = enCalle(k.x + k.ex * u + k.bx * b + Math.sin(f * 23 + k.ex * 40) * 0.05 * u);
-    out.y = Math.max(0.05, k.y + k.ey * u + k.by * b + Math.sin(f * 17 + k.ey * 40) * 0.05 * u);
+    const s = smoothstep(ARO_QUIETO, 1, this.porLlegar);
+    out.x = enCalle(k.x + k.ex * s);
+    out.y = Math.max(0.05, k.y + k.ey * s);
     return out;
+  }
+
+  /** Que tan lejos esta la mano del aro, en radios: hasta 1, y sin moverla, esa chapa es suya. */
+  get lejosMano(): number {
+    const k = this.chance;
+    if (!k) return Infinity;
+    const s = smoothstep(ARO_QUIETO, 1, this.porLlegar);
+    return Math.hypot(this.mano.x - (k.x + k.ex * s), this.mano.y - (k.y + k.ey * s)) / this.cfg.mano!.radio;
+  }
+
+  /** Por donde va a pasar la chapa mientras se ataja: ya se sabe desde el golpe. */
+  caminoMano(): V3[] {
+    const k = this.chance!;
+    const de = (k.desde - this.contactTick) * DT - 0.02;
+    const a = (k.tick - this.contactTick) * DT;
+    return this.path.filter((s) => s.t >= de && s.t <= a).map((s) => s.p);
   }
 
   /** El dedo quiere la mano aqui, desde ya. Devuelve lo que hay que contarle al otro lado. */

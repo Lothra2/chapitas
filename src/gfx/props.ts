@@ -839,6 +839,7 @@ export function buildReticles(): Reticles {
       palma.mesh.position.set(mano.x, mano.y, z);
       palma.mesh.scale.setScalar(r * 2 * (cerca ? 1.06 : 1));
       palma.mat.color.setHex(cerca ? 0x6fe39b : 0xffd34d);
+      for (const q of [punto, borde]) q.mat.color.setHex(cerca ? 0x6fe39b : 0xff5a36);
       punto.mat.opacity = 0.95 * a;
       borde.mat.opacity = 0.9 * a;
       cierra.mat.opacity = (0.35 + 0.55 * (1 - falta)) * a;

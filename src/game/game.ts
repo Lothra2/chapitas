@@ -1271,7 +1271,7 @@ export class Game {
       this.audio.tension(0.85);
       if (yo) {
         const nuevo = this.settings.atajadas < 3;
-        this.ui.agarrala(true, nuevo ? 'arrastra el dedo y lleva la mano al aro antes de que se cierre' : '');
+        this.ui.agarrala(true, nuevo ? 'arrastra el dedo, lleva la mano al aro y déjala ahí. En verde es tuya' : '');
         this.settings.atajadas++;
         saveSettings(this.settings);
       }
@@ -2189,7 +2189,9 @@ export class Game {
       this.gfx.post.focusFx.value += ((prog > 0.3 && prog < 1.1 ? 1 - this.simScale : 0) * 1.6 - this.gfx.post.focusFx.value) * Math.min(1, dt * 8);
     }
     if (this.ata.viva) {
+      const puesta = this.ata.puesta;
       this.ata.cuadro(sim, dt, this.atajoYo);
+      if (this.ata.puesta && !puesta) this.audio.sfx('ui_elegir', { rate: 1.25, gain: 0.45 });
       if (sim.atajando) this.gfx.post.focusFx.value += (0.9 - this.gfx.post.focusFx.value) * Math.min(1, dt * 7);
     }
     // Donde va a caer: aro en el piso para el que fildea o mira.

@@ -64,7 +64,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuRitmo: 0.26,
     cpuFieldSkill: 0.7,
     myFieldSkill: 0.95,
-    mano: { radio: 0.28, baila: 0.25, dura: 1.8, bate: 0.55 },
+    mano: { radio: 0.28, baila: 0, dura: 1.8, bate: 0.5 },
   },
   normal: {
     id: 'normal',
@@ -84,7 +84,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuRitmo: 0.2,
     cpuFieldSkill: 0.85,
     myFieldSkill: 0.85,
-    mano: { radio: 0.21, baila: 0.38, dura: 1.45, bate: 0.6 },
+    mano: { radio: 0.21, baila: 0, dura: 1.45, bate: 0.55 },
   },
   dificil: {
     id: 'dificil',
@@ -104,7 +104,7 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuRitmo: 0.13,
     cpuFieldSkill: 0.95,
     myFieldSkill: 0.75,
-    mano: { radio: 0.17, baila: 0.48, dura: 1.25, bate: 0.62 },
+    mano: { radio: 0.17, baila: 0.3, dura: 1.1, bate: 0.52 },
   },
 };
 
