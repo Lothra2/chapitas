@@ -458,10 +458,10 @@ export class World {
     return p.pitch.volver(home);
   }
 
-  /** El pitcher tiene que estar en la raya ya: alguien va a lanzar. */
-  aRaya(): void {
+  /** El pitcher tiene que estar en la raya ya: alguien va a lanzar. Dice si hubo que ponerlo de golpe. */
+  aRaya(): boolean {
     const p = this.pitcher;
-    if (!p || p.gente.goal === 0) return;
+    if (!p || p.gente.goal === 0) return false;
     this.pFildea = this.pVuelve = false;
     this.volteo = 0;
     p.gente.idle();
@@ -469,6 +469,7 @@ export class World {
     p.root.updateMatrixWorld(true);
     p.pitch.snap();
     this.hold(p);
+    return true;
   }
 
   /**

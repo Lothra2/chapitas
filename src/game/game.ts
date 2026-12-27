@@ -743,7 +743,7 @@ export class Game {
     this.pci.y = WIN.cy;
     if (bc === 'human') this.net?.send({ t: 'listo', n: this.pitchNo + 1 });
 
-    if (this.mode === 'dos') return this.nextPitchTwo();
+    if (this.mode === 'dos') return this.nextPitchTwo(vuelta);
 
     if (pc === 'human') {
       this.enterAim();
@@ -772,8 +772,10 @@ export class Game {
     }
   }
 
-  private nextPitchTwo(): void {
+  private nextPitchTwo(vuelta: number): void {
     const w = this.world;
+    // Si el pitcher fue a buscar la chapa, se le espera.
+    const llega = this.clock + vuelta;
     const fld = this.fldTeam;
     const bat = this.batTeam;
     const pitcherName = this.teams[fld].name;
@@ -783,7 +785,7 @@ export class Game {
     const go = () => {
       this.enterBat();
       const lanza = (): void => (this.ui.discoAbierto ? this.at(0.4, lanza) : this.throwPlanned());
-      this.at(1.3, lanza);
+      this.at(Math.max(1.3, llega - this.clock), lanza);
     };
     if (this.plan.length === 0) {
       this.ui.controlsHide();
@@ -887,10 +889,11 @@ export class Game {
     this.ringDir = 1;
     const def = PITCH_BY_ID[this.selected];
     this.envio = this.world.envio(def, mixSeed(this.seed, this.pitchNo + 1), true);
-    this.world.aRaya();
+    // Si todavia venia trotando de buscar la chapa, se corta: que no se vea aparecer en la raya.
+    const corta = this.world.aRaya();
     this.world.pitcher?.pitch.halar(this.envio, 0);
     this.world.batterReady();
-    this.world.cam.go(SHOTS.pitcher, 0.45);
+    this.world.cam.go(SHOTS.pitcher, corta ? 0 : 0.45);
     this.ui.tip(null);
     if (def.cost > 0) this.audio.sfx('poder_carga', { gain: 0.7 });
     this.audio.tension(0.8);
@@ -1053,7 +1056,7 @@ export class Game {
     }
     if (this.netSwing && bc === 'remote') sim.queueSwing(this.netSwing);
     // El pitcher arranca o sigue su impulso.
-    w.aRaya();
+    if (w.aRaya() && !demo && this.view === 'batter') w.cam.go(SHOTS.bateador, 0);
     const p = w.pitcher;
     if (p) {
       p.pitch.tirar(envio);
@@ -2204,7 +2207,12 @@ export class Game {
         applyOutcome(this.match, o);
         this.sim = null;
         this.world.clearRattle();
-        this.at(1.6, () => this.demoPitch());
+        this.at(0.7, () => {
+          if (this.phase !== 'menu') return;
+          const vuelta = this.world.pitcherIdle();
+          this.world.batterIdle();
+          this.at(Math.max(0.9, vuelta), () => this.demoPitch());
+        });
       } else if (this.phase === 'vivo' && (!this.awaitingResult || this.netResult)) {
         this.resolve();
       }
