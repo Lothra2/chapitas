@@ -100,6 +100,12 @@ const LLEVA: Record<string, number> = { para: 1, sienta: 1, toma: 0.5, listo: 0.
 /** Tomas donde las manos descansan en el cuerpo: ahi se arriman hasta tocarlo. */
 const ARRIMA = new Set(['para', 'sienta', 'feliz', 'risa', 'triste']);
 
+/** Lo bueno de cada toma. Fuera de ahi se dobla con las manos en la entrepierna o se ladea demasiado, y de cerca se ve raro. */
+const TRAMO: Record<string, [number, number]> = { feliz_c: [0, 1.5], risa_b: [0.24, 2.8], triste_a: [0, 2.6] };
+
+/** Los que ladean la cabeza mas de lo que se ve natural de cerca. */
+const LADEO: Record<string, number> = { triste: 0.4, baila: 0.75 };
+
 /** Tramos en que la rabia o la alegria cierra los punos. Suelta, la mano quedaba como saludando. */
 const PUNOS: Record<string, [number, number]> = { feliz_c: [0.16, 2.0], salta_a: [0.3, 2.1] };
 
@@ -170,6 +176,13 @@ export class GenteRig extends CuerpoLibre {
   // --- buscar la chapa
   readonly alcance: Alcance = { p: V(), viene: V(0, 0, 1), lado: 'R', dos: false, junta: 0, w: 0, meta: 0, ritmo: 8 };
   private local = V();
+  /** Donde estaba el punto, visto desde el cuerpo, al dejar de buscarlo. */
+  private quedo = V();
+  /** Cuanto se habia estirado el cuerpo en el cuadro anterior: corrimiento y giro del tronco. */
+  private estirado = { s: V(), q: Q() };
+  /** La mano la lleva quien juega: en camara lenta el cuerpo tiene que ir con el dedo. */
+  private guiada = false;
+  private paso = 0;
   private brinco = { t: -1, h: 0, sube: 0 };
   /** Aplaudiendo: cuanto le falta, a que ritmo y que tan metido esta. */
   private palmas = { t: 0, hz: 4, x: 0, w: 0 };
@@ -217,21 +230,22 @@ export class GenteRig extends CuerpoLibre {
    * Hace algo. Lo que es de esperar se repite variando; lo demas se hace una vez y
    * despues vuelve a lo que estaba (o a lo que diga `luego`).
    */
-  pide(gesto: string, o: { cruce?: number; luego?: () => void; toma?: string; desde?: number; vel?: number; aqui?: boolean; rumbo?: number } = {}): boolean {
+  pide(gesto: string, o: { cruce?: number; luego?: () => void; toma?: string; desde?: number; vel?: number; aqui?: boolean; rumbo?: number; fuerza?: boolean } = {}): boolean {
     const lista = GESTOS[gesto];
     if (!lista || !TOMAS.size) return false;
     if (gesto === 'clap') this.aplaude(1.8 + Math.random() * 1.4);
     else this.palmas.t = 0;
     const libre = lista.filter((n) => n !== this.nombre);
     const n = o.toma ?? libre[Math.floor(Math.random() * libre.length)] ?? lista[0];
+    const desde = o.desde ?? TRAMO[n]?.[0] ?? 0;
     this.viendo = gesto === 'mira_batazo';
     if (RONDA.has(gesto)) {
-      if (this.ronda === gesto && this.modo === 'toma' && GESTOS[gesto].includes(this.nombre)) return true;
+      if (!o.fuerza && this.ronda === gesto && this.modo === 'toma' && GESTOS[gesto].includes(this.nombre)) return true;
       this.ronda = gesto;
       this.sentado = gesto === 'sit_idle';
       this.luego = null;
     } else this.luego = o.luego ?? null;
-    this.poner(n, o.cruce ?? 0.5, o.desde ?? 0, o.vel ?? 1, o.aqui, o.rumbo);
+    this.poner(n, o.cruce ?? 0.5, desde, o.vel ?? 1, o.aqui, o.rumbo);
     return true;
   }
 
@@ -258,7 +272,7 @@ export class GenteRig extends CuerpoLibre {
     this.rumbo = 0;
     this.viendo = false;
     // Lo que se repite entra por cualquier parte; un gesto se ve desde el principio.
-    this.t = desde ?? Math.random() * this.toma.T.t1 * (RONDA.has(gesto) ? 0.8 : 0.12);
+    this.t = desde ?? (TRAMO[n]?.[0] ?? 0) + Math.random() * this.toma.T.t1 * (RONDA.has(gesto) ? 0.8 : 0.12);
     leer(this.toma.T, this.t, this.cur);
     this.vel.fill(0);
     this.corte = true;
@@ -275,6 +289,7 @@ export class GenteRig extends CuerpoLibre {
     this.anota();
     this.mira();
     this.aten = this.atencion;
+    this.ladea = LADEO[n.split('_')[0]] ?? 1;
   }
 
   /** Aplaude parado como este, sin dejar lo que hacia con el resto del cuerpo. */
@@ -294,6 +309,7 @@ export class GenteRig extends CuerpoLibre {
     leer(this.toma.T, t, this.cur);
     this.guardia = toma.startsWith('listo') ? 1 : 0;
     this.arrima = ARRIMA.has(toma.split('_')[0]) ? 1 : 0;
+    this.ladea = LADEO[toma.split('_')[0]] ?? 1;
     this.mira();
   }
 
@@ -350,6 +366,7 @@ export class GenteRig extends CuerpoLibre {
     A.viene.set(viene.x, viene.y, viene.z);
     if (A.viene.lengthSq() < 0.01) A.viene.set(0, -1, 0);
     A.viene.normalize();
+    this.guiada = !!lado;
     if (lado) {
       this.aLocal(A.p, this.local);
       if (A.meta === 0) {
@@ -384,6 +401,7 @@ export class GenteRig extends CuerpoLibre {
 
   /** Ya la tiene, o se fue: el brazo vuelve a lo que diga el cuerpo. */
   suelta(ritmo = 5): void {
+    if (this.alcance.meta) this.aLocal(this.alcance.p, this.quedo);
     this.alcance.meta = 0;
     this.alcance.ritmo = ritmo;
   }
@@ -451,10 +469,13 @@ export class GenteRig extends CuerpoLibre {
         else this.funde(to, this.k);
       } else this.cur.set(to);
       // Un poquito antes de que se acabe ya va para la otra: nunca se congela.
-      if (this.t > T.t1 - 0.3 * this.vel1) this.termina();
+      if (this.t > (TRAMO[this.nombre]?.[1] ?? T.t1) - 0.3 * this.vel1) this.termina();
     }
     const A = this.alcance;
+    this.paso = dt;
     A.w += clamp(A.meta - A.w, -dt * A.ritmo, dt * A.ritmo);
+    // De regreso el brazo va con el cuerpo, no detras de un sitio que se quedo en la calle.
+    if (!A.meta && A.w > 0) root.localToWorld(A.p.copy(this.quedo));
     A.junta += clamp((A.dos ? 1 : 0) - A.junta, -dt * 6, dt * 6);
     const P = this.palmas;
     P.t = Math.max(0, P.t - dt);
@@ -463,7 +484,9 @@ export class GenteRig extends CuerpoLibre {
     this.guardia += ((this.nombre.startsWith('listo') ? 1 : 0) - this.guardia) * (1 - Math.exp(-dt * 5));
     this.arrima += ((ARRIMA.has(this.nombre.split('_')[0]) ? 1 : 0) - this.arrima) * (1 - Math.exp(-dt * 6));
     // Con la musica solo se mueve el que esta tranquilo.
-    const suelto = this.modo === 'toma' && this.brinco.t < 0 && this.palmas.w < 0.1 && !this.viendo ? (LLEVA[this.nombre.split('_')[0]] ?? 0) : 0;
+    const nombre = this.nombre.split('_')[0];
+    this.ladea += ((this.modo === 'toma' ? (LADEO[nombre] ?? 1) : 1) - this.ladea) * (1 - Math.exp(-dt * 5));
+    const suelto = this.modo === 'toma' && this.brinco.t < 0 && this.palmas.w < 0.1 && !this.viendo ? (LLEVA[nombre] ?? 0) : 0;
     this.lleva += clamp(this.ritmo.invita * suelto - this.lleva, -dt * 1.6, dt * 0.7);
     if (this.brinco.t >= 0) {
       this.brinco.t += dt;
@@ -752,6 +775,10 @@ export class GenteRig extends CuerpoLibre {
     let t = this.llevar(q, V());
     const A = this.alcance;
     if (A.w > 0.001) t = this.estirar(q, t);
+    else {
+      this.estirado.s.set(0, 0, 0);
+      this.estirado.q.identity();
+    }
     this.tronco = t;
     return t;
   }
@@ -798,8 +825,23 @@ export class GenteRig extends CuerpoLibre {
     const w = smooth(A.w);
     if (w < 1) {
       shift.multiplyScalar(w);
-      extra.copy(base.slerp(extra, w));
+      extra.copy(base.clone().slerp(extra, w));
     }
+    // Un tronco no cambia de lado de golpe: se dobla y se corre a velocidad de persona.
+    const E = this.estirado;
+    extra.multiply(base.clone().invert());
+    if (!this.corte) {
+      const ang = E.q.angleTo(extra);
+      const prisa = this.guiada ? 4 : 1;
+      const gira = this.paso * 8.5 * prisa;
+      if (ang > gira) extra.copy(E.q.clone().slerp(extra, gira / ang));
+      const l = E.s.distanceTo(shift);
+      const corre = this.paso * 3 * prisa;
+      if (l > corre) shift.copy(E.s.clone().lerp(shift, corre / l));
+    }
+    E.q.copy(extra);
+    E.s.copy(shift);
+    extra.multiply(base);
     return this.reach(q, shift, extra);
   }
 

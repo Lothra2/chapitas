@@ -26,7 +26,7 @@ try {
   playwright = pide('@playwright/test');
 }
 
-const JUGADAS = ['falla', 'hit', 'out', 'jonron', 'toma', 'pelotazo'];
+const JUGADAS = ['falla', 'hit', 'out', 'jonron', 'toma', 'pelotazo', 'apurado', 'volando'];
 const [quienes = 'yo,chamo,goleo,gian', jugadas = JUGADAS.join(',')] = process.argv.slice(2);
 /** Lo que se perdona: que el palo apriete la ropa al recostarse (menos de su propio radio), y lo que acelera una mano de verdad. */
 const TOPE = { mete: 1.1, mano: 9, punta: 20, giro: 0.55, torcida: 0.06 };
@@ -95,12 +95,12 @@ await pagina.evaluate(async () => {
     bt.batIK = 1;
     const llega = 3;
     const E = { t: 0, llega, swing: false };
-    const gesto = { hit: 'react_hit_bat', out: 'react_ponche_bat', jonron: 'react_jonron', pelotazo: 'complain' }[caso];
+    const gesto = { hit: 'react_hit_bat', out: 'react_ponche_bat', jonron: 'react_jonron', pelotazo: 'complain', apurado: 'react_hit_bat', volando: 'react_ponche_bat' }[caso];
     const tira = caso !== 'toma' && caso !== 'pelotazo';
     const arranca = llega - 0.15;
-    const reacciona = llega + { falla: 0.55, toma: 0.35, pelotazo: 0.02, jonron: 2.6, out: 1.9, hit: 1.6 }[caso];
+    const reacciona = llega + { falla: 0.55, toma: 0.35, pelotazo: 0.02, jonron: 2.6, out: 1.9, hit: 1.6, apurado: 1.6, volando: 1.9 }[caso];
     const vuelve = reacciona + (caso === 'falla' || caso === 'toma' ? 1.3 : caso === 'jonron' ? 99 : 2.6);
-    E.fin = caso === 'jonron' ? reacciona + 3 : vuelve + 2.5;
+    E.fin = caso === 'jonron' ? reacciona + 3 : vuelve + 3.2;
     E.paso = () => {
       const t0 = E.t;
       E.t += DT;
@@ -121,7 +121,8 @@ await pagina.evaluate(async () => {
         else w.batterReact(gesto, caso === 'jonron' ? 'lanza' : 'mano');
       }
       if (cruza(vuelve)) w.batterIdle();
-      if (cruza(vuelve + 1.5)) w.batterReady();
+      // El que lanza a veces no espera: a armarse cuando apenas venia volviendo a agarrar el palo.
+      if (cruza(vuelve + ({ apurado: 0.34, volando: 0.06 }[caso] ?? 2.1))) w.batterReady();
       w.mueve(DT);
       bt.timeScale = 1;
       bt.update(DT, w.stage.probes);

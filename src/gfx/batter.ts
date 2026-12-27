@@ -83,6 +83,9 @@ const VUELTA: Partial<Record<Estilo, [number, number]>> = { jefe: [0.385, 0.135]
 /** Columnas de los brazos: giran con el pecho. */
 const BRAZO_DIR = [CH.codL, CH.codR, CH.munR];
 
+/** Desde aqui el palo ya cruzo de la mano izquierda al otro hombro. */
+const PASADO = 0.84;
+
 export type RigState = 'descanso' | 'guardia' | 'carga' | 'swing' | 'recoge';
 
 /** Marco de una mano a partir de hacia donde mira la palma y del palo que agarra. */
@@ -100,7 +103,7 @@ export class BatterRig extends Cuerpo {
   phi = 0;
   private T: Tabla = tabla('chamo');
   private reposo = { hombro: new Float64Array(CANALES), piso: new Float64Array(CANALES) };
-  private how: 'hombro' | 'piso' = 'hombro';
+  how: 'hombro' | 'piso' = 'hombro';
   private tmp = new Float64Array(CANALES);
   private tmp2 = new Float64Array(CANALES);
   private t = 1;
@@ -130,6 +133,8 @@ export class BatterRig extends Cuerpo {
   private pisa = { L: V(), R: V(), giro: 0, llega: V() };
   /** Con cual pie empieza a acomodarse. */
   private primero: 'L' | 'R' = 'L';
+  /** En que parte del recorrido sale y llega el palo. Se busca una sola vez por transicion. */
+  private readonly fases = { sale: -1, llega: 0 };
   /** Lo que el palo de la jugada se aparta del que pide el cuerpo. */
   private sobra = { pal: V(), dir: Q(), k: 0 };
   /** Lo que habia en el cuadro anterior: manos en el palo y rumbo del pie de atras. */
@@ -145,6 +150,9 @@ export class BatterRig extends Cuerpo {
   private cruza = false;
   /** Ya lo estan esperando: de la recogida pasa derecho a la guardia. */
   private apuro = false;
+  /** Lo mandaron a armarse cuando apenas agarraba el palo otra vez: primero lo termina de pasar. */
+  private luego = 0;
+  private prisa = 1;
   /** Se llama cuando la punta toca el piso mientras espera. */
   onTap: (() => void) | null = null;
 
@@ -268,6 +276,7 @@ export class BatterRig extends Cuerpo {
 
   private go(dur: number): void {
     this.cruza = false;
+    this.luego = 0;
     // Quedo un paso adelante de su sitio: para echarse atras se mueve primero el de atras.
     this.primero = this.cur[CH.pieR] - this.reposo.piso[CH.pieR] > 0.08 ? 'R' : 'L';
     this.mark();
@@ -301,7 +310,8 @@ export class BatterRig extends Cuerpo {
       this.apuro = true;
       return;
     }
-    this.arma(dur);
+    if (this.cruza && this.t < PASADO) this.luego = dur;
+    else this.arma(dur);
   }
 
   private arma(dur: number): void {
@@ -401,6 +411,8 @@ export class BatterRig extends Cuerpo {
     this.vel.fill(0);
     this.mark();
     this.t = 1;
+    this.luego = 0;
+    this.prisa = 1;
     this.w = this.goal = 1;
     this.engancha = 1;
     this.corrido.set(0, 0, 0);
@@ -516,7 +528,12 @@ export class BatterRig extends Cuerpo {
 
   private stepIdle(dt: number): void {
     const T = this.time;
-    this.t = Math.min(1, this.t + dt / this.dur);
+    if (this.luego && this.t >= PASADO) {
+      this.arma(this.luego);
+      this.sinceFrom = dt;
+    }
+    this.prisa += ((this.luego ? 1.7 : 1) - this.prisa) * (1 - Math.exp(-dt * 8));
+    this.t = Math.min(1, this.t + (dt * this.prisa) / this.dur);
     const u = smooth(this.t);
     const to = this.tmp;
     if (this.state === 'descanso') to.set(this.reposo[this.how]);
@@ -541,18 +558,30 @@ export class BatterRig extends Cuerpo {
     const tor = q4(this.cur, CH.tor);
     const mid = v3(this.cur, CH.mid);
     const v = v3(this.cur, CH.pal).sub(mid).applyQuaternion(tor.clone().invert());
-    const cerca = 1 - smooth((Math.abs(v.y - 0.04) - 0.2) / 0.22);
+    const y = v.y - 0.04;
+    // Volviendo a agarrar el palo las manos vienen de abajo: la barriga y la cadera tambien estorban.
+    const cerca = 1 - smooth(((y < 0 && this.cruza ? -y - 0.45 : Math.abs(y)) - 0.2) / 0.22);
     const falta = 0.27 - v.z;
     v.z += 0.5 * (falta + Math.hypot(falta, 0.05)) * cerca * k;
     put3(this.cur, CH.pal, v.applyQuaternion(tor).add(mid));
+  }
+
+  protected override mark(): void {
+    super.mark();
+    this.fases.sale = -1;
   }
 
   /** El palo no va por lo mas corto, que es a traves del cuerpo: sube y baja por delante. */
   private rodea(f: Float64Array, to: Float64Array, u: number): void {
     const a = v3(f, CH.dir).addScaledVector(v3(this.fromVel, CH.dir), this.inercia()).normalize();
     const b = v3(to, CH.dir).normalize();
-    const fa = fase(a);
-    const fb = fase(b);
+    const F = this.fases;
+    if (F.sale < 0) {
+      F.sale = fase(v3(f, CH.dir).addScaledVector(v3(this.fromVel, CH.dir), 0.11).normalize());
+      F.llega = fase(b);
+    }
+    const fa = F.sale;
+    const fb = F.llega;
     const A = V();
     const qa = Q().setFromUnitVectors(arco(fa, A), a);
     const qb = Q().setFromUnitVectors(arco(fb, A), b);

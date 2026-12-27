@@ -181,6 +181,8 @@ export abstract class Cuerpo {
   atencion = 1;
   /** La de verdad: cambia de una a otra como cambia una persona, no de golpe. */
   protected aten = 1;
+  /** Cuanto de la inclinacion de la cabeza de la captura se deja pasar. */
+  protected ladea = 1;
   /** 0..1: agacha la cabeza, el que abanico o se poncho no anda mirando el cielo. */
   protected agacha = 0;
   /** Lo que las piernas tienen corrida la cadera para alcanzar el piso. */
@@ -546,7 +548,7 @@ export abstract class Cuerpo {
     const x = V().crossVectors(up, f).normalize();
     const look = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, V().crossVectors(f, x), f));
     const e = new THREE.Euler().setFromQuaternion(inv.multiply(look), 'YXZ');
-    const ladeo = aprieta(e.z, CUELLO.ladeo);
+    const ladeo = aprieta(e.z * this.ladea, CUELLO.ladeo);
     return ladeo === e.z ? look : Q().setFromEuler(e.set(e.x, e.y, ladeo)).premultiply(chest);
   }
 

@@ -742,6 +742,18 @@ export class Actor {
     this.una.tira = { t: 0, alto, sale };
   }
 
+  /** Que tan lejos esta la mano izquierda de colgar al lado del cuerpo, en largos de brazo. */
+  cuelga(): number {
+    const h = this.hands.L;
+    if (!h || !this.chest) return 0;
+    const l = (h.l1 + h.l2) * this.root.scale.x;
+    const f = new THREE.Vector3().copy(this.chestF).applyQuaternion(this.chest.getWorldQuaternion(_q4)).setY(0).normalize();
+    const d = h.hand.getWorldPosition(new THREE.Vector3()).sub(h.arm.getWorldPosition(_v5));
+    d.addScaledVector(f, -0.2 * l).addScaledVector(_v5.set(f.z, 0, -f.x), -0.24 * l);
+    d.y += 0.88 * l;
+    return d.length() / l;
+  }
+
   /** Vuelve a la postura de bateo desde como este parado, con el palo donde lo tenga. */
   vuelveAlPalo(dur: number, how: 'hombro' | 'piso'): void {
     this.root.updateMatrixWorld(true);

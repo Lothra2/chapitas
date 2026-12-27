@@ -106,6 +106,8 @@ export class World {
   private stickMode: 'cuerpo' | 'mano' | 'suelto' = 'cuerpo';
   /** Lo que va a hacer el bateador apenas termine su swing. */
   private pendiente: { va: () => void; cuando: () => boolean } | null = null;
+  /** Va a volver a agarrar el palo con las dos: primero baja el brazo. */
+  private agarra: { falta: number; how: 'hombro' | 'piso'; arma: boolean } | null = null;
   private rod = new Rod(PALO_LEN, PALO_R);
   private soltado = false;
   private plan: SwingPlan | null = null;
@@ -341,7 +343,7 @@ export class World {
     this.deFiesta = false;
     this.rod.active = false;
     this.stickMode = 'cuerpo';
-    this.plan = this.pendiente = null;
+    this.plan = this.pendiente = this.agarra = null;
     const fdef = teams[fieldTeam];
     const bdef = teams[batTeam];
     this.pitcher = this.actorFor(fieldTeam, pitcherIdx % fdef.roster.length, fdef);
@@ -507,7 +509,7 @@ export class World {
     if (b) {
       const br = FIELD.batterRoot;
       b.place(br.x, br.y, br.z, Math.PI / 2);
-      this.plan = this.pendiente = null;
+      this.plan = this.pendiente = this.agarra = null;
       this.rod.active = false;
       this.stickMode = 'cuerpo';
       this.nuevo = false;
@@ -544,12 +546,16 @@ export class World {
   batterIdle(): void {
     const b = this.batter;
     if (!b) return;
-    this.plan = this.pendiente = null;
+    this.plan = this.pendiente = this.agarra = null;
     this.watchPitcher();
     b.face.set('neutro');
     const how = this.nuevo ? 'piso' : 'hombro';
-    if (this.stickMode === 'mano') b.vuelveAlPalo(1.0, how);
-    else {
+    if (this.stickMode === 'mano') {
+      // Con los brazos en alto o abiertos nadie agarra un palo con las dos manos.
+      this.agarra = { falta: 0.62, how, arma: false };
+      if (b.cuelga() > 0.3) b.gente.pide('idle_stand', { toma: 'para_a', desde: 0, cruce: 0.55, aqui: true, fuerza: true });
+      return;
+    } else {
       b.gente.idle();
       // El palo que lanzo quedo en la calle: este ya viene con otro.
       if (this.stickMode === 'suelto') b.rig.snap('descanso', 'piso');
@@ -560,9 +566,18 @@ export class World {
     this.rod.active = false;
   }
 
+  private coge(): void {
+    const { how, arma } = this.agarra!;
+    this.agarra = null;
+    this.batter!.vuelveAlPalo(1.0, how);
+    this.stickMode = 'cuerpo';
+    if (arma) this.batterReady();
+  }
+
   /** El pitcher arranca: a armarse. */
   batterReady(): void {
     const b = this.batter;
+    if (this.agarra) this.agarra.arma = true;
     if (!b || this.stickMode !== 'cuerpo') return;
     this.nuevo = false;
     this.pendiente = null;
@@ -582,6 +597,7 @@ export class World {
   /** El swing de la simulacion pasa a los musculos. */
   batterSwing(plan: SwingPlan, t: number): void {
     const b = this.batter;
+    if (this.agarra) this.coge();
     this.plan = plan;
     this.swingT = t;
     if (!b) return;
@@ -604,7 +620,7 @@ export class World {
     }
     const va = (): void => {
       this.play(b, clip, { fade: 0.4, aqui: true });
-      this.plan = null;
+      this.plan = this.agarra = null;
       this.stickMode = 'mano';
       b.cargaPalo();
       if (stick !== 'mano')
@@ -678,6 +694,11 @@ export class World {
       const { va } = this.pendiente;
       this.pendiente = null;
       va();
+    }
+    const A = this.agarra;
+    if (A) {
+      A.falta -= sdt * (A.arma ? 1.5 : 1);
+      if (A.falta <= 0 || b.cuelga() < 0.2) this.coge();
     }
     let sw: { pose: ReturnType<typeof batPose>; tau: number; phi: number } | null = null;
     const plan = this.plan;
