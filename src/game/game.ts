@@ -1422,7 +1422,8 @@ export class Game {
       const a = who === 'pitcher' ? w.pitcher : w.batter;
       if (!a) return;
       this.at(delay, () => {
-        const facing = a.root.rotation.y;
+        // De frente a como quedo parado: el que bateo se volteo a ver la chapa.
+        const facing = a.root.rotation.y + a.gente.volteado;
         const lado = who === 'pitcher' ? 0.55 : -0.5;
         const toma = closeUp(a.headPoint(new THREE.Vector3()), facing, lado, 2.3, 19);
         w.cam.stopTrack();

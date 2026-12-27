@@ -351,9 +351,9 @@ export class GenteRig extends CuerpoLibre {
     return this.goal > 0 && this.modo === 'toma' && this.ronda === gesto;
   }
 
-  /** Ya acabo de acomodarse: los dos pies en su sitio. */
-  get plantado(): boolean {
-    return this.k >= 1;
+  /** Cuanto esta volteado el cuerpo respecto a la raiz, en radianes. */
+  get volteado(): number {
+    return this.goal > 0 && this.modo === 'toma' ? this.rumbo : 0;
   }
 
   /** Terminado lo que estaba haciendo (o repitiendo lo de esperar). */
