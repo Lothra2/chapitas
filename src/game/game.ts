@@ -1926,7 +1926,8 @@ export class Game {
       this.netResult = msg;
       const sim = this.sim;
       if (sim && msg.swing && !sim.swing && !this.netSwing) this.rewindWithSwing(msg.swing);
-      if (this.awaitingResult && this.sim?.phase === 'listo') this.resolve();
+      // Un jonron se canta antes de que la chapa caiga: aqui puede estar todavia en el aire.
+      if (this.awaitingResult && this.sim?.outcome) this.resolve();
     } else if (msg.t === 'bye') this.seFue('Tu pana se fue del juego.');
   }
 
@@ -2204,7 +2205,7 @@ export class Game {
         this.sim = null;
         this.world.clearRattle();
         this.at(1.6, () => this.demoPitch());
-      } else if (this.phase === 'vivo' && !this.awaitingResult) {
+      } else if (this.phase === 'vivo' && (!this.awaitingResult || this.netResult)) {
         this.resolve();
       }
     } else if (this.phase === 'vivo' && !this.awaitingResult && sim.outcome?.type === 'jonron' && !sim.outcome.premio && (sim.tick - sim.outcome.tick) * DT > 1.25) {

@@ -88,6 +88,8 @@ export interface Hand {
    * cuanto puede girar en este. `comodo`, en mundo, es para donde dobla sin forzarse.
    */
   codo: { v: THREE.Vector3; antes: THREE.Vector3; tope: number; comodo: THREE.Vector3 };
+  /** Lo que giraba la mano sobre el antebrazo la ultima vez, en radianes: puede pasar un poco de media vuelta. */
+  gira: number;
   /** Medidas del ultimo agarre, para revisar: grados y metros. */
   diag: { ext: number; dev: number; slope: number; open: number; miss: number };
 }
@@ -285,6 +287,7 @@ export function measureHand(bones: Record<string, THREE.Bone>, side: 'Left' | 'R
     pinchN: p.clone(),
     palm: f.clone().multiplyScalar(palmLen * 0.85),
     codo: { v: V(), antes: V(), tope: Infinity, comodo: V() },
+    gira: 0,
     diag: { ext: 0, dev: 0, slope: 0, open: 0, miss: 0 },
   };
   h.lay = SLOPES.map((t) => ({ c: h.gripC.clone(), d: a.clone().multiplyScalar(-Math.cos(t)).addScaledVector(f, Math.sin(t)), toPinky: 0.045, toIndex: 0.045 }));
@@ -1037,10 +1040,13 @@ export function moveArm(h: Hand, g: ArmGoal, pole: THREE.Vector3, w: number, sca
   const neutral = h.fore.getWorldQuaternion(Q()).multiply(h.rest);
   const delta = g.q.clone().multiply(neutral.invert());
   const tw = 2 * Math.atan2(delta.x * u.x + delta.y * u.y + delta.z * u.z, delta.w);
-  const twist = Math.atan2(Math.sin(tw), Math.cos(tw));
-  // Si alguna vez llega a la media vuelta, el antebrazo se devuelve antes: cambiar de lado
-  // de un cuadro a otro es un latigazo.
-  q1.setFromAxisAngle(u, Math.sign(twist) * Math.min(1.9, Math.abs(twist), ((Math.PI - Math.abs(twist)) * 1.9) / 0.5) * 0.58 * w);
+  let twist = Math.atan2(Math.sin(tw), Math.cos(tw));
+  // En un batazo muy alto la mano pasa un pelo de la media vuelta y se devuelve. El antebrazo
+  // sigue del mismo lado: cambiarlo de un cuadro a otro es un latigazo.
+  const otra = twist - Math.sign(twist) * 2 * Math.PI;
+  if (Math.abs(otra) < 4 && Math.abs(otra - h.gira) < Math.abs(twist - h.gira)) twist = otra;
+  h.gira = twist;
+  q1.setFromAxisAngle(u, Math.sign(twist) * Math.max(0, Math.min(1.9, Math.abs(twist), ((4 - Math.abs(twist)) * 1.9) / 0.6)) * 0.58 * w);
   h.fore.parent!.getWorldQuaternion(q2);
   q3.copy(q2).invert().multiply(q1).multiply(q2);
   h.fore.quaternion.premultiply(q3);
