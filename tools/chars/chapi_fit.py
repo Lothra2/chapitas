@@ -1,0 +1,217 @@
+"""Garment fit under deformation: a set of stress poses and a test that finds skin showing through cloth.
+
+The body keeps a strip of skin under every cloth edge (collar, sleeves, hem, leg openings); everything deeper
+is deleted (03_characters.hide_under).  refine() poses the finished character in the stress poses, looks for
+strip vertices that come out through the cloth (cloth found just below the skin along the inward normal) and
+pushes them deeper in the rest pose, until none is left."""
+import numpy as np
+import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+import chapi_mocap as M
+import chapi_rig as G
+from chapi_rig import eul, unit
+
+ATTR = 'chapi_cov'          # per-vertex float on the body: 1 + depth (m) below the nearest cloth edge, 0 = bare skin
+
+
+def stress_poses(rig):
+    """[(label, P)] single-frame control poses: the positions the game and the clips really reach."""
+    h = rig.s.head
+    shL = h['LeftArm'] - h['Spine2']; shR = h['RightArm'] - h['Spine2']
+
+    def hang(Q, dl=(0.04, -0.50, 0.04), dr=(-0.04, -0.50, 0.04)):
+        rig.set_hand(Q, 'Left', shL + np.array(dl), (0, -1, 0.1), (-1, 0, 0), pole=(0.3, 0, -1))
+        rig.set_hand(Q, 'Right', shR + np.array(dr), (0, -1, 0.1), (1, 0, 0), pole=(-0.3, 0, -1))
+        return Q
+    out = []
+    Q = rig.rest_pose(); Q['Rc'] = eul(60, 0, 0)[None]; hang(Q); out.append(('twist 60', Q))
+    Q = rig.rest_pose(); Q['Rc'] = eul(-60, 0, 0)[None]; hang(Q); out.append(('twist -60', Q))
+    Q = rig.rest_pose(); Q['Rp'] = eul(0, 14, 0)[None]; Q['Rc'] = eul(0, 18, 0)[None]; Q['pel'][0, 2] -= 0.08; hang(Q); out.append(('lean 32', Q))
+    Q = rig.rest_pose()          # arms crossed in front of the chest, elbows bent to about 40 degrees
+    rig.set_hand(Q, 'Right', shL + np.array([-0.10, -0.10, 0.24]), (1, 0.5, -0.2), (0, 0, -1), pole=(-0.3, -1, 0.3))
+    rig.set_hand(Q, 'Left', shR + np.array([0.12, -0.20, 0.27]), (-1, 0.4, -0.2), (0, 0, -1), pole=(0.3, -1, 0.3))
+    out.append(('arms across', Q))
+    Q = rig.rest_pose()          # hands on the chest, elbows fully bent and out
+    rig.set_hand(Q, 'Right', shR + np.array([0.10, -0.06, 0.17]), (1, 0.6, 0), (0, 0, -1), pole=(-1, -0.5, 0))
+    rig.set_hand(Q, 'Left', shL + np.array([-0.10, -0.06, 0.17]), (-1, 0.6, 0), (0, 0, -1), pole=(1, -0.5, 0))
+    out.append(('elbows 40', Q))
+    Q = rig.rest_pose(); Q['pel'][0] += (0, -0.10, -0.06); Q['Rp'] = eul(-10, 12, 0)[None]; Q['Rc'] = eul(-28, 10, 0)[None]; Q['Rh'] = eul(70, -5, 0)[None]
+    rig.set_hand(Q, 'Right', shR + np.array([0.05, 0.02, 0.20]), (0.2, 1, 0), (1, 0, 0), pole=(-0.6, -0.6, -0.5))
+    rig.set_hand(Q, 'Left', shR + np.array([0.10, -0.06, 0.22]), (-0.3, 1, 0), (-1, 0, -0.2), pole=(0.3, -1, 0.3))
+    Q['fgL'] = rig.fg('fist')[None]; Q['fgR'] = rig.fg('fist')[None]; Q['shr'][:] = 0.08
+    out.append(('bat stance', Q))
+    Q = rig.rest_pose(); Q['Rp'] = eul(35, 4, 0)[None]; Q['Rc'] = eul(30, 6, 0)[None]          # contact: both arms extended forward-left
+    rig.set_hand(Q, 'Right', shL + np.array([0.10, -0.22, 0.46]), (0.5, -0.1, 1), (-1, 0, 0.3), pole=(-0.3, -1, 0))
+    rig.set_hand(Q, 'Left', shL + np.array([0.06, -0.26, 0.42]), (0.3, -0.1, 1), (0.6, 0, -1), pole=(0.6, -1, 0))
+    Q['fgL'] = rig.fg('fist')[None]; Q['fgR'] = rig.fg('fist')[None]
+    out.append(('contact', Q))
+    Q = rig.rest_pose(); Q['Rc'] = eul(35, -6, 0)[None]
+    rig.set_hand(Q, 'Right', shL + np.array([0.02, 0.26, 0.10]), (0.5, 1, 0), (0, 0, -1), pole=(-0.3, 0.5, 1))
+    rig.set_hand(Q, 'Left', shL + np.array([0.12, 0.30, 0.02]), (-0.3, 1, 0.2), (1, 0, 0.2), pole=(1, 0.3, 0.3))
+    Q['fgL'] = rig.fg('fist')[None]; Q['fgR'] = rig.fg('fist')[None]
+    out.append(('follow through', Q))
+    Q = rig.rest_pose(); Q['pel'][0] += (0, -0.08, 0.10); Q['Rp'] = eul(-25, 5, 0)[None]; Q['Rc'] = eul(-40, -8, -6)[None]; Q['Rh'] = eul(60, 0, 0)[None]
+    rig.set_hand(Q, 'Right', shR + np.array([-0.22, 0.22, -0.20]), (0, 1, -0.4), (0.3, 0, 1), pole=(-0.8, -0.2, -0.6))
+    rig.set_hand(Q, 'Left', shL + np.array([0.10, -0.05, 0.36]), (0.3, 0, 1), (0, -1, 0), pole=(0.6, -0.8, 0))
+    Q['anL'][0] += (0.0, 0, 0.55); Q['fgR'] = rig.fg('pinch')[None]
+    out.append(('pitch cocked', Q))
+    Q = rig.rest_pose(); Q['Rc'] = eul(0, 6, 0)[None]            # leg kick: left knee up to the waist
+    hang(Q)
+    Q['anL'][0] = Q['anL'][0] + np.array([-0.06, 0.50, 0.16]); Q['RfL'] = eul(0, 25, 0)[None]
+    Q['knL'][0] = unit(np.array([0.15, 0.3, 1.0]))
+    out.append(('leg kick', Q))
+    Q = rig.rest_pose(); Q['pel'][0] += (0, -0.36, -0.12); Q['Rp'] = eul(0, 28, 0)[None]; Q['Rc'] = eul(0, 14, 0)[None]; Q['Rh'] = eul(0, -30, 0)[None]
+    rig.set_hand(Q, 'Right', shR + np.array([0.02, -0.30, 0.36]), (0.2, -0.5, 1), (0, -1, -0.3), pole=(-1, -0.2, 0))
+    rig.set_hand(Q, 'Left', shL + np.array([-0.02, -0.30, 0.36]), (-0.2, -0.5, 1), (0, -1, -0.3), pole=(1, -0.2, 0))
+    Q['knL'][0] = unit(np.array([0.5, 0, 1])); Q['knR'][0] = unit(np.array([-0.5, 0, 1]))
+    out.append(('deep crouch', Q))
+    Q = rig.rest_pose()
+    rig.set_hand(Q, 'Right', (-0.30, 0.52, 0.06), (0.1, 1, 0), (0, 0, 1), pole=(-1, 0, -0.3))
+    rig.set_hand(Q, 'Left', (0.30, 0.52, 0.06), (-0.1, 1, 0), (0, 0, 1), pole=(1, 0, -0.3))
+    out.append(('arms up', Q))
+    Q = rig.rest_pose()          # arms pulled back behind the body
+    rig.set_hand(Q, 'Right', shR + np.array([-0.10, -0.30, -0.30]), (0, -0.6, -1), (1, 0, 0), pole=(-0.4, 0.3, -1))
+    rig.set_hand(Q, 'Left', shL + np.array([0.10, -0.30, -0.30]), (0, -0.6, -1), (-1, 0, 0), pole=(0.4, 0.3, -1))
+    out.append(('arms back', Q))
+    for lab, Q in out:
+        rig.fix_reach(Q, smooth_hz=None)
+    return out
+
+
+def set_pose(rigobj, rig, Q):
+    bk = rig.bake(Q)
+    for bi, b in enumerate(rig.s.order):
+        pb = rigobj.pose.bones.get(b)
+        if pb is None:
+            continue
+        pb.rotation_mode = 'QUATERNION'
+        x, y, z, w = bk['quats'][0][bi]
+        pb.rotation_quaternion = (w, x, y, z)
+        if b == 'Hips':
+            pb.location = Vector(bk['loc'][0])
+    bpy.context.view_layer.update()
+
+
+def clear_pose(rigobj):
+    for pb in rigobj.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = (1, 0, 0, 0); pb.location = (0, 0, 0); pb.scale = (1, 1, 1)
+    bpy.context.view_layer.update()
+
+
+def deformed(obj):
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = obj.evaluated_get(dg).data
+    n = len(me.vertices)
+    co = np.empty(n * 3); me.vertices.foreach_get('co', co)
+    nr = np.empty(n * 3); me.vertices.foreach_get('normal', nr)
+    return co.reshape(-1, 3), nr.reshape(-1, 3)
+
+
+def rest_coords(obj):
+    n = len(obj.data.vertices)
+    sk = obj.data.shape_keys
+    co = np.empty(n * 3)
+    if sk:
+        sk.key_blocks[0].data.foreach_get('co', co)
+    else:
+        obj.data.vertices.foreach_get('co', co)
+    nr = np.empty(n * 3); obj.data.vertices.foreach_get('normal', nr)
+    return co.reshape(-1, 3), nr.reshape(-1, 3)
+
+
+def offset_verts(obj, delta):
+    """Add delta (nv,3) to the mesh and to every shape key."""
+    n = len(obj.data.vertices)
+    sk = obj.data.shape_keys
+    if sk:
+        for kb in sk.key_blocks:
+            a = np.empty(n * 3); kb.data.foreach_get('co', a)
+            kb.data.foreach_set('co', (a.reshape(-1, 3) + delta).ravel())
+    a = np.empty(n * 3); obj.data.vertices.foreach_get('co', a)
+    obj.data.vertices.foreach_set('co', (a.reshape(-1, 3) + delta).ravel())
+    obj.data.update()
+
+
+def cover_attr(obj):
+    a = obj.data.attributes.get(ATTR)
+    if a is None:
+        return None
+    out = np.empty(len(obj.data.vertices), np.float32)
+    a.data.foreach_get('value', out)
+    return np.where(out > 0.5, out - 1.0, -1.0)      # stored as depth + 1, 0 = bare skin
+
+
+def scan(skins, covers, reach=0.015):
+    """Poke depth per vertex of every skin mesh in the current pose (0 = fine)."""
+    cos, polys = [], []
+    base = 0
+    for c in covers:
+        co, _ = deformed(c)
+        cos.append(co)
+        polys += [tuple(base + v for v in p.vertices) for p in c.data.polygons]
+        base += len(co)
+    tree = BVHTree.FromPolygons([tuple(p) for p in np.concatenate(cos)], polys)
+    out = []
+    for o, cov in skins:
+        co, nr = deformed(o)
+        d = np.zeros(len(co))
+        for i in np.nonzero(cov >= 0)[0]:
+            n = Vector(nr[i]); p = Vector(co[i])
+            loc, hn, idx, dist = tree.ray_cast(p + n * 0.0008, -n, reach)
+            if loc is not None and hn.dot(n) > 0.2:        # the cloth's outer side lies just under the skin
+                d[i] = dist + 0.0008
+        out.append(d)
+    return out
+
+
+def refine(name, rigobj, skel_path, skins, covers, iters=8, margin=0.003, max_push=0.03, log=print, verbose=False):
+    """skins: meshes carrying the ATTR attribute (body, head). Pushes poking strip vertices inwards in the
+    rest pose (never more than max_push, and less close to the cloth edge, where the skin has to come out).
+    Returns the report of the last scan: {pose: [count, max depth mm]}."""
+    rig = G.Rig(M.Skeleton(skel_path))
+    poses = stress_poses(rig)
+    sk = [(o, cover_attr(o)) for o in skins]
+    sk = [(o, c) for o, c in sk if c is not None and (c >= 0).any()]
+    done = [np.zeros(len(o.data.vertices)) for o, _ in sk]
+    report = {}
+    for it in range(iters + 1):
+        worst = [np.zeros(len(o.data.vertices)) for o, _ in sk]
+        report = {}
+        for lab, Q in poses:
+            set_pose(rigobj, rig, Q)
+            ds = scan(sk, covers)
+            n = sum(int((d > 0).sum()) for d in ds); mx = max(float(d.max()) for d in ds) if ds else 0.0
+            if n:
+                report[lab] = [n, round(mx * 1000, 1)]
+                if verbose:
+                    for (o, cov), d in zip(sk, ds):
+                        co, _ = rest_coords(o)
+                        for i in np.nonzero(d > 0)[0][:6]:
+                            log('     %-14s %s v%d rest (%.3f %.3f %.3f) below edge %.1f mm, out by %.1f mm' % (
+                                lab, o.name, i, co[i][0], co[i][1], co[i][2], cov[i] * 1000, d[i] * 1000))
+            for w, d in zip(worst, ds):
+                np.maximum(w, d, out=w)
+        clear_pose(rigobj)
+        total = sum(int((w > 0).sum()) for w in worst)
+        log('  fit pass %d: %d strip vertices come through the cloth %s' % (it, total, report if total else ''))
+        if total == 0 or it == iters:
+            break
+        moved = 0.0
+        for (o, cov), w, dn in zip(sk, worst, done):
+            _, nr = rest_coords(o)
+            room = np.clip(np.minimum(max_push, 0.002 + 0.6 * np.maximum(cov, 0)) - dn, 0, None)
+            push = np.minimum(np.where(w > 0, w + margin, 0.0), room)
+            # neighbours follow by half, so the strip stays smooth
+            ed = np.empty(len(o.data.edges) * 2, np.int64); o.data.edges.foreach_get('vertices', ed); ed = ed.reshape(-1, 2)
+            nb = np.zeros_like(push)
+            np.maximum.at(nb, ed[:, 0], push[ed[:, 1]]); np.maximum.at(nb, ed[:, 1], push[ed[:, 0]])
+            push = np.minimum(np.maximum(push, 0.5 * nb * (cov >= 0)), room)
+            dn += push
+            moved = max(moved, float(push.max()))
+            offset_verts(o, -nr * push[:, None])
+        if moved < 1e-5:
+            break
+    return report

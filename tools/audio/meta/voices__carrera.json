@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "carrera",
+ "entry": {
+  "file": "voz_carrera_narrador_1.mp3",
+  "duration": 0.92,
+  "gain": 1.0,
+  "variants": [
+   "voz_carrera_narrador_1.mp3",
+   "voz_carrera_pana3_2.mp3"
+  ],
+  "durations": [
+   0.92,
+   0.955
+  ],
+  "speakers": [
+   "narrador",
+   "pana3"
+  ],
+  "speaker": "narrador",
+  "text": "¡Carrera!",
+  "event": "carrera"
+ }
+}

@@ -517,9 +517,11 @@ def contact_pulse(tc, kind="hann"):
     return np.hanning(m + 2)[1:-1]
 
 
-def strike(freqs, taus, amps, n, tc=0.0003, seed=0, noise=0.0, noise_band=(2000, 12000)):
+def strike(freqs, taus, amps, n, tc=0.0003, seed=0, noise=0.0, noise_band=(2000, 12000), taper=0.0):
     """Modal object struck with a contact pulse of duration tc: the pulse
-    low-passes the modal response exactly as a real collision does."""
+    low-passes the modal response exactly as a real collision does.
+    taper (seconds): fade the end of the buffer, so a ring that is still
+    sounding when the buffer ends does not stop with a click."""
     ir = modal(freqs, taus, amps, n, phases=rng(seed).uniform(0, TWO_PI, len(np.atleast_1d(freqs))))
     p = contact_pulse(tc)
     p = p / np.sum(p)
@@ -528,6 +530,10 @@ def strike(freqs, taus, amps, n, tc=0.0003, seed=0, noise=0.0, noise_band=(2000,
         nn = int(min(n, max(8, tc * SR * 6)))
         b = bp(white(nn, seed + 1), noise_band[0], noise_band[1]) * env_exp(nn, tc * 1.5)
         y[:nn] += noise * b
+    if taper > 0:
+        m = int(min(len(y) * 0.25, taper * SR))
+        if m > 1:
+            y[len(y) - m:] *= 0.5 + 0.5 * np.cos(np.pi * (np.arange(m) + 0.5) / m)
     return y
 
 
@@ -608,7 +614,7 @@ def compressor_gain(x, thresh_db=-18.0, ratio=4.0, attack=0.01, release=0.15, kn
     if rms_win > 0:
         m = xm if xm.ndim == 1 else np.sqrt(np.mean(xm ** 2, axis=1))
         k = max(1, secs(rms_win))
-        m = np.sqrt(ndimage.uniform_filter1d(m * m, k, mode="nearest"))
+        m = np.sqrt(np.maximum(ndimage.uniform_filter1d(m * m, k, mode="nearest"), 0.0))   # running sum can dip below 0 on silence
         lev = lin2db(m + 1e-9)
     else:
         m = np.abs(xm) if xm.ndim == 1 else np.max(np.abs(xm), axis=1)

@@ -1238,5 +1238,35 @@
     "bytes": 49,
     "cost_usd": 0.000735,
     "ok": true
+  },
+  {
+    "key": "a15c229e6edb601c0a61",
+    "model": "s3-pro",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "take": 2,
+    "text": "[shouting, loud baseball umpire call] ¡Estrái!",
+    "bytes": 48,
+    "cost_usd": 0.00072,
+    "ok": true
+  },
+  {
+    "key": "7c5d0c03ac4435ba8f7b",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 2,
+    "text": "[shouting, excited] ¡Estrái!",
+    "bytes": 30,
+    "cost_usd": 0.00045,
+    "ok": true
+  },
+  {
+    "key": "30bbbf901822b6388eee",
+    "model": "s3-pro",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "take": 2,
+    "text": "[shouting, loud baseball umpire call] ¡Jit!",
+    "bytes": 44,
+    "cost_usd": 0.00066,
+    "ok": true
   }
 ]

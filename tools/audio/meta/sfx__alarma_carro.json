@@ -1,0 +1,16 @@
+{
+ "category": "sfx",
+ "key": "alarma_carro",
+ "entry": {
+  "file": "alarma_carro.mp3",
+  "duration": 5.0,
+  "loop": {
+   "start": 0.25,
+   "end": 4.75
+  },
+  "gain": 0.45,
+  "oneShotSafe": true,
+  "audibleFrom": 0.5,
+  "audibleTo": 4.42
+ }
+}

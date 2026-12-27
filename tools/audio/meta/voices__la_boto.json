@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "la_boto",
+ "entry": {
+  "file": "voz_la_boto_narrador_1.mp3",
+  "duration": 1.441,
+  "gain": 1.0,
+  "variants": [
+   "voz_la_boto_narrador_1.mp3",
+   "voz_la_boto_pana1_2.mp3"
+  ],
+  "durations": [
+   1.441,
+   1.494
+  ],
+  "speakers": [
+   "narrador",
+   "pana1"
+  ],
+  "speaker": "narrador",
+  "text": "¡La botó, la botó!",
+  "event": "la_boto"
+ }
+}

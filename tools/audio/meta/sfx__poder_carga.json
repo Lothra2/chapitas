@@ -1,0 +1,9 @@
+{
+ "category": "sfx",
+ "key": "poder_carga",
+ "entry": {
+  "file": "poder_carga.mp3",
+  "duration": 1.2,
+  "gain": 0.8
+ }
+}

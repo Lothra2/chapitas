@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_guajiro",
+ "entry": {
+  "file": "voz_pitch_guajiro_narrador_1.mp3",
+  "duration": 1.817,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_guajiro_narrador_1.mp3"
+  ],
+  "durations": [
+   1.817
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡Guajiro Salvaje!",
+  "event": "pitch_guajiro"
+ }
+}

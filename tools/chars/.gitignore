@@ -8,3 +8,6 @@ __pycache__/
 # comparison sheets embed frames of the private source footage
 previews/compare_*.jpg
 previews/src_*.jpg
+# the likeness character and everything that shows the reference footage next to it stay local
+previews/*yo*
+previews/ref_*

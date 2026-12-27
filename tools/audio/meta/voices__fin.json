@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "fin",
+ "entry": {
+  "file": "voz_fin_narrador_1.mp3",
+  "duration": 1.02,
+  "gain": 1.0,
+  "variants": [
+   "voz_fin_narrador_1.mp3",
+   "voz_fin_pana3_2.mp3"
+  ],
+  "durations": [
+   1.02,
+   1.072
+  ],
+  "speakers": [
+   "narrador",
+   "pana3"
+  ],
+  "speaker": "narrador",
+  "text": "¡Se acabó!",
+  "event": "fin"
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_teleferico",
+ "entry": {
+  "file": "voz_pitch_teleferico_narrador_1.mp3",
+  "duration": 1.5,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_teleferico_narrador_1.mp3"
+  ],
+  "durations": [
+   1.5
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡El Teleférico!",
+  "event": "pitch_teleferico"
+ }
+}

@@ -136,7 +136,7 @@ class GLB:
 
     # ------------------------------------------------------------------ geometry
     def add_mesh(self, name, P, T, N=None, UV=None, UV1=None, COL=None, material=None, extras=None, parent=None,
-                 quant_normals=True, quant_uv1=True, translation=None, mesh_name=None):
+                 quant_normals=True, quant_uv1=True, translation=None, mesh_name=None, TAN=None):
         """P/N in Blender space. UV/UV1 v-up. Returns node index."""
         P = np.asarray(P, np.float64); T = np.asarray(T, np.int64)
         conv = lambda A: np.stack([A[:, 0], A[:, 2], -A[:, 1]], 1)
@@ -151,6 +151,10 @@ class GLB:
                 self.ext_used.add("KHR_mesh_quantization")
             else:
                 attrs["NORMAL"] = self._acc(Ng.astype(np.float32), 5126, "VEC3", target=34962)
+        if TAN is not None:
+            TAN = np.asarray(TAN, np.float64)
+            tg = np.concatenate([conv(TAN[:, :3]), TAN[:, 3:4]], 1).astype(np.float32)
+            attrs["TANGENT"] = self._acc(tg, 5126, "VEC4", target=34962)
         if UV is not None:
             uv = np.asarray(UV, np.float64).copy(); uv[:, 1] = 1.0 - uv[:, 1]
             attrs["TEXCOORD_0"] = self._acc(uv.astype(np.float32), 5126, "VEC2", target=34962)

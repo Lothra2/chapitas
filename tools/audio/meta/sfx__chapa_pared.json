@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "chapa_pared",
+ "entry": {
+  "file": "chapa_pared_1.mp3",
+  "duration": 0.53,
+  "gain": 0.85,
+  "variants": [
+   "chapa_pared_1.mp3",
+   "chapa_pared_2.mp3",
+   "chapa_pared_3.mp3"
+  ],
+  "durations": [
+   0.53,
+   0.5293,
+   0.5162
+  ]
+ }
+}

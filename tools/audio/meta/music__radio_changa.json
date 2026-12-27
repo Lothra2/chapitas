@@ -1,0 +1,23 @@
+{
+ "category": "music",
+ "key": "radio_changa",
+ "entry": {
+  "file": "radio_changa.mp3",
+  "duration": 57.38889,
+  "gain": 1.0,
+  "bpm": 135,
+  "key": "A minor",
+  "bars": 32,
+  "loop": {
+   "start": 0.25,
+   "end": 57.138889
+  },
+  "lufs": -15.5,
+  "truePeak": -3.3,
+  "lp500Lufs": -16.3,
+  "radioFilter": {
+   "highpass": 280,
+   "lowpass": 3400
+  }
+ }
+}

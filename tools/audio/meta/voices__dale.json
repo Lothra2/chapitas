@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "dale",
+ "entry": {
+  "file": "voz_dale_pana2_1.mp3",
+  "duration": 0.689,
+  "gain": 1.0,
+  "variants": [
+   "voz_dale_pana2_1.mp3",
+   "voz_dale_pana3_2.mp3"
+  ],
+  "durations": [
+   0.689,
+   0.918
+  ],
+  "speakers": [
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana2",
+  "text": "¡Dale pues!",
+  "event": "dale"
+ }
+}

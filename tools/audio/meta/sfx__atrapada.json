@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "atrapada",
+ "entry": {
+  "file": "atrapada_1.mp3",
+  "duration": 0.1143,
+  "gain": 0.9,
+  "variants": [
+   "atrapada_1.mp3",
+   "atrapada_2.mp3",
+   "atrapada_3.mp3"
+  ],
+  "durations": [
+   0.1143,
+   0.1125,
+   0.0871
+  ]
+ }
+}

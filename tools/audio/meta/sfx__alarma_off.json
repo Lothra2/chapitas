@@ -1,0 +1,9 @@
+{
+ "category": "sfx",
+ "key": "alarma_off",
+ "entry": {
+  "file": "alarma_off.mp3",
+  "duration": 0.2914,
+  "gain": 0.45
+ }
+}

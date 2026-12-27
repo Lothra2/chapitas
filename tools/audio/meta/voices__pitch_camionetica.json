@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_camionetica",
+ "entry": {
+  "file": "voz_pitch_camionetica_narrador_1.mp3",
+  "duration": 1.546,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_camionetica_narrador_1.mp3"
+  ],
+  "durations": [
+   1.546
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡La Camionetica!",
+  "event": "pitch_camionetica"
+ }
+}

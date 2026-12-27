@@ -69,8 +69,8 @@ class Track:
                 t += float(np.clip(self.rng.normal(0, self.h_ms), -2.5 * self.h_ms, 2.5 * self.h_ms)) / 1000.0
             if self.h_vel:
                 v *= float(np.clip(1.0 + self.rng.normal(0, self.h_vel), 0.6, 1.25))
-        if t < 0:
-            t += self.song.loop_s  # pickups before bar 0 wrap to the loop end
+        if t < 0:               # pickups before bar 0 wrap to the loop end; one-shots just start at 0
+            t = t + self.song.loop_s if self.song.loop else 0.0
         x = np.asarray(x)
         p = self.pan if pan is None else pan
         if x.ndim == 1:
@@ -173,11 +173,21 @@ class Song:
         return stems
 
 
+def momentary_max_lufs(x, win=0.4):
+    """Loudest 400 ms window, K-weighted (BS.1770 style, both channels summed)."""
+    xs = stereo(x)
+    p = registry.k_weight(xs[:, 0]) ** 2 + registry.k_weight(xs[:, 1]) ** 2
+    w = min(len(p), secs(win))
+    c = np.cumsum(np.concatenate([[0.0], p]))
+    ms = (c[w:] - c[:-w]) / w
+    return float(-0.691 + 10.0 * np.log10(np.max(ms) + 1e-20))
+
+
 # ----------------------------------------------------------------------------
 # mastering (linked across stems)
 # ----------------------------------------------------------------------------
 def master_stems(stems, loop=True, target_lufs=-15.0, ceiling_db=-1.6, glue=True, master_eq=None,
-                 glue_thresh=-14.0, verbose=True):
+                 glue_thresh=-14.0, verbose=True, target_momentary=None):
     """Common master chain applied identically to each stem.
     Returns (stems_mastered, mix, info)."""
     names = list(stems.keys())
@@ -206,8 +216,11 @@ def master_stems(stems, loop=True, target_lufs=-15.0, ceiling_db=-1.6, glue=True
         st = {k: v * g[:, None] for k, v in st.items()}
         mix = sum(st.values())
     # 3. loudness
-    m = aio.measure(loop_with_guards(mix, 3.0) if loop else mix)
-    gain = db2lin(target_lufs - m["lufs"])
+    if target_momentary is not None:    # one-shots: level by the loudest 400 ms, not by the tail-diluted average
+        gain = db2lin(target_momentary - momentary_max_lufs(mix))
+    else:
+        m = aio.measure(loop_with_guards(mix, 3.0) if loop else mix)
+        gain = db2lin(target_lufs - m["lufs"])
     st = {k: v * gain for k, v in st.items()}
     mix = mix * gain
     info["pre_limit_peak_db"] = float(lin2db(peak(mix)))
@@ -228,14 +241,25 @@ def master_stems(stems, loop=True, target_lufs=-15.0, ceiling_db=-1.6, glue=True
 
 def export_music(key, stems, bpm, bars, key_name, loop=True, target_lufs=-15.0, stems_out=None, sections=None,
                  master_eq=None, glue=True, gain=1.0, glue_thresh=-14.0, zoom_bars=(8,), extra=None, verbose=True,
-                 ceiling_db=-1.6, bitrate=None):
+                 ceiling_db=-1.6, bitrate=None, target_momentary=None, tail_floor_db=-58.0):
     """Master, encode (CBR stereo), verify loudness/true-peak on the MP3,
     write analysis images + sidecar.  Only the full mix is shipped; stems_out
     lists stems that are additionally written to tools/audio/stems/ (same
     length and loop points, sum to the mix) for reference and analysis."""
     bitrate = bitrate or aio.MUSIC_KBPS
     st, mix, info = master_stems(stems, loop=loop, target_lufs=target_lufs, glue=glue, master_eq=master_eq,
-                                 glue_thresh=glue_thresh, verbose=verbose, ceiling_db=ceiling_db)
+                                 glue_thresh=glue_thresh, verbose=verbose, ceiling_db=ceiling_db,
+                                 target_momentary=target_momentary)
+    if not loop:                        # one-shots: cut the silent tail, short fade-out
+        env = np.abs(mix).max(axis=1)
+        idx = np.nonzero(env > db2lin(tail_floor_db))[0]
+        end = min(len(mix), (int(idx[-1]) if len(idx) else 0) + secs(0.05))
+        w = np.ones(end)
+        fo = min(end, secs(0.12))
+        w[end - fo:] = 0.5 * (1.0 + np.cos(np.linspace(0.0, np.pi, fo)))
+        mix = mix[:end] * w[:, None]
+        st = {k: v[:end] * w[:, None] for k, v in st.items()}
+        info["momentary_max_lufs"] = momentary_max_lufs(mix)
     name = f"{key}.mp3"
     out_path = os.path.join(aio.OUT_DIR, name)
     trim = 1.0
@@ -255,6 +279,13 @@ def export_music(key, stems, bpm, bars, key_name, loop=True, target_lufs=-15.0, 
         entry["loop"] = {"start": registry.GUARD, "end": round(registry.GUARD + T, 6)}
     entry["lufs"] = m["lufs"]
     entry["truePeak"] = m["true_peak"]
+    # the game low-passes the music (~500 Hz) for tense moments: report how loud that version is
+    lpm = lp(mix * trim, 500.0, 2)
+    info["lp500_lufs"] = aio.measure(loop_with_guards(lpm, 3.0) if loop else lpm)["lufs"]
+    if loop:
+        entry["lp500Lufs"] = info["lp500_lufs"]
+    else:
+        entry["momentaryMaxLufs"] = round(momentary_max_lufs(mix * trim), 1)
     stem_info = {}
     if stems_out:
         for s in stems_out:
@@ -280,9 +311,6 @@ def export_music(key, stems, bpm, bars, key_name, loop=True, target_lufs=-15.0, 
         for zb in zoom_bars:
             if zb < bars - 1:
                 analysis.plot_bars_zoom(payload, os.path.join(aio.ANA_DIR, f"music_{key}_bars{zb + 1}.png"), key, bpm, zb, 2, off)
-    # the game low-passes the duel music (~500 Hz) for tense moments: report how loud that is
-    lpm = lp(mix, 500.0, 2)
-    info["lp500_lufs"] = aio.measure(loop_with_guards(lpm, 3.0) if loop else lpm)["lufs"]
     info["bands"] = analysis.band_shares(mix)
     info["tilt_db_oct"] = analysis.spectral_tilt_db_per_oct(mix)
     info["stems"] = stem_info

@@ -28,9 +28,9 @@ export const SHOTS = {
   /** Apuntando: lente largo hacia la gavera, el hombro del pitcher fuera de foco. */
   apuntar: shot(0.36, 1.66, -11.9, 0.0, 0.74, 1.25, 12.5, 13.2, 9, 1.6),
   /** Detras del bateador y de la gavera: lente largo que agranda la zona. */
-  bateador: shot(0.15, 1.55, 4.25, -0.06, 0.96, -10, 22.5, 6, 30, 0.8),
+  bateador: shot(0.1, 1.55, 4.35, -0.12, 0.94, -10, 23.5, 13.5, 58, 0.55),
   /** Lo mismo, cerrado, cuando el pitcher arranca. */
-  bateadorFoco: shot(0.12, 1.5, 4.05, -0.08, 0.94, -10, 20.5, 5, 26, 0.9),
+  bateadorFoco: shot(0.08, 1.5, 4.15, -0.12, 0.92, -10, 21.5, 13.5, 50, 0.6),
   /** Menu: la calle entera desde arriba del plato. */
   menu: shot(1.9, 2.3, 6.2, -0.4, 1.3, -14, 34, 16, 60, 0.6),
   /** Vista general alta para cambios de inning. */

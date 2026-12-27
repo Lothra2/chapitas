@@ -1,0 +1,19 @@
+{
+ "category": "music",
+ "key": "tema_menu",
+ "entry": {
+  "file": "tema_menu.mp3",
+  "duration": 140.5,
+  "gain": 1.0,
+  "bpm": 96,
+  "key": "B minor",
+  "bars": 56,
+  "loop": {
+   "start": 0.25,
+   "end": 140.25
+  },
+  "lufs": -15.6,
+  "truePeak": -1.1,
+  "lp500Lufs": -17.1
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "carro",
+ "entry": {
+  "file": "voz_carro_pana1_1.mp3",
+  "duration": 1.009,
+  "gain": 1.0,
+  "variants": [
+   "voz_carro_pana1_1.mp3",
+   "voz_carro_pana3_2.mp3"
+  ],
+  "durations": [
+   1.009,
+   1.008
+  ],
+  "speakers": [
+   "pana1",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Carro, carro!",
+  "event": "carro"
+ }
+}

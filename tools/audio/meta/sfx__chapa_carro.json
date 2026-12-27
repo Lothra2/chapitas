@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "chapa_carro",
+ "entry": {
+  "file": "chapa_carro_1.mp3",
+  "duration": 0.3006,
+  "gain": 0.9,
+  "variants": [
+   "chapa_carro_1.mp3",
+   "chapa_carro_2.mp3"
+  ],
+  "durations": [
+   0.3006,
+   0.4382
+  ]
+ }
+}

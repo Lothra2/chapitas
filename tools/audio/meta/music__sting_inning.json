@@ -1,0 +1,14 @@
+{
+ "category": "music",
+ "key": "sting_inning",
+ "entry": {
+  "file": "sting_inning.mp3",
+  "duration": 3.27213,
+  "gain": 0.9,
+  "bpm": 100,
+  "key": "D minor",
+  "lufs": -14.3,
+  "truePeak": -1.8,
+  "momentaryMaxLufs": -11.2
+ }
+}

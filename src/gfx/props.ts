@@ -9,6 +9,7 @@ import { FIELD, CHAPA_R, PALO_LEN, GaveraGeom } from '../sim/field';
 import { strikeWindow } from '../sim/pitches';
 import type { StageInfo } from './stage';
 import { ProbeLight, applyDynamicLighting } from './lighting';
+import { cameraMotionOnly } from './motion';
 
 type Node = any;
 
@@ -296,7 +297,8 @@ export interface ChapaView {
   /** Coloca el disco: posicion, normal del disco, angulo de giro. */
   set(p: { x: number; y: number; z: number }, n: { x: number; y: number; z: number }, spin: number): void;
   /** Ajusta el tamano aparente y el destello segun la distancia a la camara. */
-  present(cam: THREE.Camera, sunDir: THREE.Vector3, boost: number, dt: number): void;
+  /** `glow` 1 en el aire. En la mano se deja en 0: solo brilla si el sol le pega de frente. */
+  present(cam: THREE.Camera, sunDir: THREE.Vector3, boost: number, glow: number, dt: number): void;
   setBrand(i: number): void;
   visible: boolean;
   readonly pos: THREE.Vector3;
@@ -340,6 +342,7 @@ export async function buildChapa(base: string, stage: StageInfo, probe: ProbeLig
   (glowMat as any).colorNode = texture(glowMat.map!, uv()).rgb.mul(vec3(1.0, 0.9, 0.7)).mul(glowGain);
   (glowMat as any).opacityNode = texture(glowMat.map!, uv()).a;
   glowMat.fog = false;
+  cameraMotionOnly(glowMat);
   const glow = new THREE.Sprite(glowMat);
   glow.renderOrder = 20;
   group.add(glow);
@@ -368,7 +371,7 @@ export async function buildChapa(base: string, stage: StageInfo, probe: ProbeLig
       qS.setFromAxisAngle(up, spin);
       disc.quaternion.copy(qA).multiply(qS);
     },
-    present(cam, sunDir, boost, dt) {
+    present(cam, sunDir, boost, glowK, dt) {
       const d = tmp.copy(group.position).sub(cam.position).length();
       // Tamano aparente minimo: lejos se agranda para que se pueda leer.
       const fov = (cam as THREE.PerspectiveCamera).fov ?? 30;
@@ -380,10 +383,10 @@ export async function buildChapa(base: string, stage: StageInfo, probe: ProbeLig
       tmp.copy(cam.position).sub(group.position).normalize();
       half.copy(tmp).add(sunDir).normalize();
       const spec = Math.pow(Math.abs(half.dot(nrm)), 24);
-      const target = 0.22 + spec * 1.6;
+      const target = glowK * 0.22 + spec * (0.25 + glowK * 1.35);
       glint += (target - glint) * Math.min(1, dt * 30);
       glowGain.value = glint * boost;
-      const gs = CHAPA_R * disc.scale.x * (5 + spec * 9);
+      const gs = CHAPA_R * disc.scale.x * (3 + glowK * 2 + spec * (3 + glowK * 6));
       glow.scale.set(gs, gs, 1);
     },
     setBrand(i: number) {

@@ -16,7 +16,9 @@ from .registry import k_weight
 
 import threading
 
-WHISPER_DIR = os.environ.get("CHAPITAS_WHISPER_DIR", "/tmp/claude-0/s/435818284426/scratchpad/whisper/models")
+_SCRATCH = "/tmp/claude-0/s/435818284426/scratchpad/whisper/models"        # where the models were first downloaded
+WHISPER_DIR = os.environ.get("CHAPITAS_WHISPER_DIR") or (
+    _SCRATCH if os.path.isdir(_SCRATCH) else os.path.join(os.path.expanduser("~"), ".cache", "chapitas-whisper"))
 _models = {}
 _asr_lock = threading.Lock()
 

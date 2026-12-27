@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "error",
+ "entry": {
+  "file": "voz_error_pana2_1.mp3",
+  "duration": 1.068,
+  "gain": 1.0,
+  "variants": [
+   "voz_error_pana2_1.mp3",
+   "voz_error_pana1_2.mp3"
+  ],
+  "durations": [
+   1.068,
+   1.064
+  ],
+  "speakers": [
+   "pana2",
+   "pana1"
+  ],
+  "speaker": "pana2",
+  "text": "¡Se le cayó!",
+  "event": "error"
+ }
+}

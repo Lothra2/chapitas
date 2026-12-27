@@ -3,14 +3,14 @@
  "key": "chapa_gavera_borde",
  "entry": {
   "file": "chapa_gavera_borde_1.mp3",
-  "duration": 0.2933,
+  "duration": 0.2903,
   "gain": 0.85,
   "variants": [
    "chapa_gavera_borde_1.mp3",
    "chapa_gavera_borde_2.mp3"
   ],
   "durations": [
-   0.2933,
+   0.2903,
    0.3155
   ]
  }

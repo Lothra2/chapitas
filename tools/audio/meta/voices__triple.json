@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "triple",
+ "entry": {
+  "file": "voz_triple_narrador_1.mp3",
+  "duration": 0.872,
+  "gain": 1.0,
+  "variants": [
+   "voz_triple_narrador_1.mp3",
+   "voz_triple_pana2_2.mp3"
+  ],
+  "durations": [
+   0.872,
+   0.788
+  ],
+  "speakers": [
+   "narrador",
+   "pana2"
+  ],
+  "speaker": "narrador",
+  "text": "¡Triple!",
+  "event": "triple"
+ }
+}

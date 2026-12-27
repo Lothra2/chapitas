@@ -3,14 +3,14 @@
  "key": "hit",
  "entry": {
   "file": "voz_hit_narrador_1.mp3",
-  "duration": 0.462,
+  "duration": 0.481,
   "gain": 1.0,
   "variants": [
    "voz_hit_narrador_1.mp3",
    "voz_hit_pana3_2.mp3"
   ],
   "durations": [
-   0.462,
+   0.481,
    0.572
   ],
   "speakers": [

@@ -10,6 +10,7 @@ from common import *
 from meshkit import MB, V, unit
 import matlib, zlib
 import stage_detail as SD
+import stage_car
 import layout as LY
 from layout import PAL, FACADE, ROAD_HALF, WALK_W, CURB_H, road_h
 
@@ -174,14 +175,16 @@ def wall(mb, o, eu, ev, W, H, regions=(), bands=None, mat=None, col=None, uvo=(0
         rm = r.get("reveal_mat", mat); mb.mat = rm; s2 = matlib.uvs(rm)
         rc = np.append(np.asarray(r.get("reveal_col", base_col[:3]), float)[:3], 1.0)
         floor_level = v0 <= 1e-6
-        b0 = 0.0 if floor_level else dp
+        b0 = dp
         q = lambda pts, st: mb.quad(*pts, chart=ch, st=st, uv=np.array(st) * s2 + uvo, col=rc)
         # left (normal +eu), right (normal -eu), top (normal -ev), bottom (normal +ev)
         q([P(u0, v0), P(u0, v0, -dp), P(u0, v1, -dp), P(u0, v1)], [[u0, v0], [u0 + dp, v0 + b0], [u0 + dp, v1 - dp], [u0, v1]])
         q([P(u1, v0, -dp), P(u1, v0), P(u1, v1), P(u1, v1, -dp)], [[u1 - dp, v0 + b0], [u1, v0], [u1, v1], [u1 - dp, v1 - dp]])
         q([P(u0, v1, -dp), P(u1, v1, -dp), P(u1, v1), P(u0, v1)], [[u0 + dp, v1 - dp], [u1 - dp, v1 - dp], [u1, v1], [u0, v1]])
-        if not floor_level:
-            q([P(u0, v0), P(u1, v0), P(u1, v0, -dp), P(u0, v0, -dp)], [[u0, v0], [u1, v0], [u1 - dp, v0 + dp], [u0 + dp, v0 + dp]])
+        if floor_level:
+            # threshold slab (otherwise the gap between the sidewalk / slab edge and the door leaf shows the void below)
+            mb.mat = "concreto"; s2 = matlib.uvs("concreto"); rc = np.array([0.66, 0.64, 0.61, 1.0])
+        q([P(u0, v0), P(u1, v0), P(u1, v0, -dp), P(u0, v0, -dp)], [[u0, v0], [u1, v0], [u1 - dp, v0 + dp], [u0 + dp, v0 + dp]])
         holes.append(dict(r=r, u0=u0, v0=v0, w=w, h=h, depth=dp, chart=ch, P=P,
                           inner=(u0 + dp, v0 + b0, u1 - dp, v1 - dp)))
     mb.mat, mb.dens = old_mat, old_dens
@@ -224,9 +227,12 @@ def col_positions(W, ops=(), max_bay=3.6):
     return sorted(out)
 
 
-def house(mb, L, meta, M, nbr=(0.0, 0.0), rng=None):
+FOOT = 0.7      # how far the outer walls of the lots continue below the floor level
+
+
+def house(mb, L, meta, M, nbr=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)), rng=None):
     """Build one house in its local frame: u along the facade (left->right seen from the street), w into the lot, z up.
-    nbr = heights of the neighbours on the u=0 side and the u=W side (side walls are only built above them)."""
+    nbr = (height, setback, depth) of the neighbours on the u=0 side and the u=W side (side walls are only built where exposed)."""
     rng = rng or random.Random(seed_of(L["name"]))
     W = L["d1"] - L["d0"] if "W" not in L else L["W"]
     depth = L.get("depth", 7.5); sb = L.get("setback", 0.0)
@@ -247,11 +253,11 @@ def house(mb, L, meta, M, nbr=(0.0, 0.0), rng=None):
         beam_h = 0.28
         if framed:
             for uc in cols:
-                regions.append(dict(rect=(uc - 0.125, 0, 0.25, h - beam_h), kind="solid", mat="concreto", proud=0.025, sides="lr", col=(0.92, 0.9, 0.88)))
-            regions.append(dict(rect=(0, h - beam_h, W, beam_h), kind="solid", mat="concreto", proud=0.04, sides="b", col=(0.9, 0.88, 0.86)))
+                regions.append(dict(rect=(uc - 0.125, 0, 0.25, h - beam_h), kind="solid", mat="concreto", proud=0.025, sides="lrb", col=(0.92, 0.9, 0.88)))
+            regions.append(dict(rect=(0, h - beam_h, W, beam_h), kind="solid", mat="concreto", proud=0.04, sides="btlr", col=(0.9, 0.88, 0.86)))
         else:
             # plastered floors still show the slab edge as a slightly proud band
-            regions.append(dict(rect=(0, h - 0.2, W, 0.2), kind="solid", mat=fl["wall"], proud=0.02, sides="b", col=tuple(np.asarray(fl["col"]) * 0.93)))
+            regions.append(dict(rect=(0, h - 0.2, W, 0.2), kind="solid", mat=fl["wall"], proud=0.02, sides="btlr", col=tuple(np.asarray(fl["col"]) * 0.93)))
         for op in fl["op"]:
             kind, u0, w, hh, sill, ex = op
             dp = dict(win=0.13, door=0.10, gar=0.16, gate=0.08, open=0.16, bdoor=0.10, taller=0.2).get(kind, 0.12)
@@ -260,34 +266,58 @@ def house(mb, L, meta, M, nbr=(0.0, 0.0), rng=None):
         bands = [(fl["zoc"][0], fl["zoc"][1])] if fl.get("zoc") else None
         ch, holes = wall(mb, (0, wf, z0), (1, 0, 0), (0, 0, 1), W, h, regions, bands, mat=fl["wall"], col=fl["col"], name=f"{name}_f{fi}",
                          uvo=(rng.random(), 0.0))
+        hs = sorted(holes, key=lambda q: q["u0"])
+        for k, hq in enumerate(hs):
+            hq["ulim"] = (0.14 if k == 0 else (hs[k - 1]["u0"] + hs[k - 1]["w"] + hq["u0"]) / 2 + 0.03,
+                          W - 0.14 if k == len(hs) - 1 else (hq["u0"] + hq["w"] + hs[k + 1]["u0"]) / 2 - 0.03)
         for hi in holes:
             fill_opening(mb, hi, L, fl, meta, M, rng)
         # cantilever soffit + cheeks
         if fi > 0 and wf < top_front - 1e-6:
             mb.set(mat="concreto", col=(0.8, 0.78, 0.76))
             mb.quad((0, wf, z0), (0, top_front, z0), (W, top_front, z0), (W, wf, z0), uvs=matlib.uvs("concreto"))
-            for uu, flip in ((0.0, False), (W, True)):
-                p = [(uu, top_front, z0), (uu, wf, z0), (uu, wf, z1), (uu, top_front, z1)]
-                mb.set(mat="bloque", col=(1, 1, 1))
-                mb.quad(*(p if not flip else p[::-1]), uvs=matlib.uvs("bloque"))
         info["floors"].append(dict(z0=z0, z1=z1, wf=wf, chart=ch, fl=fl, holes=holes))
         top_front = min(top_front, wf) if fi > 0 else wf
         zc = z1
     ztop = zc
     info["ztop"] = ztop
     wf_top = info["floors"][-1]["wf"] if info["floors"] else sb
-    # side + back walls (bare block), only where exposed
+    # side walls (bare block): every storey from its own facade line to the back, minus the part the neighbour covers
+    # (neighbour = (height, setback, depth); what is in front of a set-back neighbour or behind a shallow one is built)
     mb.set(mat="bloque", col=(0.97, 0.95, 0.93))
+    tile = matlib.uvs("bloque")
     for side, uu in ((0, 0.0), (1, W)):
-        zb = max(z, nbr[side])
-        if ztop - zb > 0.3:
-            d0 = min(sb, wf_top)
-            p = [(uu, depth, zb), (uu, d0, zb), (uu, d0, ztop), (uu, depth, ztop)]
-            old = mb.dens; mb.dens = old * (0.7 if zb > z else 1.0)
-            mb.quad(*(p if side == 0 else [p[1], p[0], p[3], p[2]]), uvs=matlib.uvs("bloque"), uvo=(rng.random(), 0))
-            mb.dens = old
+        nh, nsb, ndp = nbr[side]
+        old = mb.dens; mb.dens = old * (0.7 if nh > z + 0.5 else 1.0)
+        chs = [None]; uo = rng.random()
+
+        def piece(wa, wb, za, zb_):
+            if wb - wa < 0.02 or zb_ - za < 0.02:
+                return
+            if chs[0] is None:
+                chs[0] = mb.new_chart(name=name + "_side")
+            p = [(uu, wb, za), (uu, wa, za), (uu, wa, zb_), (uu, wb, zb_)]
+            st = [[wb, za], [wa, za], [wa, zb_], [wb, zb_]]
+            if side == 1:
+                p = [p[1], p[0], p[3], p[2]]; st = [st[1], st[0], st[3], st[2]]
+            mb.quad(*p, chart=chs[0], st=st, uv=[[q[0] * tile * (1 if side else -1) + uo, q[1] * tile] for q in st])
+        for fi, f in enumerate(info["floors"]):
+            za, zb_ = f["z0"], f["z1"]
+            zc_ = min(max(nh, za), zb_)                   # the neighbour hides [za, zc_] between its facade and its back wall
+            zlo = za - (FOOT if fi == 0 else 0.0)
+            if zc_ - za < 0.02:
+                piece(f["wf"], depth, zlo, zb_)
+            else:
+                piece(f["wf"], depth, zc_, zb_)
+                piece(f["wf"], min(nsb, depth), zlo, zc_)
+                piece(max(ndp, f["wf"]), depth, zlo, zc_)
+        mb.dens = old
     old = mb.dens; mb.dens = old * 0.35
-    mb.quad((W, depth, z), (0, depth, z), (0, depth, ztop), (W, depth, ztop), uvs=matlib.uvs("bloque"))
+    mb.quad((W, depth, z - FOOT), (0, depth, z - FOOT), (0, depth, ztop), (W, depth, ztop), uvs=matlib.uvs("bloque"))
+    # floor strip right behind the facade line: closes the crack between the sidewalk edge and the base of the wall
+    if info["floors"]:
+        mb.set(mat="concreto", col=(0.55, 0.53, 0.5))
+        mb.quad((0, sb, z), (W, sb, z), (W, sb + 0.5, z), (0, sb + 0.5, z), chart=info["floors"][0]["chart"], st=[[0, 0], [W, 0], [W, 0], [0, 0]], uvs=matlib.uvs("concreto"))
     mb.dens = old
     # roof
     roof(mb, L, info, meta, M, rng)
@@ -305,16 +335,19 @@ def fill_opening(mb, hi, L, fl, meta, M, rng):
     kind, u0, w, hh, sill, ex = hi["r"]["op"]
     col = ex.get("col", PAL["negro"])
     lod = 0 if L.get("lm", 0) == 0 else 1
+    hi["lim"] = (L["W"] if "W" in L else L["d1"] - L["d0"], fl["h"])
     if kind == "win":
         SD.window(mb, hi, ex, rng, lod, meta, M)
         SD.reja(mb, hi, ex.get("reja", "flat"), col, rng, lod)
     elif kind == "open":
-        SD.back_quad(mb, hi, "interior")
+        # unfinished storey: bare block room, dim but readable
+        SD.room(mb, hi, depth=2.4 + 0.5 * rng.random(), mu=(0.9, 0.9), mt=0.45, wall=("bloque", (0.86, 0.84, 0.82)), floor=("concreto", (0.6, 0.58, 0.55)))
     elif kind == "door":
         SD.door(mb, hi, ex, rng, lod)
     elif kind == "bdoor":
         if rng.random() < 0.4:
-            SD.back_quad(mb, hi, "interior")
+            SD.room(mb, hi, depth=2.2, mu=(0.5, 0.5), mt=0.25, wall=("friso", SD.ROOMC[int(rng.random() * len(SD.ROOMC))]), floor=("concreto", (0.55, 0.5, 0.46)),
+                    ceil=("friso", (0.8, 0.8, 0.78)))
         else:
             SD.door(mb, hi, dict(ex, reja=False, col=ex.get("door_col", PAL["crema"])), rng, 1)
         info_b = SD.balcony(mb, hi, L, col, rng, meta, M, lod)
@@ -330,24 +363,56 @@ def fill_opening(mb, hi, L, fl, meta, M, rng):
 
 
 def interior_box(mb, hi, op, L, ex, meta, M):
-    """Room visible through a partially open roll-up door (bodega)."""
+    """Shop visible under the rolled-up santamaria (bodega): plastered room, shelves with goods, counter, bare bulb."""
     P = hi["P"]; u0, v0, w, h, dp = hi["u0"], hi["v0"], hi["w"], hi["h"], hi["depth"]
     hh = h * op
-    D = 3.2
-    old = (mb.mat, mb.dens)
-    mb.set(mat="interior", dens=mb.dens * 0.6)
-    c = (1, 1, 1)
-    # floor, ceiling(under shutter line), left, right, back
-    mb.quad(P(u0, v0, -dp), P(u0 + w, v0, -dp), P(u0 + w, v0, -D), P(u0, v0, -D))
-    mb.quad(P(u0, v0 + hh, -D), P(u0 + w, v0 + hh, -D), P(u0 + w, v0 + hh, -dp), P(u0, v0 + hh, -dp))
-    mb.quad(P(u0, v0, -dp), P(u0, v0, -D), P(u0, v0 + hh, -D), P(u0, v0 + hh, -dp))
-    mb.quad(P(u0 + w, v0, -D), P(u0 + w, v0, -dp), P(u0 + w, v0 + hh, -dp), P(u0 + w, v0 + hh, -D))
-    mb.quad(P(u0, v0, -D), P(u0 + w, v0, -D), P(u0 + w, v0 + hh, -D), P(u0, v0 + hh, -D))
-    mb.set(mat=old[0], dens=old[1])
+    rng = random.Random(seed_of(L["name"] + "_shop"))
+    old = (mb.mat, mb.dens, mb.col.copy(), mb.nolm)
+    R = SD.room(mb, hi, depth=3.3, mu=(0.5, 1.6), mt=0.3, wall=("friso", (0.86, 0.80, 0.62)), floor=("concreto", (0.62, 0.56, 0.5)),
+                ceil=("friso", (0.84, 0.83, 0.8)), dens=0.6)
+    ua, ub, t1 = R["ua"], R["ub"], R["t1"]
+    goods = [PAL["rojo"], PAL["mango"], PAL["azul"], PAL["blanco"], PAL["verde"], PAL["naranja"], PAL["crema"], PAL["rosa"], PAL["lima"], PAL["turq"], (0.5, 0.3, 0.12), (0.75, 0.7, 0.2)]
+    # shelves on the back wall and on the far side wall
+    for lv in range(5):
+        vs = 0.34 + lv * 0.42
+        mb.set(mat="madera", col=(0.7, 0.62, 0.5))
+        SD.wbox(mb, P, ua + 0.05, ub - 0.05, vs - 0.03, vs, t1 + 0.01, t1 + 0.30, faces="FTB", chart=R["bk"](ua, vs)[0], st=R["bk"]((ua + ub) / 2, vs)[1])
+        u = ua + 0.1
+        mb.set(mat="plastico")
+        while u < ub - 0.25:
+            bw = rng.uniform(0.10, 0.26); bh = rng.uniform(0.12, 0.30); n = rng.randint(1, 4)
+            c = np.array(rng.choice(goods)) * rng.uniform(0.75, 1.0)
+            for k in range(n):
+                if u + bw > ub - 0.1:
+                    break
+                SD.wbox(mb, P, u, u + bw - 0.012, vs, vs + bh, t1 + 0.03, t1 + 0.26, faces="FTLR", chart=R["bk"](u, vs)[0], st=R["bk"](u, vs + 0.1)[1], col=np.append(c, 1.0))
+                u += bw
+            u += rng.uniform(0.02, 0.10)
+    # counter with a few things on it
+    cu0, cu1, ct0, ct1 = u0 + 0.15, min(u0 + w + 1.0, ub - 0.3), -1.75, -1.25
+    mb.set(mat="plastico", col=(0.42, 0.62, 0.70), dens=old[1] * 0.6)
+    SD.wbox(mb, P, cu0, cu1, 0.02, 0.92, ct0, ct1, faces="FLRK", chart="new")
+    mb.set(mat="madera", col=(0.75, 0.68, 0.56))
+    SD.wbox(mb, P, cu0 - 0.04, cu1 + 0.04, 0.92, 0.96, ct0 - 0.04, ct1 + 0.06, faces="FTLRB", chart="new")
+    fch, _ = R["fl"](cu0, ct1)
+    for k in range(4):
+        uu = cu0 + 0.25 + k * (cu1 - cu0 - 0.5) / 3.0
+        mb.set(mat="plastico", col=np.array(rng.choice(goods)) * 0.9)
+        SD.wbox(mb, P, uu - 0.08, uu + 0.08, 0.96, 0.96 + rng.uniform(0.14, 0.26), ct0 + 0.14, ct1 - 0.14, faces="FTLRK", chart=fch, st=R["fl"](uu, ct1)[1])
+    # stacked crates of empties next to the counter
+    mb.set(mat="plastico")
+    for k in range(3):
+        SD.wbox(mb, P, ub - 0.75, ub - 0.27, 0.02 + 0.265 * k, 0.28 + 0.265 * k, -1.2, -0.88, faces="FTLRK", chart=fch, st=R["fl"](ub - 0.5, -1.0)[1], col=(0.80, 0.42, 0.03, 1.0))
+    # bare bulb hanging from the ceiling, visible under the shutter
+    bu, bv, bt = u0 + w * 0.5, min(hh - 0.2, 1.9), -1.05
+    mb.set(mat="negro", nolm=True)
+    SD.rod(mb, P(bu, bv + 0.07, bt), P(bu, R["vb"], bt), 0.012, 0.012)
+    SD.rod(mb, P(bu, bv + 0.03, bt), P(bu, bv + 0.09, bt), 0.03, 0.03)
+    mb.set(mat="luz_bombillo", col=(1, 1, 1))
+    SD.ball(mb, P(bu, bv, bt), 0.038)
+    mb.set(mat=old[0], dens=old[1], col=old[2], nolm=old[3])
     if ex.get("bodega"):
-        pl = P(u0 + w * 0.5, v0 + hh - 0.25, -1.3)
-        pw = (M @ np.append(pl, 1.0))[:3]
-        meta.anchors["bodega_bulb"] = pw
+        meta.anchors["bodega_bulb"] = (M @ np.append(P(bu, bv, bt), 1.0))[:3]
         meta.anchors["bodega_door"] = (M @ np.append(P(u0 + w * 0.5, 0, 0.3), 1.0))[:3]
 
 
@@ -366,7 +431,7 @@ def porch(mb, L, info, meta, M, rng):
         mb.box((a, 0.0, z), (b, 0.14, z + hwall), faces="yYZ" + ("x" if a > 0 else "") + ("X" if b < W else ""), one_chart=True, uvs=matlib.uvs("friso_rustico"))
     # porch floor
     mb.set(mat="concreto", col=(0.9, 0.86, 0.8))
-    mb.quad((0, 0.14, z + 0.02), (W, 0.14, z + 0.02), (W, sb, z + 0.02), (0, sb, z + 0.02), uvs=matlib.uvs("concreto"))
+    mb.quad((0, 0.0, z), (W, 0.0, z), (W, sb, z), (0, sb, z), uvs=matlib.uvs("concreto"))
     info["porch"] = dict(hwall=hwall, segs=segs, gate_u=gate_u)
 
 
@@ -393,10 +458,17 @@ def roof(mb, L, info, meta, M, rng):
         # triangular gable fill on the sides (block)
         mb.set(mat="bloque", col=(0.97, 0.95, 0.93))
         for uu, flip in ((0.0, False), (W, True)):
-            a, b, c = (uu, wf, ztop), (uu, depth, ztop), (uu, depth, ztop + slope * (depth - w0) + 0.04)
-            dd = (uu, wf, ztop + slope * (wf - w0) + 0.04)
+            a, b, c = (uu, wf, ztop), (uu, depth, ztop), (uu, depth, ztop + slope * (depth - w0) + 0.055)
+            dd = (uu, wf, ztop + slope * (wf - w0) + 0.055)
             p = [b, a, dd, c]
             mb.quad(*(p if not flip else [a, b, c, dd]), uvs=matlib.uvs("bloque"))
+        zr = ztop + slope * (depth - w0) + 0.055
+        mb.quad((W, depth, ztop), (0, depth, ztop), (0, depth, zr), (W, depth, zr), uvs=matlib.uvs("bloque"))
+        # strip between the top of the facade and the underside of the sheets (seen from the street under the eave)
+        ftop = info["floors"][-1]["fl"]
+        mb.set(mat=ftop["wall"], col=tuple(np.asarray(ftop["col"]) * 0.93))
+        zf = ztop + slope * (wf - w0) + 0.05
+        mb.quad((0, wf, ztop), (W, wf, ztop), (W, wf, zf), (0, wf, zf), uvs=matlib.uvs(ftop["wall"]))
         lo = (M @ np.array([0, w0, min(z0, z1) - 0.05, 1]))[:3]; hi = (M @ np.array([W, w1, max(z0, z1), 1]))[:3]
         zm = (z0 + z1) / 2
         lo2 = np.minimum(lo, hi); hi2 = np.maximum(lo, hi)
@@ -406,15 +478,15 @@ def roof(mb, L, info, meta, M, rng):
         par = R.get("parapet", 0.0)
         mb.set(mat="concreto", col=(0.82, 0.8, 0.78))
         s = matlib.uvs("concreto")
-        ov = 0.06
+        ov = 0.0
         ch = mb.quad((-ov, wf - ov, ztop), (W + ov, wf - ov, ztop), (W + ov, depth, ztop), (-ov, depth, ztop), uvs=s)
         info["roof"] = dict(type="slab", chart=ch, z=ztop)
         if par > 0.05:
             mb.set(mat="bloque", col=(1, 1, 1))
             t = 0.14
-            mb.box((0, wf, ztop), (W, wf + t, ztop + par), faces="yYZ", one_chart=True, uvs=matlib.uvs("bloque"))
-            mb.box((0, wf + t, ztop), (t, depth, ztop + par), faces="xXZ", one_chart=True, uvs=matlib.uvs("bloque"))
-            mb.box((W - t, wf + t, ztop), (W, depth, ztop + par), faces="xXZ", one_chart=True, uvs=matlib.uvs("bloque"))
+            mb.box((0, wf, ztop), (W, wf + t, ztop + par), faces="xXyYZ", one_chart=True, uvs=matlib.uvs("bloque"))
+            mb.box((0, wf + t, ztop), (t, depth, ztop + par), faces="xXYZ", one_chart=True, uvs=matlib.uvs("bloque"))
+            mb.box((W - t, wf + t, ztop), (W, depth, ztop + par), faces="xXYZ", one_chart=True, uvs=matlib.uvs("bloque"))
         stubs = R.get("stubs", 0.0)
         if stubs > 0:
             mb.set(mat="concreto", col=(0.9, 0.88, 0.86))
@@ -623,17 +695,69 @@ def closing_house(mb, meta):
 
 
 def taller_opening(mb, hi, L, meta, M):
-    """Deep, dark open garage at the vanishing point of the street (keeps the background behind the pitcher calm)."""
+    """Open workshop at the vanishing point of the street: a dim room with real surfaces and clutter along its sides.
+    The middle of the back wall stays plain on purpose (it is the background of the pitcher's release point)."""
     P = hi["P"]; u0, v0, w, h, dp = hi["u0"], hi["v0"], hi["w"], hi["h"], hi["depth"]
-    D = 6.5
-    old = (mb.mat, mb.dens)
-    mb.set(mat="interior", dens=old[1] * 0.4)
-    mb.quad(P(u0, v0, -dp), P(u0 + w, v0, -dp), P(u0 + w, v0, -D), P(u0, v0, -D))
-    mb.quad(P(u0, v0 + h, -D), P(u0 + w, v0 + h, -D), P(u0 + w, v0 + h, -dp), P(u0, v0 + h, -dp))
-    mb.quad(P(u0, v0, -dp), P(u0, v0, -D), P(u0, v0 + h, -D), P(u0, v0 + h, -dp))
-    mb.quad(P(u0 + w, v0, -D), P(u0 + w, v0, -dp), P(u0 + w, v0 + h, -dp), P(u0 + w, v0 + h, -D))
-    mb.quad(P(u0, v0, -D), P(u0 + w, v0, -D), P(u0 + w, v0 + h, -D), P(u0, v0 + h, -D))
-    mb.set(mat=old[0], dens=old[1])
+    rng = random.Random(seed_of("taller"))
+    old = (mb.mat, mb.dens, mb.col.copy(), mb.nolm)
+    R = SD.room(mb, hi, depth=6.6, mu=(0.9, 0.9), mt=0.2, wall=("bloque", (0.80, 0.77, 0.74)), floor=("concreto", (0.50, 0.47, 0.44)),
+                ceil=("concreto", (0.66, 0.64, 0.62)), dens=0.5)
+    ua, ub, t1 = R["ua"], R["ub"], R["t1"]
+    fl = R["fl"]
+    mb.set(dens=old[1] * 0.5)
+    # left: tyres, drums
+    mb.set(mat="caucho", col=(1, 1, 1))
+    for k in range(4):
+        SD.torus(mb, P(ua + 0.5 + 0.02 * ((k * 7) % 3), 0.12 + 0.225 * k, -1.2), 0.21, 0.115, n=10, m=6, tilt=(math.pi / 2, 0), chart=fl(ua + 0.9, -1.2)[0], st=fl(ua + 0.9, -1.2)[1])
+    for k in range(2):
+        SD.torus(mb, P(ua + 0.55, 0.12 + 0.225 * k, -1.95), 0.21, 0.115, n=10, m=6, tilt=(math.pi / 2, 0), chart=fl(ua + 0.9, -1.9)[0], st=fl(ua + 0.9, -1.9)[1])
+    for (uu, tt, c) in ((ua + 0.55, -3.0, (0.05, 0.12, 0.30)), (ua + 1.25, -3.25, (0.30, 0.10, 0.05)), (ua + 0.6, -3.75, (0.05, 0.12, 0.30))):
+        mb.set(mat="hierro", col=c)
+        mb.cyl(P(uu, 0.02, tt), P(uu, 0.90, tt), 0.29, n=10, caps=(False, True))
+    # back wall, left part: shelving with boxes and cans
+    su0, su1 = ua + 0.3, ua + 2.9
+    for lv in range(4):
+        vs = 0.45 + lv * 0.5
+        mb.set(mat="madera", col=(0.6, 0.52, 0.42))
+        SD.wbox(mb, P, su0, su1, vs - 0.04, vs, t1 + 0.01, t1 + 0.42, faces="FTB", chart=R["bk"](su0, vs)[0], st=R["bk"](su0 + 1.0, vs)[1])
+        u = su0 + 0.08
+        mb.set(mat="plastico")
+        while u < su1 - 0.3:
+            bw = rng.uniform(0.18, 0.42); bh = rng.uniform(0.14, 0.36)
+            c = np.array(rng.choice([PAL["rojo"], PAL["azul_d"], PAL["mango_d"], PAL["gris"], PAL["verde"], (0.25, 0.2, 0.15), (0.55, 0.5, 0.42)])) * rng.uniform(0.6, 0.95)
+            SD.wbox(mb, P, u, u + bw, vs, vs + bh, t1 + 0.04, t1 + 0.38, faces="FTLR", chart=R["bk"](u, vs)[0], st=R["bk"](u, vs + 0.1)[1], col=np.append(c, 1.0))
+            u += bw + rng.uniform(0.03, 0.2)
+    for uu in (su0, (su0 + su1) / 2, su1):
+        mb.set(mat="madera", col=(0.55, 0.47, 0.38))
+        SD.rod(mb, P(uu, 0.02, t1 + 0.40), P(uu, 2.1, t1 + 0.40), 0.05, 0.05, chart=R["bk"](uu, 1.0)[0], st=R["bk"](uu, 1.0)[1])
+    # right: workbench along the side wall, gas bottle, crates
+    bu0, bu1, bt0, bt1 = ub - 0.85, ub - 0.05, -4.6, -2.3
+    mb.set(mat="madera", col=(0.62, 0.52, 0.40))
+    SD.wbox(mb, P, bu0, bu1, 0.84, 0.90, bt0, bt1, faces="FTBLK", chart="new")
+    for (uu, tt) in ((bu0 + 0.05, bt0 + 0.06), (bu0 + 0.05, bt1 - 0.06)):
+        SD.rod(mb, P(uu, 0.02, tt), P(uu, 0.84, tt), 0.07, 0.07, chart=fl(bu0, tt)[0], st=fl(bu0 - 0.2, tt)[1])
+    SD.wbox(mb, P, bu0 + 0.03, bu1, 0.28, 0.31, bt0 + 0.05, bt1 - 0.05, faces="FTL", chart=fl(bu0, -3.4)[0], st=fl(bu0 - 0.2, -3.4)[1])
+    mb.set(mat="plastico")
+    SD.wbox(mb, P, bu0 + 0.15, bu0 + 0.65, 0.90, 1.12, -3.2, -2.9, faces="FTLRK", chart=fl(bu0, -3.0)[0], st=fl(bu0 - 0.3, -3.0)[1], col=(0.55, 0.06, 0.04, 1))        # tool box
+    SD.wbox(mb, P, bu0 + 0.2, bu0 + 0.5, 0.90, 1.05, -4.2, -3.8, faces="FTLRK", chart=fl(bu0, -4.0)[0], st=fl(bu0 - 0.3, -4.0)[1], col=(0.25, 0.26, 0.28, 1))        # vise block
+    SD.wbox(mb, P, bu0 + 0.1, bu0 + 0.7, 0.31, 0.62, -4.3, -3.6, faces="FTLRK", chart=fl(bu0, -4.0)[0], st=fl(bu0 - 0.3, -4.0)[1], col=(0.30, 0.24, 0.16, 1))        # cardboard box below
+    mb.set(mat="hierro", col=(0.32, 0.36, 0.38))
+    mb.cyl(P(ub - 0.35, 0.02, -5.4), P(ub - 0.35, 1.30, -5.4), 0.115, n=8, caps=(False, True))
+    mb.set(mat="plastico")
+    for k, (du, n) in enumerate(((0.0, 3), (0.52, 2), (1.04, 1))):
+        for j in range(n):
+            SD.wbox(mb, P, ub - 0.60 - du, ub - 0.12 - du, 0.02 + 0.265 * j, 0.28 + 0.265 * j, -1.25, -0.93, faces="FTLRK", chart=fl(ub - 1.0, -1.0)[0], st=fl(ub - 1.2, -0.8)[1], col=(0.80, 0.42, 0.03, 1.0))
+    # bare bulb, off to the left and deep inside (well away from the release point seen from the plate)
+    bu, bv, bt = ua + 2.2, R["vb"] - 0.75, -3.6
+    mb.set(mat="negro", nolm=True)
+    SD.rod(mb, P(bu, bv + 0.07, bt), P(bu, R["vb"], bt), 0.012, 0.012)
+    SD.rod(mb, P(bu, bv + 0.03, bt), P(bu, bv + 0.09, bt), 0.03, 0.03)
+    mb.set(mat="luz_bombillo", col=(1, 1, 1))
+    SD.ball(mb, P(bu, bv, bt), 0.04)
+    pw = (M @ np.append(P(bu, bv, bt), 1.0))[:3]
+    meta.lights.append(dict(name="bombillo_taller", type="point", p=[round(pw[0], 3), round(pw[2], 3), round(-pw[1], 3)], color=[1.0, 0.62, 0.28], intensity=14.0, distance=8.0,
+                            baked=True, note="bare bulb inside the workshop at the end of the street; emissive mesh material 'luz_bombillo'"))
+    mb.set(mat=old[0], dens=old[1], col=old[2], nolm=old[3])
 
 
 # =================================================================================================
@@ -644,13 +768,21 @@ def simple_house(mb, meta, name, x0, d0, w, dp, base, floors, cols, roofkind="zi
     rng = rng or random.Random(seed_of(name))
     mb.set(node=node, lm=lm, dens=dens)
     z = base
+    gmin = min(terrain_h(x, d) for x in (x0, x0 + w) for d in (d0, d0 + dp))
+    if base - gmin > 0.05:
+        mb.set(mat="bloque", col=(0.78, 0.76, 0.74))
+        mb.box((x0 + 0.03, d0 + 0.03, gmin - 0.8), (x0 + w - 0.03, d0 + dp - 0.03, base), faces="xXyY", one_chart=True, uvs=matlib.uvs("bloque"))
     for fi, (h, mat, col) in enumerate(floors):
         mb.set(mat=mat, col=col)
         s = matlib.uvs(mat)
         mb.box((x0, d0, z), (x0 + w, d0 + dp, z + h), faces="xXyY", one_chart=True, uvs=s)
         # slab edge band
         mb.set(mat="concreto", col=(0.85, 0.83, 0.8))
-        mb.box((x0 - 0.04, d0 - 0.04, z + h - 0.22), (x0 + w + 0.04, d0 + dp + 0.04, z + h), faces="xXyY", one_chart=True, uvs=matlib.uvs("concreto"))
+        bch = mb.box((x0 - 0.04, d0 - 0.04, z + h - 0.22), (x0 + w + 0.04, d0 + dp + 0.04, z + h), faces="xXyY", one_chart=True, uvs=matlib.uvs("concreto"))[0]
+        e = 0.04; zt_ = z + h
+        for (qa, qb, qc, qd) in (((x0 - e, d0 - e), (x0 + w + e, d0 - e), (x0 + w, d0), (x0, d0)), ((x0 + w + e, d0 - e), (x0 + w + e, d0 + dp + e), (x0 + w, d0 + dp), (x0 + w, d0)),
+                                 ((x0 + w + e, d0 + dp + e), (x0 - e, d0 + dp + e), (x0, d0 + dp), (x0 + w, d0 + dp)), ((x0 - e, d0 + dp + e), (x0 - e, d0 - e), (x0, d0), (x0, d0 + dp))):
+            mb.quad((qa[0], qa[1], zt_), (qb[0], qb[1], zt_), (qc[0], qc[1], zt_), (qd[0], qd[1], zt_), chart=bch, st=[[0.3, 0.2]] * 4, uv=np.zeros((4, 2)))
         if wins:
             mb.set(mat="interior", col=(1, 1, 1))
             # windows on the -d (toward batter), +x and -x faces
@@ -676,6 +808,17 @@ def simple_house(mb, meta, name, x0, d0, w, dp, base, floors, cols, roofkind="zi
         sl = rng.uniform(0.06, 0.14); ov = 0.3
         s = matlib.uvs("zinc")
         mb.quad((x0 - ov, d0 - ov, z + 0.05), (x0 + w + ov, d0 - ov, z + 0.05), (x0 + w + ov, d0 + dp + ov, z + 0.05 + sl * dp), (x0 - ov, d0 + dp + ov, z + 0.05 + sl * dp), uvs=s)
+        k = sl * dp / (dp + 2 * ov)
+        za, zb = z + 0.045 + k * ov, z + 0.045 + k * (dp + ov)          # underside of the sheet above the front / back wall
+        mb.set(mat=mat, col=col)
+        sw = matlib.uvs(mat); ch = mb.new_chart()
+        cc = np.array([x0 + w / 2, d0 + dp / 2, z])
+        for (pa, pb, ha, hb_, s0) in (((x0 + w, d0 + dp), (x0, d0 + dp), zb, zb, 0.0), ((x0, d0 + dp), (x0, d0), zb, za, w + 0.1), ((x0 + w, d0), (x0 + w, d0 + dp), za, zb, w + dp + 0.2),
+                                      ((x0, d0), (x0 + w, d0), za, za, w + 2 * dp + 0.3)):
+            L_ = math.hypot(pb[0] - pa[0], pb[1] - pa[1])
+            q = [(pa[0], pa[1], z), (pb[0], pb[1], z), (pb[0], pb[1], hb_), (pa[0], pa[1], ha)]
+            mid = np.array([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, z])
+            SD.fquad(mb, *q, mid + (mid - cc) * 4, chart=ch, st=[[s0, 0], [s0 + L_, 0], [s0 + L_, hb_ - z], [s0, ha - z]], uvs=sw)
     else:
         mb.set(mat="concreto", col=(0.82, 0.8, 0.78))
         mb.quad((x0, d0, z), (x0 + w, d0, z), (x0 + w, d0 + dp, z), (x0, d0 + dp, z), uvs=matlib.uvs("concreto"))
@@ -844,8 +987,12 @@ def build(detail=1):
     for side in (-1, 1):
         lots = LY.lots_side(side)
         for i, L in enumerate(lots):
-            hL = LY.lot_height(lots[i - 1]) if i > 0 and abs(lots[i - 1]["d1"] - L["d0"]) < 0.3 else 0.0
-            hR = LY.lot_height(lots[i + 1]) if i + 1 < len(lots) and abs(lots[i + 1]["d0"] - L["d1"]) < 0.3 else 0.0
+            def nb(j, adj):
+                if j < 0 or j >= len(lots) or not adj or lots[j].get("yard"):
+                    return (0.0, 0.0, 0.0)
+                return (LY.lot_height(lots[j]), lots[j].get("setback", 0.0), lots[j].get("depth", 7.5))
+            hL = nb(i - 1, i > 0 and abs(lots[i - 1]["d1"] - L["d0"]) < 0.3)
+            hR = nb(i + 1, i + 1 < len(lots) and abs(lots[i + 1]["d0"] - L["d1"]) < 0.3)
             L["lm"] = lm_for((L["d0"] + L["d1"]) / 2)
             L["dens"] = 1.0 if L["lm"] == 0 else 0.8
             if side < 0:
@@ -858,11 +1005,11 @@ def build(detail=1):
             infos[L["name"]] = house(mb, L, meta, M, nbr)
             infos[L["name"]]["M"] = M
     Lc, Mc = closing_house(mb, meta)
-    infos[Lc["name"]] = house(mb, Lc, meta, Mc, (0.0, 0.0))
+    infos[Lc["name"]] = house(mb, Lc, meta, Mc)
     infos[Lc["name"]]["M"] = Mc
     far_houses(mb, meta, esc)
     poles_and_cables(mb, meta)
-    car_placeholder(mb, meta)
+    stage_car.build_car(mb, meta)
     finish_meta(mb, meta, infos, pb, esc)
     return mb, meta, infos
 
@@ -901,7 +1048,7 @@ def finish_meta(mb, meta, infos, pb, esc):
         meta.mark("bodega", (p[0], p[1], CURB_H), bulb=[round(meta.anchors["bodega_bulb"][0], 3), round(meta.anchors["bodega_bulb"][2], 3), round(-meta.anchors["bodega_bulb"][1], 3)])
         b = meta.anchors["bodega_bulb"]
         meta.lights.append(dict(name="bombillo_bodega", type="point", p=[round(b[0], 3), round(b[2], 3), round(-b[1], 3)], color=[1.0, 0.62, 0.28], intensity=18.0, distance=7.0,
-                                note="bare incandescent bulb inside the bodega; emissive mesh material 'luz_bombillo'"))
+                                baked=True, note="bare incandescent bulb inside the bodega; emissive mesh material 'luz_bombillo'"))
     meta.mark("home", (0, 0, 0)); meta.mark("pitcher", (0, 10, 0))
     # spectator spots on the sidewalks near the plate (facing the action around (0, d=4))
     spots = [(-3.45, -1.6, False), (-3.4, 0.4, True), (-3.5, 2.6, False), (-3.45, 4.9, False), (3.45, -2.4, False), (3.4, -0.3, True), (3.5, 2.2, False), (3.45, 4.6, True), (3.5, 6.6, False), (3.4, 7.9, False)]

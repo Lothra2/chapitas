@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "palo_piso",
+ "entry": {
+  "file": "palo_piso_1.mp3",
+  "duration": 0.2803,
+  "gain": 0.75,
+  "variants": [
+   "palo_piso_1.mp3",
+   "palo_piso_2.mp3",
+   "palo_piso_3.mp3"
+  ],
+  "durations": [
+   0.2803,
+   0.309,
+   0.4125
+  ]
+ }
+}

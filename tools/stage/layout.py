@@ -70,7 +70,7 @@ LOTS = [
     # ------------------------------------------------------------------ LEFT (uphill, shade side)
     dict(name="L0_bodega", side=-1, d0=-6.0, d1=1.2, depth=7.5, hero=True,
          floors=[F(3.15, "friso", PAL["mango"], zoc=(0.95, PAL["azul"]),
-                   op=[("gar", 0.75, 2.6, 2.45, 0.0, dict(open=0.62, bodega=True, col=PAL["azul_d"])),
+                   op=[("gar", 0.75, 2.6, 2.45, 0.0, dict(open=0.80, bodega=True, col=PAL["azul_d"])),
                        ("win", 4.15, 1.35, 1.05, 1.05, dict(reja="counter", col=PAL["blanco_reja"])),
                        ("door", 6.05, 0.85, 2.05, 0.0, dict(col=PAL["azul_d"]))])],
          roof=dict(type="slab", parapet=0.45, items=["tank", "crates"])),

@@ -36,6 +36,18 @@ def trim_silence_tail(x, floor_db=-60.0, pad=0.012):
     end = min(len(x), int(idx[-1]) + 1 + secs(pad))
     return x[:end]
 
+def trim_silence_head(x, floor_db=-66.0, keep=0.001):
+    """Drop dead air before the first sample above floor_db (relative to the
+    peak), keeping `keep` seconds of run-in.  One-shots must speak at once."""
+    x = np.asarray(x, dtype=float)
+    a = np.abs(x) if x.ndim == 1 else np.abs(x).max(axis=1)
+    pk = a.max() if len(a) else 0.0
+    if pk <= 0:
+        return x
+    first = int(np.argmax(a > pk * db2lin(floor_db)))
+    return x[max(0, first - secs(keep)):]
+
+
 META_DIR = os.path.join(aio.HERE, "meta")
 os.makedirs(META_DIR, exist_ok=True)
 
@@ -48,8 +60,10 @@ def seed_of(*parts) -> int:
 
 def _write_meta(category, key, entry):
     path = os.path.join(META_DIR, f"{category}__{key}.json")
-    with open(path, "w", encoding="utf-8") as f:
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"category": category, "key": key, "entry": entry}, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, path)       # atomic: parallel builds never read a half-written sidecar
 
 
 def k_weight(x):
@@ -88,12 +102,13 @@ def export_sfx_family(key, sounds, gain=1.0, bitrate=128, peak_dbfs=-3.0, catego
     """Write <key>_<i>.mp3 (or <key>.mp3 when there is a single sound).
     Tails are trimmed (-60 dB re peak + 12 ms) before the fade-out."""
     bitrate = sfx_kbps(bitrate)
-    sounds = [trim_silence_tail(x) for x in sounds]
+    sounds = [trim_silence_head(trim_silence_tail(x)) for x in sounds]
     if match:
         sounds = finalize_family(sounds, peak_dbfs, fade_out)
     else:
         sounds = [fade(np.asarray(x, float) - np.mean(x, axis=0), 0.0003, fade_out) for x in sounds]
-        sounds = [x * (db2lin(peak_dbfs) / max(peak(x), 1e-9)) for x in sounds]
+        if peak_dbfs is not None:       # None = the caller already set the level
+            sounds = [x * (db2lin(peak_dbfs) / max(peak(x), 1e-9)) for x in sounds]
     files, durs = [], []
     single = len(sounds) == 1
     for i, x in enumerate(sounds):
@@ -159,7 +174,11 @@ def build_manifest():
            "notes": "Loop files are [0.25 s pre-roll][loop][0.25 s post-roll]; play with loopStart/loopEnd from 'loop' "
                     "(a constant decoder offset below 0.25 s does not break the loop). Music ships as full mixes only. "
                     "Families list their takes in 'variants' (file names) with parallel 'durations'; voices also carry "
-                    "'text', 'speaker' (of the first take) and a parallel 'speakers' array.",
+                    "'text', 'speaker' (of the first take) and a parallel 'speakers' array. Extra hints: music loops "
+                    "'lp500Lufs' (loudness when low-passed at 500 Hz); stingers 'momentaryMaxLufs' and, for sting_playball, "
+                    "'cue' (seconds to the final downbeat); radio_changa 'radioFilter' (suggested band-pass for a distant car "
+                    "radio); alarma_carro 'oneShotSafe' with 'audibleFrom'/'audibleTo' (the file starts and ends in silence); "
+                    "amb_barrio_tarde 'events' (times of the birds, dogs, motorcycle, children).",
            "music": {}, "sfx": {}, "voices": {}, "ambience": {}}
     missing = []
     for path in sorted(glob.glob(os.path.join(META_DIR, "*.json"))):

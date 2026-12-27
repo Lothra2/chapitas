@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_polinizame",
+ "entry": {
+  "file": "voz_pitch_polinizame_narrador_1.mp3",
+  "duration": 1.269,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_polinizame_narrador_1.mp3"
+  ],
+  "durations": [
+   1.269
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡Polinízame!",
+  "event": "pitch_polinizame"
+ }
+}

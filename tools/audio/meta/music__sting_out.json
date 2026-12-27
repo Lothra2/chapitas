@@ -1,0 +1,14 @@
+{
+ "category": "music",
+ "key": "sting_out",
+ "entry": {
+  "file": "sting_out.mp3",
+  "duration": 1.69964,
+  "gain": 0.9,
+  "bpm": 100,
+  "key": "D minor",
+  "lufs": -13.7,
+  "truePeak": -1.7,
+  "momentaryMaxLufs": -11.2
+ }
+}

@@ -1,7 +1,9 @@
 """Shouted voice lines (Fish Audio TTS, model s3-pro) for Chapitas.
 
-  python3 voices.py            build everything (uses the cache; missing takes are requested)
-  python3 voices.py --offline  build from tts_cache/ only (no network, no cost)
+  python3 voices.py              build everything (uses the cache; missing takes are requested and transcribed)
+  python3 voices.py --offline    build from tts_cache/ only (no network, no cost); the takes recorded in
+                                 tts_cache/selection.json are used as they are, without transcribing again
+  python3 voices.py --offline --asr   same, but every take is transcribed again (needs faster-whisper)
   python3 voices.py strike bola  only these events
 
 Speakers are four public, AI-designed library voices (no cloned people):
@@ -22,11 +24,13 @@ from lib import aio, fish, speech, registry, analysis
 from lib.dsp import SR
 
 MODEL = "s3-pro"
+# Library metadata as returned by GET https://api.fish.audio/model/{id} on 2026-12-27 (used for CREDITS.md).
+_META = {"visibility": "public", "source": "voice_design", "licensed": False, "languages": ["es"], "type": "tts"}
 VOICES = {
-    "pana1": {"id": "a4d0108b62ed4a05a74ed9132751860c", "name": "Ferran 2.0"},
-    "pana2": {"id": "37eccc04983644d5af3f51baeb286f7d", "name": "Galinphy"},
-    "pana3": {"id": "9dc50fac493c48c8a0ab66d3cc602a43", "name": "moto taxi"},
-    "narrador": {"id": "3f251f6dd1804c0c88993fe834d3aeb1", "name": "Locutor 1 Alex"},
+    "pana1": {"id": "a4d0108b62ed4a05a74ed9132751860c", "name": "Ferran 2.0", "author": "Berry Oso", **_META},
+    "pana2": {"id": "37eccc04983644d5af3f51baeb286f7d", "name": "Galinphy", "author": "Marcos Navarro", **_META},
+    "pana3": {"id": "9dc50fac493c48c8a0ab66d3cc602a43", "name": "moto taxi", "author": "Gregorio Suarez", **_META},
+    "narrador": {"id": "3f251f6dd1804c0c88993fe834d3aeb1", "name": "Locutor 1 Alex", "author": "Alexander Colmenares", **_META},
 }
 P1, P2, P3, NA = "pana1", "pana2", "pana3", "narrador"
 
@@ -98,6 +102,8 @@ LINES = {
     "pitch_guarapita": ("¡La Guarapita!", ["¡La Guarapita!"], ["la guarapita"], [(NA, D_ANN)]),
 }
 SIGNATURE = ("tomate_otra", "llego_goleo", "viene_gian", "epa_chamo", "chupalo")
+# very short calls: ASR is unreliable on sub-second shouts, so these need BOTH local models to agree
+STRICT = ("strike", "out", "foul", "hit", "play", "bola", "ponche")
 PASS = 0.72
 MAX_REQ_PER_SLOT = 4
 
@@ -105,6 +111,9 @@ MAX_REQ_PER_SLOT = 4
 def attempts(event):
     """Ordered (spelling, take) attempts for a slot."""
     spell = LINES[event][1]
+    if event in STRICT:
+        out = [(spell[0], 1), (spell[0], 2), (spell[0], 3)] + [(sp, 1) for sp in spell[1:]]
+        return out[:5]
     out = [(spell[0], 1), (spell[0], 2)]
     for sp in spell[1:]:
         out.append((sp, 1))
@@ -112,12 +121,16 @@ def attempts(event):
     return out[:MAX_REQ_PER_SLOT]
 
 
-def evaluate(path, accepted):
+def evaluate(path, accepted, strict=False):
     x = speech.load(path)
     heard = speech.transcribe(path, "small")
     sim = speech.similarity(heard, accepted)
     model_used = "small"
-    if sim < PASS:                       # second opinion from the larger model
+    if strict:
+        heard2 = speech.transcribe(path, "medium")
+        sim2 = speech.similarity(heard2, accepted)
+        heard, sim, model_used = f"{heard} / {heard2}", min(sim, sim2), "small+medium"
+    elif sim < PASS:                     # second opinion from the larger model
         heard2 = speech.transcribe(path, "medium")
         sim2 = speech.similarity(heard2, accepted)
         if sim2 > sim:
@@ -126,11 +139,26 @@ def evaluate(path, accepted):
     return {"heard": heard, "sim": round(float(sim), 3), "asr": model_used, **st}
 
 
-def build_slot(event, slot_i, speaker, direction, offline=False, min_takes=1):
+SELECTION = os.path.join(fish.CACHE_DIR, "selection.json")
+
+
+def load_selection():
+    if os.path.exists(SELECTION):
+        with open(SELECTION, encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+def build_slot(event, slot_i, speaker, direction, offline=False, min_takes=1, selection=None):
     text, spellings, accepted, _ = LINES[event]
     vid = VOICES[speaker]["id"]
     tried = []
     best = None
+    sel = (selection or {}).get(f"{event}/{slot_i}")
+    if sel and sel.get("speaker") == speaker and os.path.exists(os.path.join(fish.CACHE_DIR, sel["file"])):
+        best = dict(sel, path=os.path.join(fish.CACHE_DIR, sel["file"]))
+        return {"event": event, "slot": slot_i, "speaker": speaker, "text": text, "best": best,
+                "tried": [best] * int(sel.get("requests", 1))}
     for n, (sp, take) in enumerate(attempts(event)):
         sent = f"{direction} {sp}"
         try:
@@ -140,12 +168,10 @@ def build_slot(event, slot_i, speaker, direction, offline=False, min_takes=1):
         except Exception as e:           # network / API failure: keep what we have
             tried.append({"sent": sent, "take": take, "error": str(e)[:200]})
             break
-        ev = evaluate(path, accepted)
+        ev = evaluate(path, accepted, strict=event in STRICT)
         ev.update({"sent": sent, "take": take, "path": path})
         tried.append(ev)
-        if best is None or (ev["sim"], ev["effort_db"]) > (best["sim"] + 0.05, best["effort_db"]) or \
-                (abs(ev["sim"] - best["sim"]) <= 0.05 and ev["sim"] >= PASS and ev["effort_db"] > best["effort_db"]):
-            best = ev
+        best = max(tried, key=lambda e: (e["sim"] >= PASS, round(e["sim"], 1), e["effort_db"]))
         if best["sim"] >= PASS and n + 1 >= min_takes:
             break
     return {"event": event, "slot": slot_i, "speaker": speaker, "text": text, "best": best, "tried": tried}
@@ -181,6 +207,7 @@ def export_event(event, slots):
 
 def main(argv):
     offline = "--offline" in argv
+    selection = load_selection() if (offline and "--asr" not in argv) else {}
     only = [a for a in argv if not a.startswith("--")]
     events = [e for e in LINES if not only or e in only]
     jobs = []
@@ -189,12 +216,12 @@ def main(argv):
             jobs.append((e, i, spk, direction))
     if not offline:
         print("Fish Audio credit before:", fish.wallet().get("available_credit"), " ledger spend so far: $%.4f" % fish.spent_usd())
-    # warm the ASR models in the main thread (they are not thread-safe to construct)
-    speech.whisper("small")
+    if any(f"{e}/{i}" not in selection for e, i, _, _ in jobs):
+        speech.whisper("small")         # warm the ASR model in the main thread (not thread-safe to construct)
 
     def run(j):
         e, i, spk, direction = j
-        return build_slot(e, i, spk, direction, offline=offline, min_takes=2 if e in SIGNATURE else 1)
+        return build_slot(e, i, spk, direction, offline=offline, min_takes=2 if e in SIGNATURE else 1, selection=selection)
 
     with ThreadPoolExecutor(3) as ex:
         results = list(ex.map(run, jobs))
@@ -220,6 +247,16 @@ def main(argv):
             print(f"  {flag}{c['file']:36s} {c['dur']:5.2f}s f0 {c['f0_med']:5.0f} eff {c['effort_db']:5.1f} "
                   f"lufs {c['lufs_active']:6.1f} pk {c['peak_db']:5.1f} req {c['requests']} sim {c['sim']:.2f} | {c['heard']}")
     aio.save_json(report_path, report)
+    # remember which cached take each slot uses, so that offline rebuilds need no transcription
+    sel_all = load_selection()
+    for r in results:
+        bst = r["best"]
+        if bst:
+            sel_all[f"{r['event']}/{r['slot']}"] = {
+                "speaker": r["speaker"], "file": os.path.basename(bst["path"]), "sent": bst["sent"], "take": bst["take"],
+                "heard": bst["heard"], "sim": bst["sim"], "asr": bst["asr"], "f0_med": bst["f0_med"],
+                "effort_db": bst["effort_db"], "requests": len(r["tried"])}
+    aio.save_json(SELECTION, sel_all)
     man, missing = registry.build_manifest()
     print(f"voices in manifest: {len(man['voices'])}; unverified: {len(failed)}")
     for f in failed:

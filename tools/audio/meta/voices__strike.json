@@ -3,15 +3,15 @@
  "key": "strike",
  "entry": {
   "file": "voz_strike_narrador_1.mp3",
-  "duration": 0.931,
+  "duration": 0.858,
   "gain": 1.0,
   "variants": [
    "voz_strike_narrador_1.mp3",
    "voz_strike_pana3_2.mp3"
   ],
   "durations": [
-   0.931,
-   1.316
+   0.858,
+   0.883
   ],
   "speakers": [
    "narrador",

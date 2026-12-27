@@ -1,0 +1,52 @@
+{
+ "category": "ambience",
+ "key": "amb_barrio_tarde",
+ "entry": {
+  "file": "amb_barrio_tarde.mp3",
+  "duration": 48.5,
+  "loop": {
+   "start": 0.25,
+   "end": 48.25
+  },
+  "gain": 0.8,
+  "peakDb": -12.0,
+  "events": [
+   {
+    "t": 3.75,
+    "what": "cristofue"
+   },
+   {
+    "t": 7.45,
+    "what": "dog A"
+   },
+   {
+    "t": 8.85,
+    "what": "dog B"
+   },
+   {
+    "t": 13.25,
+    "what": "motorcycle"
+   },
+   {
+    "t": 22.45,
+    "what": "cristofue"
+   },
+   {
+    "t": 24.55,
+    "what": "children"
+   },
+   {
+    "t": 31.65,
+    "what": "macaws"
+   },
+   {
+    "t": 39.65,
+    "what": "dog B"
+   },
+   {
+    "t": 41.15,
+    "what": "dog A"
+   }
+  ]
+ }
+}

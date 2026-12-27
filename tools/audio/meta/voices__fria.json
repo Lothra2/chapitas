@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "fria",
+ "entry": {
+  "file": "voz_fria_pana3_1.mp3",
+  "duration": 1.212,
+  "gain": 1.0,
+  "variants": [
+   "voz_fria_pana3_1.mp3",
+   "voz_fria_pana1_2.mp3"
+  ],
+  "durations": [
+   1.212,
+   1.049
+  ],
+  "speakers": [
+   "pana3",
+   "pana1"
+  ],
+  "speaker": "pana3",
+  "text": "¡Pásame una fría!",
+  "event": "fria"
+ }
+}

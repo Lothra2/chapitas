@@ -41,9 +41,9 @@ MATS = {
     "props_a":     dict(base=(1, 1, 1, 1), rough=0.8, tex="props_a", clamp=True),
     "props_b":     dict(base=(1, 1, 1, 1), rough=0.8, tex="props_b", clamp=True),
     # ---- car
-    "carro_pintura": dict(base=(1, 1, 1, 1), rough=0.38, metal=0.0, clearcoat=0.6, clearcoat_rough=0.12),
-    "carro_vidrio": dict(base=(0.03, 0.04, 0.045, 1), rough=0.05, metal=0.0),
-    "carro_detalle": dict(base=(1, 1, 1, 1), rough=0.5, metal=0.0),
+    "carro_pintura": dict(base=(1, 1, 1, 1), rough=0.30, metal=0.0, double=True),
+    "carro_vidrio": dict(base=(0.02, 0.028, 0.032, 0.55), rough=0.04, metal=0.0, alpha="BLEND"),
+    "carro_detalle": dict(base=(1, 1, 1, 1), rough=0.6, metal=0.0, double=True),
     "cromo":       dict(base=(0.75, 0.75, 0.76, 1), rough=0.25, metal=1.0),
     # ---- emissive
     "luz_bombillo": dict(base=(1, 0.9, 0.7, 1), rough=0.5, emissive=(1.0, 0.62, 0.28), emissive_strength=30.0),

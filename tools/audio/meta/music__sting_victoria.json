@@ -1,0 +1,14 @@
+{
+ "category": "music",
+ "key": "sting_victoria",
+ "entry": {
+  "file": "sting_victoria.mp3",
+  "duration": 10.14735,
+  "gain": 0.9,
+  "bpm": 108,
+  "key": "F major",
+  "lufs": -12.8,
+  "truePeak": -1.7,
+  "momentaryMaxLufs": -11.1
+ }
+}

@@ -866,5 +866,26 @@
     "model": "s3-pro",
     "take": 1,
     "file": "87da9abbc36babb81980.mp3"
+  },
+  "a15c229e6edb601c0a61": {
+    "text": "[shouting, loud baseball umpire call] ¡Estrái!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "a15c229e6edb601c0a61.mp3"
+  },
+  "7c5d0c03ac4435ba8f7b": {
+    "text": "[shouting, excited] ¡Estrái!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "7c5d0c03ac4435ba8f7b.mp3"
+  },
+  "30bbbf901822b6388eee": {
+    "text": "[shouting, loud baseball umpire call] ¡Jit!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 2,
+    "file": "30bbbf901822b6388eee.mp3"
   }
 }

@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "burla_bate",
+ "entry": {
+  "file": "voz_burla_bate_pana2_1.mp3",
+  "duration": 1.93,
+  "gain": 1.0,
+  "variants": [
+   "voz_burla_bate_pana2_1.mp3",
+   "voz_burla_bate_pana3_2.mp3"
+  ],
+  "durations": [
+   1.93,
+   2.172
+  ],
+  "speakers": [
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana2",
+  "text": "¡Ese no le pega ni a una piñata!",
+  "event": "burla_bate"
+ }
+}

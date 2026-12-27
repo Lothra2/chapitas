@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_flamenco",
+ "entry": {
+  "file": "voz_pitch_flamenco_narrador_1.mp3",
+  "duration": 1.9,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_flamenco_narrador_1.mp3"
+  ],
+  "durations": [
+   1.9
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡Reggaetón con Flamenco!",
+  "event": "pitch_flamenco"
+ }
+}

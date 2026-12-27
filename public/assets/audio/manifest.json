@@ -2,7 +2,7 @@
   "version": 1,
   "sampleRate": 44100,
   "format": "mp3",
-  "notes": "Loop files are [0.25 s pre-roll][loop][0.25 s post-roll]; play with loopStart/loopEnd from 'loop' (a constant decoder offset below 0.25 s does not break the loop). Music ships as full mixes only. Families list their takes in 'variants' (file names) with parallel 'durations'; voices also carry 'text', 'speaker' (of the first take) and a parallel 'speakers' array.",
+  "notes": "Loop files are [0.25 s pre-roll][loop][0.25 s post-roll]; play with loopStart/loopEnd from 'loop' (a constant decoder offset below 0.25 s does not break the loop). Music ships as full mixes only. Families list their takes in 'variants' (file names) with parallel 'durations'; voices also carry 'text', 'speaker' (of the first take) and a parallel 'speakers' array. Extra hints: music loops 'lp500Lufs' (loudness when low-passed at 500 Hz); stingers 'momentaryMaxLufs' and, for sting_playball, 'cue' (seconds to the final downbeat); radio_changa 'radioFilter' (suggested band-pass for a distant car radio); alarma_carro 'oneShotSafe' with 'audibleFrom'/'audibleTo' (the file starts and ends in silence); amb_barrio_tarde 'events' (times of the birds, dogs, motorcycle, children).",
   "music": {
     "duelo_a": {
       "file": "duelo_a.mp3",
@@ -16,7 +16,8 @@
         "end": 81.952132
       },
       "lufs": -15.3,
-      "truePeak": -1.6
+      "truePeak": -1.6,
+      "lp500Lufs": -16.5
     },
     "duelo_b": {
       "file": "duelo_b.mp3",
@@ -30,7 +31,123 @@
         "end": 77.05
       },
       "lufs": -15.4,
-      "truePeak": -2.8
+      "truePeak": -2.8,
+      "lp500Lufs": -16.7
+    },
+    "radio_changa": {
+      "file": "radio_changa.mp3",
+      "duration": 57.38889,
+      "gain": 1.0,
+      "bpm": 135,
+      "key": "A minor",
+      "bars": 32,
+      "loop": {
+        "start": 0.25,
+        "end": 57.138889
+      },
+      "lufs": -15.5,
+      "truePeak": -3.3,
+      "lp500Lufs": -16.3,
+      "radioFilter": {
+        "highpass": 280,
+        "lowpass": 3400
+      }
+    },
+    "sting_derrota": {
+      "file": "sting_derrota.mp3",
+      "duration": 5.06635,
+      "gain": 0.9,
+      "bpm": 80,
+      "key": "D minor",
+      "lufs": -14.2,
+      "truePeak": -2.0,
+      "momentaryMaxLufs": -11.0
+    },
+    "sting_hit": {
+      "file": "sting_hit.mp3",
+      "duration": 1.56982,
+      "gain": 0.9,
+      "bpm": 112,
+      "key": "F major",
+      "lufs": -13.2,
+      "truePeak": -1.6,
+      "momentaryMaxLufs": -11.5
+    },
+    "sting_inning": {
+      "file": "sting_inning.mp3",
+      "duration": 3.27213,
+      "gain": 0.9,
+      "bpm": 100,
+      "key": "D minor",
+      "lufs": -14.3,
+      "truePeak": -1.8,
+      "momentaryMaxLufs": -11.2
+    },
+    "sting_jonron": {
+      "file": "sting_jonron.mp3",
+      "duration": 5.07673,
+      "gain": 0.9,
+      "bpm": 108,
+      "key": "F major",
+      "lufs": -13.0,
+      "truePeak": -1.6,
+      "momentaryMaxLufs": -11.4
+    },
+    "sting_out": {
+      "file": "sting_out.mp3",
+      "duration": 1.69964,
+      "gain": 0.9,
+      "bpm": 100,
+      "key": "D minor",
+      "lufs": -13.7,
+      "truePeak": -1.7,
+      "momentaryMaxLufs": -11.2
+    },
+    "sting_playball": {
+      "file": "sting_playball.mp3",
+      "duration": 4.10658,
+      "gain": 0.9,
+      "bpm": 100,
+      "key": "D minor",
+      "lufs": -15.0,
+      "truePeak": -1.4,
+      "momentaryMaxLufs": -11.7,
+      "cue": 2.4
+    },
+    "sting_ponche": {
+      "file": "sting_ponche.mp3",
+      "duration": 2.71127,
+      "gain": 0.9,
+      "bpm": 110,
+      "key": "D minor",
+      "lufs": -14.6,
+      "truePeak": -2.0,
+      "momentaryMaxLufs": -11.5
+    },
+    "sting_victoria": {
+      "file": "sting_victoria.mp3",
+      "duration": 10.14735,
+      "gain": 0.9,
+      "bpm": 108,
+      "key": "F major",
+      "lufs": -12.8,
+      "truePeak": -1.7,
+      "momentaryMaxLufs": -11.1
+    },
+    "tema_menu": {
+      "file": "tema_menu.mp3",
+      "duration": 140.5,
+      "gain": 1.0,
+      "bpm": 96,
+      "key": "B minor",
+      "bars": 56,
+      "loop": {
+        "start": 0.25,
+        "end": 140.25
+      },
+      "lufs": -15.6,
+      "truePeak": -1.1,
+      "lp500Lufs": -17.1
     },
     "tension": {
       "file": "tension.mp3",
@@ -44,10 +161,56 @@
         "end": 64.25
       },
       "lufs": -15.5,
-      "truePeak": -2.0
+      "truePeak": -2.0,
+      "lp500Lufs": -16.5
     }
   },
   "sfx": {
+    "alarma_carro": {
+      "file": "alarma_carro.mp3",
+      "duration": 5.0,
+      "loop": {
+        "start": 0.25,
+        "end": 4.75
+      },
+      "gain": 0.45,
+      "oneShotSafe": true,
+      "audibleFrom": 0.5,
+      "audibleTo": 4.42
+    },
+    "alarma_off": {
+      "file": "alarma_off.mp3",
+      "duration": 0.2914,
+      "gain": 0.45
+    },
+    "atrapada": {
+      "file": "atrapada_1.mp3",
+      "duration": 0.1143,
+      "gain": 0.9,
+      "variants": [
+        "atrapada_1.mp3",
+        "atrapada_2.mp3",
+        "atrapada_3.mp3"
+      ],
+      "durations": [
+        0.1143,
+        0.1125,
+        0.0871
+      ]
+    },
+    "chapa_carro": {
+      "file": "chapa_carro_1.mp3",
+      "duration": 0.3006,
+      "gain": 0.9,
+      "variants": [
+        "chapa_carro_1.mp3",
+        "chapa_carro_2.mp3"
+      ],
+      "durations": [
+        0.3006,
+        0.4382
+      ]
+    },
     "chapa_gavera": {
       "file": "chapa_gavera_1.mp3",
       "duration": 0.3649,
@@ -61,21 +224,36 @@
       "durations": [
         0.3649,
         0.419,
-        0.4121,
+        0.4049,
         0.4821
       ]
     },
     "chapa_gavera_borde": {
       "file": "chapa_gavera_borde_1.mp3",
-      "duration": 0.2933,
+      "duration": 0.2903,
       "gain": 0.85,
       "variants": [
         "chapa_gavera_borde_1.mp3",
         "chapa_gavera_borde_2.mp3"
       ],
       "durations": [
-        0.2933,
+        0.2903,
         0.3155
+      ]
+    },
+    "chapa_pared": {
+      "file": "chapa_pared_1.mp3",
+      "duration": 0.53,
+      "gain": 0.85,
+      "variants": [
+        "chapa_pared_1.mp3",
+        "chapa_pared_2.mp3",
+        "chapa_pared_3.mp3"
+      ],
+      "durations": [
+        0.53,
+        0.5293,
+        0.5162
       ]
     },
     "chapa_piso": {
@@ -95,6 +273,34 @@
         0.6609,
         0.6863,
         1.0241
+      ]
+    },
+    "chapa_techo": {
+      "file": "chapa_techo_1.mp3",
+      "duration": 1.1654,
+      "gain": 0.9,
+      "variants": [
+        "chapa_techo_1.mp3",
+        "chapa_techo_2.mp3"
+      ],
+      "durations": [
+        1.1654,
+        1.07
+      ]
+    },
+    "fildeada": {
+      "file": "fildeada_1.mp3",
+      "duration": 0.1788,
+      "gain": 0.8,
+      "variants": [
+        "fildeada_1.mp3",
+        "fildeada_2.mp3",
+        "fildeada_3.mp3"
+      ],
+      "durations": [
+        0.1788,
+        0.1788,
+        0.1929
       ]
     },
     "hit_clean": {
@@ -146,7 +352,7 @@
     },
     "lanzamiento": {
       "file": "lanzamiento_1.mp3",
-      "duration": 0.1605,
+      "duration": 0.1549,
       "gain": 0.7,
       "variants": [
         "lanzamiento_1.mp3",
@@ -154,14 +360,115 @@
         "lanzamiento_3.mp3"
       ],
       "durations": [
-        0.1605,
-        0.1662,
-        0.1852
+        0.1549,
+        0.1617,
+        0.1806
       ]
+    },
+    "palma": {
+      "file": "palma_1.mp3",
+      "duration": 0.1094,
+      "gain": 0.7,
+      "variants": [
+        "palma_1.mp3",
+        "palma_2.mp3"
+      ],
+      "durations": [
+        0.1094,
+        0.1011
+      ]
+    },
+    "palo_piso": {
+      "file": "palo_piso_1.mp3",
+      "duration": 0.2803,
+      "gain": 0.75,
+      "variants": [
+        "palo_piso_1.mp3",
+        "palo_piso_2.mp3",
+        "palo_piso_3.mp3"
+      ],
+      "durations": [
+        0.2803,
+        0.309,
+        0.4125
+      ]
+    },
+    "palo_toque": {
+      "file": "palo_toque_1.mp3",
+      "duration": 0.085,
+      "gain": 0.45,
+      "variants": [
+        "palo_toque_1.mp3",
+        "palo_toque_2.mp3"
+      ],
+      "durations": [
+        0.085,
+        0.085
+      ]
+    },
+    "poder_abeja": {
+      "file": "poder_abeja.mp3",
+      "duration": 0.9411,
+      "gain": 0.8
+    },
+    "poder_aleteo": {
+      "file": "poder_aleteo.mp3",
+      "duration": 0.8967,
+      "gain": 0.8
+    },
+    "poder_carga": {
+      "file": "poder_carga.mp3",
+      "duration": 1.2,
+      "gain": 0.8
+    },
+    "poder_corte": {
+      "file": "poder_corte.mp3",
+      "duration": 0.6063,
+      "gain": 0.8
+    },
+    "poder_espiral": {
+      "file": "poder_espiral.mp3",
+      "duration": 0.9431,
+      "gain": 0.8
+    },
+    "poder_flamenco": {
+      "file": "poder_flamenco.mp3",
+      "duration": 1.1368,
+      "gain": 0.8
+    },
+    "poder_frenazo": {
+      "file": "poder_frenazo.mp3",
+      "duration": 0.9093,
+      "gain": 0.8
+    },
+    "poder_hacha": {
+      "file": "poder_hacha.mp3",
+      "duration": 0.5552,
+      "gain": 0.8
+    },
+    "poder_mango": {
+      "file": "poder_mango.mp3",
+      "duration": 0.8438,
+      "gain": 0.8
+    },
+    "poder_pelicano": {
+      "file": "poder_pelicano.mp3",
+      "duration": 0.9674,
+      "gain": 0.8
+    },
+    "poder_sube": {
+      "file": "poder_sube.mp3",
+      "duration": 0.8,
+      "gain": 0.8
+    },
+    "poder_teleferico": {
+      "file": "poder_teleferico.mp3",
+      "duration": 1.0966,
+      "gain": 0.8
     },
     "swing": {
       "file": "swing_1.mp3",
-      "duration": 0.2091,
+      "duration": 0.2027,
       "gain": 0.8,
       "variants": [
         "swing_1.mp3",
@@ -170,23 +477,23 @@
         "swing_4.mp3"
       ],
       "durations": [
-        0.2091,
-        0.2222,
-        0.1992,
-        0.2168
+        0.2027,
+        0.2169,
+        0.1927,
+        0.2105
       ]
     },
     "swing_fuerte": {
       "file": "swing_fuerte_1.mp3",
-      "duration": 0.2884,
+      "duration": 0.2766,
       "gain": 0.95,
       "variants": [
         "swing_fuerte_1.mp3",
         "swing_fuerte_2.mp3"
       ],
       "durations": [
-        0.2884,
-        0.2947
+        0.2766,
+        0.2866
       ]
     },
     "ui_atras": {
@@ -206,16 +513,237 @@
     },
     "ui_error": {
       "file": "ui_error.mp3",
-      "duration": 0.187,
+      "duration": 0.1854,
       "gain": 0.8
     },
     "ui_listo": {
       "file": "ui_listo.mp3",
       "duration": 0.195,
       "gain": 0.7
+    },
+    "zapatos": {
+      "file": "zapatos_1.mp3",
+      "duration": 0.1726,
+      "gain": 0.55,
+      "variants": [
+        "zapatos_1.mp3",
+        "zapatos_2.mp3",
+        "zapatos_3.mp3",
+        "zapatos_4.mp3",
+        "zapatos_5.mp3",
+        "zapatos_6.mp3"
+      ],
+      "durations": [
+        0.1726,
+        0.1546,
+        0.2305,
+        0.1646,
+        0.1511,
+        0.2428
+      ]
     }
   },
   "voices": {
+    "atrapada": {
+      "file": "voz_atrapada_pana1_1.mp3",
+      "duration": 0.945,
+      "gain": 1.0,
+      "variants": [
+        "voz_atrapada_pana1_1.mp3",
+        "voz_atrapada_pana3_2.mp3"
+      ],
+      "durations": [
+        0.945,
+        1.011
+      ],
+      "speakers": [
+        "pana1",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡La agarró!",
+      "event": "atrapada"
+    },
+    "base_bolas": {
+      "file": "voz_base_bolas_narrador_1.mp3",
+      "duration": 1.424,
+      "gain": 1.0,
+      "variants": [
+        "voz_base_bolas_narrador_1.mp3",
+        "voz_base_bolas_pana2_2.mp3"
+      ],
+      "durations": [
+        1.424,
+        1.175
+      ],
+      "speakers": [
+        "narrador",
+        "pana2"
+      ],
+      "speaker": "narrador",
+      "text": "¡Base por bolas!",
+      "event": "base_bolas"
+    },
+    "batazo": {
+      "file": "voz_batazo_pana3_1.mp3",
+      "duration": 1.852,
+      "gain": 1.0,
+      "variants": [
+        "voz_batazo_pana3_1.mp3",
+        "voz_batazo_pana2_2.mp3"
+      ],
+      "durations": [
+        1.852,
+        1.531
+      ],
+      "speakers": [
+        "pana3",
+        "pana2"
+      ],
+      "speaker": "pana3",
+      "text": "¡Qué clase de batazo!",
+      "event": "batazo"
+    },
+    "batea": {
+      "file": "voz_batea_pana3_1.mp3",
+      "duration": 1.639,
+      "gain": 1.0,
+      "variants": [
+        "voz_batea_pana3_1.mp3",
+        "voz_batea_pana1_2.mp3"
+      ],
+      "durations": [
+        1.639,
+        1.514
+      ],
+      "speakers": [
+        "pana3",
+        "pana1"
+      ],
+      "speaker": "pana3",
+      "text": "¡Batea, que es pa' hoy!",
+      "event": "batea"
+    },
+    "bola": {
+      "file": "voz_bola_narrador_1.mp3",
+      "duration": 0.708,
+      "gain": 1.0,
+      "variants": [
+        "voz_bola_narrador_1.mp3",
+        "voz_bola_pana1_2.mp3"
+      ],
+      "durations": [
+        0.708,
+        0.791
+      ],
+      "speakers": [
+        "narrador",
+        "pana1"
+      ],
+      "speaker": "narrador",
+      "text": "¡Bola!",
+      "event": "bola"
+    },
+    "burla_bate": {
+      "file": "voz_burla_bate_pana2_1.mp3",
+      "duration": 1.93,
+      "gain": 1.0,
+      "variants": [
+        "voz_burla_bate_pana2_1.mp3",
+        "voz_burla_bate_pana3_2.mp3"
+      ],
+      "durations": [
+        1.93,
+        2.172
+      ],
+      "speakers": [
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana2",
+      "text": "¡Ese no le pega ni a una piñata!",
+      "event": "burla_bate"
+    },
+    "cambio": {
+      "file": "voz_cambio_narrador_1.mp3",
+      "duration": 0.645,
+      "gain": 1.0,
+      "variants": [
+        "voz_cambio_narrador_1.mp3",
+        "voz_cambio_pana1_2.mp3"
+      ],
+      "durations": [
+        0.645,
+        0.698
+      ],
+      "speakers": [
+        "narrador",
+        "pana1"
+      ],
+      "speaker": "narrador",
+      "text": "¡Cambio!",
+      "event": "cambio"
+    },
+    "carrera": {
+      "file": "voz_carrera_narrador_1.mp3",
+      "duration": 0.92,
+      "gain": 1.0,
+      "variants": [
+        "voz_carrera_narrador_1.mp3",
+        "voz_carrera_pana3_2.mp3"
+      ],
+      "durations": [
+        0.92,
+        0.955
+      ],
+      "speakers": [
+        "narrador",
+        "pana3"
+      ],
+      "speaker": "narrador",
+      "text": "¡Carrera!",
+      "event": "carrera"
+    },
+    "carro": {
+      "file": "voz_carro_pana1_1.mp3",
+      "duration": 1.009,
+      "gain": 1.0,
+      "variants": [
+        "voz_carro_pana1_1.mp3",
+        "voz_carro_pana3_2.mp3"
+      ],
+      "durations": [
+        1.009,
+        1.008
+      ],
+      "speakers": [
+        "pana1",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Carro, carro!",
+      "event": "carro"
+    },
+    "casi": {
+      "file": "voz_casi_pana2_1.mp3",
+      "duration": 1.37,
+      "gain": 1.0,
+      "variants": [
+        "voz_casi_pana2_1.mp3",
+        "voz_casi_pana1_2.mp3"
+      ],
+      "durations": [
+        1.37,
+        1.504
+      ],
+      "speakers": [
+        "pana2",
+        "pana1"
+      ],
+      "speaker": "pana2",
+      "text": "¡Uy, por un pelo!",
+      "event": "casi"
+    },
     "chupalo": {
       "file": "voz_chupalo_pana1_1.mp3",
       "duration": 1.183,
@@ -238,6 +766,46 @@
       "speaker": "pana1",
       "text": "¡Chuuuúpalo!",
       "event": "chupalo"
+    },
+    "dale": {
+      "file": "voz_dale_pana2_1.mp3",
+      "duration": 0.689,
+      "gain": 1.0,
+      "variants": [
+        "voz_dale_pana2_1.mp3",
+        "voz_dale_pana3_2.mp3"
+      ],
+      "durations": [
+        0.689,
+        0.918
+      ],
+      "speakers": [
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana2",
+      "text": "¡Dale pues!",
+      "event": "dale"
+    },
+    "doble": {
+      "file": "voz_doble_narrador_1.mp3",
+      "duration": 0.692,
+      "gain": 1.0,
+      "variants": [
+        "voz_doble_narrador_1.mp3",
+        "voz_doble_pana1_2.mp3"
+      ],
+      "durations": [
+        0.692,
+        0.84
+      ],
+      "speakers": [
+        "narrador",
+        "pana1"
+      ],
+      "speaker": "narrador",
+      "text": "¡Doble!",
+      "event": "doble"
     },
     "epa_chamo": {
       "file": "voz_epa_chamo_pana1_1.mp3",
@@ -262,6 +830,46 @@
       "text": "¡Epaaa chamooo!",
       "event": "epa_chamo"
     },
+    "error": {
+      "file": "voz_error_pana2_1.mp3",
+      "duration": 1.068,
+      "gain": 1.0,
+      "variants": [
+        "voz_error_pana2_1.mp3",
+        "voz_error_pana1_2.mp3"
+      ],
+      "durations": [
+        1.068,
+        1.064
+      ],
+      "speakers": [
+        "pana2",
+        "pana1"
+      ],
+      "speaker": "pana2",
+      "text": "¡Se le cayó!",
+      "event": "error"
+    },
+    "fin": {
+      "file": "voz_fin_narrador_1.mp3",
+      "duration": 1.02,
+      "gain": 1.0,
+      "variants": [
+        "voz_fin_narrador_1.mp3",
+        "voz_fin_pana3_2.mp3"
+      ],
+      "durations": [
+        1.02,
+        1.072
+      ],
+      "speakers": [
+        "narrador",
+        "pana3"
+      ],
+      "speaker": "narrador",
+      "text": "¡Se acabó!",
+      "event": "fin"
+    },
     "foul": {
       "file": "voz_foul_narrador_1.mp3",
       "duration": 0.646,
@@ -282,16 +890,36 @@
       "text": "¡Fao!",
       "event": "foul"
     },
+    "fria": {
+      "file": "voz_fria_pana3_1.mp3",
+      "duration": 1.212,
+      "gain": 1.0,
+      "variants": [
+        "voz_fria_pana3_1.mp3",
+        "voz_fria_pana1_2.mp3"
+      ],
+      "durations": [
+        1.212,
+        1.049
+      ],
+      "speakers": [
+        "pana3",
+        "pana1"
+      ],
+      "speaker": "pana3",
+      "text": "¡Pásame una fría!",
+      "event": "fria"
+    },
     "hit": {
       "file": "voz_hit_narrador_1.mp3",
-      "duration": 0.462,
+      "duration": 0.481,
       "gain": 1.0,
       "variants": [
         "voz_hit_narrador_1.mp3",
         "voz_hit_pana3_2.mp3"
       ],
       "durations": [
-        0.462,
+        0.481,
         0.572
       ],
       "speakers": [
@@ -301,6 +929,46 @@
       "speaker": "narrador",
       "text": "¡Jit!",
       "event": "hit"
+    },
+    "jonron": {
+      "file": "voz_jonron_narrador_1.mp3",
+      "duration": 1.451,
+      "gain": 1.0,
+      "variants": [
+        "voz_jonron_narrador_1.mp3",
+        "voz_jonron_pana3_2.mp3"
+      ],
+      "durations": [
+        1.451,
+        1.374
+      ],
+      "speakers": [
+        "narrador",
+        "pana3"
+      ],
+      "speaker": "narrador",
+      "text": "¡Jonrón!",
+      "event": "jonron"
+    },
+    "la_boto": {
+      "file": "voz_la_boto_narrador_1.mp3",
+      "duration": 1.441,
+      "gain": 1.0,
+      "variants": [
+        "voz_la_boto_narrador_1.mp3",
+        "voz_la_boto_pana1_2.mp3"
+      ],
+      "durations": [
+        1.441,
+        1.494
+      ],
+      "speakers": [
+        "narrador",
+        "pana1"
+      ],
+      "speaker": "narrador",
+      "text": "¡La botó, la botó!",
+      "event": "la_boto"
     },
     "llego_goleo": {
       "file": "voz_llego_goleo_pana1_1.mp3",
@@ -325,6 +993,26 @@
       "text": "¡Llegó Goleo!",
       "event": "llego_goleo"
     },
+    "mio": {
+      "file": "voz_mio_pana2_1.mp3",
+      "duration": 0.982,
+      "gain": 1.0,
+      "variants": [
+        "voz_mio_pana2_1.mp3",
+        "voz_mio_pana3_2.mp3"
+      ],
+      "durations": [
+        0.982,
+        1.056
+      ],
+      "speakers": [
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana2",
+      "text": "¡Mío, mío!",
+      "event": "mio"
+    },
     "out": {
       "file": "voz_out_narrador_1.mp3",
       "duration": 0.524,
@@ -344,6 +1032,244 @@
       "speaker": "narrador",
       "text": "¡Out!",
       "event": "out"
+    },
+    "pitch_camionetica": {
+      "file": "voz_pitch_camionetica_narrador_1.mp3",
+      "duration": 1.546,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_camionetica_narrador_1.mp3"
+      ],
+      "durations": [
+        1.546
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡La Camionetica!",
+      "event": "pitch_camionetica"
+    },
+    "pitch_flamenco": {
+      "file": "voz_pitch_flamenco_narrador_1.mp3",
+      "duration": 1.9,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_flamenco_narrador_1.mp3"
+      ],
+      "durations": [
+        1.9
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡Reggaetón con Flamenco!",
+      "event": "pitch_flamenco"
+    },
+    "pitch_goldo": {
+      "file": "voz_pitch_goldo_narrador_1.mp3",
+      "duration": 1.211,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_goldo_narrador_1.mp3"
+      ],
+      "durations": [
+        1.211
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡El Goldo!",
+      "event": "pitch_goldo"
+    },
+    "pitch_guajiro": {
+      "file": "voz_pitch_guajiro_narrador_1.mp3",
+      "duration": 1.817,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_guajiro_narrador_1.mp3"
+      ],
+      "durations": [
+        1.817
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡Guajiro Salvaje!",
+      "event": "pitch_guajiro"
+    },
+    "pitch_guarapita": {
+      "file": "voz_pitch_guarapita_narrador_1.mp3",
+      "duration": 1.456,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_guarapita_narrador_1.mp3"
+      ],
+      "durations": [
+        1.456
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡La Guarapita!",
+      "event": "pitch_guarapita"
+    },
+    "pitch_lenadora": {
+      "file": "voz_pitch_lenadora_narrador_1.mp3",
+      "duration": 1.305,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_lenadora_narrador_1.mp3"
+      ],
+      "durations": [
+        1.305
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡La Leñadora!",
+      "event": "pitch_lenadora"
+    },
+    "pitch_mango": {
+      "file": "voz_pitch_mango_narrador_1.mp3",
+      "duration": 1.288,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_mango_narrador_1.mp3"
+      ],
+      "durations": [
+        1.288
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡Mango Bajito!",
+      "event": "pitch_mango"
+    },
+    "pitch_pelicono": {
+      "file": "voz_pitch_pelicono_narrador_1.mp3",
+      "duration": 1.863,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_pelicono_narrador_1.mp3"
+      ],
+      "durations": [
+        1.863
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡El Pelícono de Nieto!",
+      "event": "pitch_pelicono"
+    },
+    "pitch_polequeria": {
+      "file": "voz_pitch_polequeria_narrador_1.mp3",
+      "duration": 1.465,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_polequeria_narrador_1.mp3"
+      ],
+      "durations": [
+        1.465
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡El Polequería!",
+      "event": "pitch_polequeria"
+    },
+    "pitch_polinizame": {
+      "file": "voz_pitch_polinizame_narrador_1.mp3",
+      "duration": 1.269,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_polinizame_narrador_1.mp3"
+      ],
+      "durations": [
+        1.269
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡Polinízame!",
+      "event": "pitch_polinizame"
+    },
+    "pitch_ponsigue": {
+      "file": "voz_pitch_ponsigue_narrador_1.mp3",
+      "duration": 1.158,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_ponsigue_narrador_1.mp3"
+      ],
+      "durations": [
+        1.158
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡Ponsigué!",
+      "event": "pitch_ponsigue"
+    },
+    "pitch_sifrino": {
+      "file": "voz_pitch_sifrino_narrador_1.mp3",
+      "duration": 1.717,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_sifrino_narrador_1.mp3"
+      ],
+      "durations": [
+        1.717
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡Sifrino de Bellomonte!",
+      "event": "pitch_sifrino"
+    },
+    "pitch_subeero": {
+      "file": "voz_pitch_subeero_narrador_1.mp3",
+      "duration": 1.88,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_subeero_narrador_1.mp3"
+      ],
+      "durations": [
+        1.88
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡El Subeeeero!",
+      "event": "pitch_subeero"
+    },
+    "pitch_teleferico": {
+      "file": "voz_pitch_teleferico_narrador_1.mp3",
+      "duration": 1.5,
+      "gain": 1.0,
+      "variants": [
+        "voz_pitch_teleferico_narrador_1.mp3"
+      ],
+      "durations": [
+        1.5
+      ],
+      "speakers": [
+        "narrador"
+      ],
+      "speaker": "narrador",
+      "text": "¡El Teleférico!",
+      "event": "pitch_teleferico"
     },
     "play": {
       "file": "voz_play_narrador_1.mp3",
@@ -365,17 +1291,77 @@
       "text": "¡Play!",
       "event": "play"
     },
+    "ponche": {
+      "file": "voz_ponche_narrador_1.mp3",
+      "duration": 0.869,
+      "gain": 1.0,
+      "variants": [
+        "voz_ponche_narrador_1.mp3",
+        "voz_ponche_pana3_2.mp3"
+      ],
+      "durations": [
+        0.869,
+        1.168
+      ],
+      "speakers": [
+        "narrador",
+        "pana3"
+      ],
+      "speaker": "narrador",
+      "text": "¡Ponchao!",
+      "event": "ponche"
+    },
+    "quieto": {
+      "file": "voz_quieto_narrador_1.mp3",
+      "duration": 0.665,
+      "gain": 1.0,
+      "variants": [
+        "voz_quieto_narrador_1.mp3",
+        "voz_quieto_pana2_2.mp3"
+      ],
+      "durations": [
+        0.665,
+        0.537
+      ],
+      "speakers": [
+        "narrador",
+        "pana2"
+      ],
+      "speaker": "narrador",
+      "text": "¡Quieto!",
+      "event": "quieto"
+    },
+    "rolin": {
+      "file": "voz_rolin_pana1_1.mp3",
+      "duration": 0.666,
+      "gain": 1.0,
+      "variants": [
+        "voz_rolin_pana1_1.mp3",
+        "voz_rolin_pana2_2.mp3"
+      ],
+      "durations": [
+        0.666,
+        0.642
+      ],
+      "speakers": [
+        "pana1",
+        "pana2"
+      ],
+      "speaker": "pana1",
+      "text": "¡Rolin!",
+      "event": "rolin"
+    },
     "strike": {
       "file": "voz_strike_narrador_1.mp3",
-      "duration": 0.931,
+      "duration": 0.858,
       "gain": 1.0,
       "variants": [
         "voz_strike_narrador_1.mp3",
         "voz_strike_pana3_2.mp3"
       ],
       "durations": [
-        0.931,
-        1.316
+        0.858,
+        0.883
       ],
       "speakers": [
         "narrador",
@@ -384,6 +1370,26 @@
       "speaker": "narrador",
       "text": "¡Strike!",
       "event": "strike"
+    },
+    "tirala": {
+      "file": "voz_tirala_pana1_1.mp3",
+      "duration": 0.975,
+      "gain": 1.0,
+      "variants": [
+        "voz_tirala_pana1_1.mp3",
+        "voz_tirala_pana2_2.mp3"
+      ],
+      "durations": [
+        0.975,
+        0.838
+      ],
+      "speakers": [
+        "pana1",
+        "pana2"
+      ],
+      "speaker": "pana1",
+      "text": "¡Tírala, vale!",
+      "event": "tirala"
     },
     "tomate_otra": {
       "file": "voz_tomate_otra_pana1_1.mp3",
@@ -397,7 +1403,7 @@
       "durations": [
         0.884,
         0.859,
-        0.967
+        0.974
       ],
       "speakers": [
         "pana1",
@@ -407,6 +1413,26 @@
       "speaker": "pana1",
       "text": "¡Tómate otra!",
       "event": "tomate_otra"
+    },
+    "triple": {
+      "file": "voz_triple_narrador_1.mp3",
+      "duration": 0.872,
+      "gain": 1.0,
+      "variants": [
+        "voz_triple_narrador_1.mp3",
+        "voz_triple_pana2_2.mp3"
+      ],
+      "durations": [
+        0.872,
+        0.788
+      ],
+      "speakers": [
+        "narrador",
+        "pana2"
+      ],
+      "speaker": "narrador",
+      "text": "¡Triple!",
+      "event": "triple"
     },
     "viene_gian": {
       "file": "voz_viene_gian_pana1_1.mp3",
@@ -432,5 +1458,54 @@
       "event": "viene_gian"
     }
   },
-  "ambience": {}
+  "ambience": {
+    "amb_barrio_tarde": {
+      "file": "amb_barrio_tarde.mp3",
+      "duration": 48.5,
+      "loop": {
+        "start": 0.25,
+        "end": 48.25
+      },
+      "gain": 0.8,
+      "peakDb": -12.0,
+      "events": [
+        {
+          "t": 3.75,
+          "what": "cristofue"
+        },
+        {
+          "t": 7.45,
+          "what": "dog A"
+        },
+        {
+          "t": 8.85,
+          "what": "dog B"
+        },
+        {
+          "t": 13.25,
+          "what": "motorcycle"
+        },
+        {
+          "t": 22.45,
+          "what": "cristofue"
+        },
+        {
+          "t": 24.55,
+          "what": "children"
+        },
+        {
+          "t": 31.65,
+          "what": "macaws"
+        },
+        {
+          "t": 39.65,
+          "what": "dog B"
+        },
+        {
+          "t": 41.15,
+          "what": "dog A"
+        }
+      ]
+    }
+  }
 }

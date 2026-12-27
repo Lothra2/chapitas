@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "fildeada",
+ "entry": {
+  "file": "fildeada_1.mp3",
+  "duration": 0.1788,
+  "gain": 0.8,
+  "variants": [
+   "fildeada_1.mp3",
+   "fildeada_2.mp3",
+   "fildeada_3.mp3"
+  ],
+  "durations": [
+   0.1788,
+   0.1788,
+   0.1929
+  ]
+ }
+}

@@ -25,6 +25,9 @@ from scipy import signal
 
 from .dsp import (SR, TWO_PI, rng, secs, modal, strike, contact_pulse, white, pink, bp, hp, lp, reson, env_exp,
                   hann_env, morph_bp, mix_into, db2lin, env_points, sine, peq, saturate, lp_res, fade)
+from functools import partial
+
+strike = partial(strike, taper=0.008)     # SFX: never end a still-ringing buffer on a step
 
 # ---------------------------------------------------------------------------
 # mode tables

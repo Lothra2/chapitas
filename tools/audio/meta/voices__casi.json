@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "casi",
+ "entry": {
+  "file": "voz_casi_pana2_1.mp3",
+  "duration": 1.37,
+  "gain": 1.0,
+  "variants": [
+   "voz_casi_pana2_1.mp3",
+   "voz_casi_pana1_2.mp3"
+  ],
+  "durations": [
+   1.37,
+   1.504
+  ],
+  "speakers": [
+   "pana2",
+   "pana1"
+  ],
+  "speaker": "pana2",
+  "text": "¡Uy, por un pelo!",
+  "event": "casi"
+ }
+}

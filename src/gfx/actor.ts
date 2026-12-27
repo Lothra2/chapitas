@@ -7,6 +7,10 @@ import * as THREE from 'three/webgpu';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadGLB } from './props';
 import { ProbeLight, ProbeGrid, StageLight, applyDynamicLighting } from './lighting';
+import { ArmGoal, Hand, HandPose, freeGoal, gripGoal, measureHand, moveArm, poseFingers, setSlope } from './grip';
+import { BatterRig } from './batter';
+import { PitcherRig } from './pitcher';
+import { PALO_R, CHAPA_R } from '../sim/field';
 
 export interface ClipMeta {
   name: string;
@@ -237,19 +241,15 @@ const _q2 = new THREE.Quaternion();
 const _q3 = new THREE.Quaternion();
 const _m1 = new THREE.Matrix4();
 
-interface HandRig {
-  shoulder: THREE.Bone;
-  arm: THREE.Bone;
-  fore: THREE.Bone;
-  hand: THREE.Bone;
-  l1: number;
-  l2: number;
-  /** Base local de la mano: dedos, nudillos (indice a menique) y su cruz. */
-  basisInv: THREE.Matrix4;
-  /** Punto de pellizco en el espacio de la mano. */
-  pinch: THREE.Vector3;
-  palm: THREE.Vector3;
+/** Cuanto manda cada pose de los dedos ahora mismo, y a donde va. */
+interface FingerMix {
+  grip: number;
+  pinch: number;
+  soft: number;
+  want: HandPose;
+  speed: number;
 }
+
 
 export interface PlayOpts {
   fade?: number;
@@ -279,13 +279,35 @@ export class Actor {
   private actions = new Map<string, THREE.AnimationAction>();
   private current: THREE.AnimationAction | null = null;
   currentName = '';
-  private hands: { L?: HandRig; R?: HandRig } = {};
+  readonly hands: { L: Hand | null; R: Hand | null } = { L: null, R: null };
+  private mix: { L: FingerMix; R: FingerMix } = {
+    L: { grip: 0, pinch: 0, soft: 1, want: 'soft', speed: 10 },
+    R: { grip: 0, pinch: 0, soft: 1, want: 'soft', speed: 10 },
+  };
+  /** Postura de bateo, encima de los clips. */
+  readonly rig: BatterRig;
+  /** Envio del pitcher, encima de los clips. */
+  readonly pitch: PitcherRig;
+  private restQ: Record<string, THREE.Quaternion> = {};
+  private clean: { b: THREE.Bone; q: THREE.Quaternion }[] = [];
+  private hipsBone: THREE.Bone | null = null;
+  private hipsClean = new THREE.Vector3();
+  /** Hacia donde mira la cabeza, en mundo. Llega con retraso, como de verdad. */
+  private gaze = new THREE.Vector3(0, 0, 1);
+  private gazeOut = new THREE.Vector3(0, 0, 1);
+  private gazeReady = false;
+  /** Gesto de cabeza en curso: decir que no, asentir, buscar aire arriba. */
+  private headMove: { kind: 'no' | 'si' | 'arriba' | 'abajo'; t: number; dur: number } | null = null;
+  private chest: THREE.Bone | null = null;
+  /** Frente del pecho y de la cabeza en el espacio de su hueso, medidos en reposo. */
+  private chestF = new THREE.Vector3(0, 0, 1);
+  private headF = new THREE.Vector3(0, 0, 1);
+  private eyeFL = new THREE.Vector3(0, 0, 1);
+  private eyeFR = new THREE.Vector3(0, 0, 1);
   // mirada
   private lookTarget = new THREE.Vector3();
   private lookW = 0;
   private lookGoal = 0;
-  private lookYaw = 0;
-  private lookPitch = 0;
   private eyeL: THREE.Bone | null = null;
   private eyeR: THREE.Bone | null = null;
   private eyeRestL = new THREE.Quaternion();
@@ -295,8 +317,6 @@ export class Actor {
   private batIKGoal = 0;
   private batKnob = new THREE.Vector3();
   private batDir = new THREE.Vector3(0, 1, 0);
-  /** Mano de abajo en el palo: la izquierda para un bateador derecho. */
-  lefty = false;
   private breath = Math.random() * 6;
   private scaleHips = 1;
   private facingGoal = 0;
@@ -340,37 +360,29 @@ export class Actor {
     if (this.eyeL) this.eyeRestL.copy(this.eyeL.quaternion);
     if (this.eyeR) this.eyeRestR.copy(this.eyeR.quaternion);
     this.model.updateMatrixWorld(true);
-    this.hands.L = this.makeHand('Left');
-    this.hands.R = this.makeHand('Right');
-  }
-
-  private makeHand(side: 'Left' | 'Right'): HandRig | undefined {
-    const b = this.bones;
-    const shoulder = b[side + 'Shoulder'];
-    const arm = b[side + 'Arm'];
-    const fore = b[side + 'ForeArm'];
-    const hand = b[side + 'Hand'];
-    if (!arm || !fore || !hand) return undefined;
-    const l1 = fore.position.length();
-    const l2 = hand.position.length();
-    const loc = (name: string): THREE.Vector3 | null => {
-      const o = b[side + 'Hand' + name];
-      if (!o) return null;
-      return hand.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+    const skins: THREE.SkinnedMesh[] = [];
+    this.model.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) skins.push(o as THREE.SkinnedMesh);
+    });
+    this.hands.L = measureHand(this.bones, 'Left', PALO_R, CHAPA_R, skins);
+    this.hands.R = measureHand(this.bones, 'Right', PALO_R, CHAPA_R, skins);
+    this.chest = this.bones['Spine2'] ?? this.bones['Spine1'] ?? null;
+    // El modelo en reposo mira a +Z: de ahi sale el frente de cada hueso.
+    const front = (b: THREE.Bone | null, out: THREE.Vector3): void => {
+      if (b) out.set(0, 0, 1).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize();
     };
-    const idx = loc('Index1');
-    const mid = loc('Middle1');
-    const pky = loc('Pinky1');
-    const fingers = (mid ?? new THREE.Vector3(0, 1, 0)).clone().normalize();
-    let across = idx && pky ? pky.clone().sub(idx) : new THREE.Vector3(side === 'Left' ? -1 : 1, 0, 0);
-    across.addScaledVector(fingers, -across.dot(fingers)).normalize();
-    const nrm = new THREE.Vector3().crossVectors(fingers, across);
-    const basis = new THREE.Matrix4().makeBasis(fingers, across, nrm);
-    const thumbTip = loc('Thumb3');
-    const idxTip = loc('Index3');
-    const pinch = thumbTip && idxTip ? thumbTip.clone().add(idxTip).multiplyScalar(0.5) : fingers.clone().multiplyScalar(0.1);
-    const palm = (mid ?? fingers.clone().multiplyScalar(0.09)).clone().multiplyScalar(0.85);
-    return { shoulder, arm, fore, hand, l1, l2, basisInv: basis.clone().transpose(), pinch, palm };
+    front(this.chest, this.chestF);
+    front(this.bones['Head'] ?? null, this.headF);
+    front(this.eyeL, this.eyeFL);
+    front(this.eyeR, this.eyeFR);
+    for (const n of ['Neck', 'Head']) if (this.bones[n]) this.restQ[n] = this.bones[n].getWorldQuaternion(new THREE.Quaternion());
+    for (const n in this.bones) this.clean.push({ b: this.bones[n], q: this.bones[n].quaternion.clone() });
+    this.hipsBone = this.bones['Hips'] ?? null;
+    if (this.hipsBone) this.hipsClean.copy(this.hipsBone.position);
+    this.rig = new BatterRig({ bones: this.bones, root: this.root });
+    this.pitch = new PitcherRig({ bones: this.bones, root: this.root });
+    const rh = this.hands.R;
+    if (rh) this.pitch.chapa.set(rh.pinchC.dot(rh.f), rh.pinchC.dot(rh.a), rh.pinchC.dot(rh.p));
   }
 
   // ----------------------------------------------------------- animacion
@@ -501,6 +513,13 @@ export class Actor {
     this.hasGoal = true;
   }
 
+  /** Que nadie mas mueva la raiz: camina por su cuenta. */
+  stay(): void {
+    this.hasGoal = false;
+    this.posGoal.copy(this.root.position);
+    this.facingGoal = this.root.rotation.y;
+  }
+
   // -------------------------------------------------------------- mirada
 
   lookAt(p: { x: number; y: number; z: number } | null, weight = 1): void {
@@ -512,23 +531,59 @@ export class Actor {
     this.lookGoal = weight;
   }
 
+  /** Que la cabeza empiece ya mirando a donde toca (cortes de camara). */
+  settleGaze(): void {
+    this.gazeReady = false;
+    this.lookW = this.lookGoal;
+  }
+
   // ---------------------------------------------------------------- palo
 
   holdBat(knob: THREE.Vector3, dir: THREE.Vector3, weight = 1): void {
     this.batKnob.copy(knob);
     this.batDir.copy(dir);
     this.batIKGoal = weight;
+    this.setHand('L', 'grip', 16);
+    // La de arriba suelta cuando el swing capturado la suelta.
+    const on = this.rig.two > 0.5;
+    this.setHand('R', on ? 'grip' : 'soft', on ? 16 : 26);
   }
 
-  releaseBat(): void {
+  /** Suelta el palo. Con keep se lo queda en una mano. */
+  releaseBat(keep: 'L' | 'R' | null = null): void {
     this.batIKGoal = 0;
+    for (const s of ['L', 'R'] as const) if (this.mix[s].want === 'grip' && s !== keep) this.setHand(s, 'soft', 9);
+    if (keep) this.setHand(keep, 'grip', 16);
+  }
+
+  /** Que hacen los dedos de una mano: cerrar en el palo, pellizcar la chapa o ir sueltos. */
+  setHand(side: 'L' | 'R', pose: HandPose, speed = 10): void {
+    this.mix[side].want = pose;
+    this.mix[side].speed = speed;
+  }
+
+  /** Donde queda un palo sujeto en un solo puno. */
+  stickInHand(side: 'L' | 'R', knob: THREE.Vector3, dir: THREE.Vector3): boolean {
+    const h = this.hands[side];
+    if (!h) return false;
+    setSlope(h, 0.55);
+    dir.copy(h.gripD).transformDirection(h.hand.matrixWorld);
+    knob.copy(h.gripC).applyMatrix4(h.hand.matrixWorld).addScaledVector(dir, -(h.toPinky + 0.03));
+    return true;
   }
 
   /** Punto de pellizco de una mano, en mundo. */
   pinchPoint(side: 'L' | 'R', out: THREE.Vector3): THREE.Vector3 {
     const h = this.hands[side];
     if (!h) return out.copy(this.root.position).setY(this.root.position.y + 1.2);
-    return out.copy(h.pinch).applyMatrix4(h.hand.matrixWorld);
+    return out.copy(h.pinchC).applyMatrix4(h.hand.matrixWorld);
+  }
+
+  /** Hacia donde mira la cara de la chapa pellizcada. */
+  pinchNormal(side: 'L' | 'R', out: THREE.Vector3): THREE.Vector3 {
+    const h = this.hands[side];
+    if (!h) return out.set(0, 1, 0);
+    return out.copy(h.pinchN).transformDirection(h.hand.matrixWorld);
   }
 
   palmPoint(side: 'L' | 'R', out: THREE.Vector3): THREE.Vector3 {
@@ -556,6 +611,21 @@ export class Actor {
     });
   }
 
+  /** Un gesto con la cabeza, encima de lo que este haciendo. */
+  gesture(kind: 'no' | 'si' | 'arriba' | 'abajo', dur = 1.1): void {
+    this.headMove = { kind, t: 0, dur };
+  }
+
+  /** De pie, con las manos libres y sin postura de bateo. */
+  stand(): void {
+    this.rig.idle();
+    this.pitch.idle();
+    this.batIK = this.batIKGoal = 0;
+    this.headMove = null;
+    this.setHand('L', 'soft', 60);
+    this.setHand('R', 'soft', 60);
+  }
+
   // -------------------------------------------------------------- por cuadro
 
   update(dt: number, grid: ProbeGrid): void {
@@ -567,12 +637,27 @@ export class Actor {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.root.rotation.y += d * Math.min(1, dt * 9);
     }
+    // Volver a la pose limpia del clip antes de avanzar: el mezclador solo
+    // escribe lo que cambia, y sin esto los ajustes se acumularian.
+    for (const k of this.clean) k.b.quaternion.copy(k.q);
+    if (this.hipsBone) this.hipsBone.position.copy(this.hipsClean);
     this.mixer.update(sdt);
+    for (const k of this.clean) k.q.copy(k.b.quaternion);
+    if (this.hipsBone) this.hipsClean.copy(this.hipsBone.position);
     this.breathe(sdt);
     this.root.updateMatrixWorld(true);
+    this.updateGaze(sdt);
+    for (const r of [this.rig, this.pitch]) {
+      if (r.w <= 0.001) continue;
+      const g = this.gazeOut.clone().applyQuaternion(this.root.getWorldQuaternion(_q1).invert());
+      r.apply(g);
+      this.root.updateMatrixWorld(true);
+    }
 
     this.batIK += (this.batIKGoal - this.batIK) * Math.min(1, dt * 12);
     if (this.batIK > 0.01) this.solveBat();
+    if (this.pitch.w > 0.001) this.solvePitch();
+    this.solveFingers(dt);
 
     this.lookW += (this.lookGoal - this.lookW) * Math.min(1, dt * 5);
     if (this.lookW > 0.01) this.solveLook(dt);
@@ -612,113 +697,169 @@ export class Actor {
     bone.updateWorldMatrix(false, true);
   }
 
-  private solveArm(h: HandRig, wrist: THREE.Vector3, pole: THREE.Vector3, w: number): void {
-    const S = h.arm.getWorldPosition(_v1.clone());
-    const toW = wrist.clone().sub(S);
-    const scale = this.root.scale.x;
-    const l1 = h.l1 * scale;
-    const l2 = h.l2 * scale;
-    let d = toW.length();
-    const max = (l1 + l2) * 0.999;
-    const min = Math.abs(l1 - l2) + 0.01;
-    d = Math.min(max, Math.max(min, d));
-    const dir = toW.normalize();
-    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-    const hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-    const pp = pole.clone().addScaledVector(dir, -pole.dot(dir));
-    if (pp.lengthSq() < 1e-6) pp.set(0, -1, 0).addScaledVector(dir, dir.y);
-    pp.normalize();
-    const E = S.clone().addScaledVector(dir, a).addScaledVector(pp, hh);
-    const Wc = S.clone().addScaledVector(dir, d);
-    // Brazo.
-    const curE = h.fore.getWorldPosition(new THREE.Vector3()).sub(S).normalize();
-    this.aimBone(h.arm, curE, E.clone().sub(S).normalize(), w);
-    // Antebrazo.
-    const e2 = h.fore.getWorldPosition(new THREE.Vector3());
-    const curW = h.hand.getWorldPosition(new THREE.Vector3()).sub(e2).normalize();
-    this.aimBone(h.fore, curW, Wc.clone().sub(e2).normalize(), w);
-  }
-
-  private orientHand(h: HandRig, fingers: THREE.Vector3, across: THREE.Vector3, w: number): void {
-    const f = fingers.clone().normalize();
-    const a = across.clone().addScaledVector(f, -across.dot(f)).normalize();
-    const n = new THREE.Vector3().crossVectors(f, a);
-    _m1.makeBasis(f, a, n).multiply(h.basisInv);
-    const worldQ = new THREE.Quaternion().setFromRotationMatrix(_m1);
-    h.hand.parent!.getWorldQuaternion(_q2);
-    const local = _q2.invert().multiply(worldQ);
-    h.hand.quaternion.slerp(local, w);
-    h.hand.updateWorldMatrix(false, true);
-  }
-
   private solveBat(): void {
     const w = this.batIK;
-    const bottom = this.lefty ? this.hands.R : this.hands.L;
-    const top = this.lefty ? this.hands.L : this.hands.R;
-    if (!bottom || !top) return;
-    const fwd = _v2.set(0, 0, 1).applyQuaternion(this.root.quaternion).clone();
-    const down = new THREE.Vector3(0, -1, 0);
-    const grip = (h: HandRig, along: number, sideSign: number): void => {
-      const P = this.batKnob.clone().addScaledVector(this.batDir, along);
-      const sh = h.arm.getWorldPosition(new THREE.Vector3());
-      const perp = sh.sub(P);
-      perp.addScaledVector(this.batDir, -perp.dot(this.batDir));
-      if (perp.lengthSq() < 1e-6) perp.set(0, 1, 0);
-      perp.normalize();
-      const wrist = P.clone().addScaledVector(perp, h.palm.length() * 0.78);
-      // Codos hacia abajo y un poco hacia afuera del cuerpo.
-      const pole = down.clone().addScaledVector(fwd, -0.25).addScaledVector(_v3.set(1, 0, 0).applyQuaternion(this.root.quaternion), sideSign * 0.35);
-      this.solveArm(h, wrist, pole, w);
-      // Dedos hacia el palo, nudillos a lo largo del palo con el menique hacia el pomo.
-      this.orientHand(h, perp.clone().negate(), this.batDir.clone().negate(), w);
-    };
-    grip(bottom, 0.055, this.lefty ? -1 : 1);
-    grip(top, 0.15, this.lefty ? 1 : -1);
+    const L = this.hands.L;
+    const R = this.hands.R;
+    if (!L || !R) return;
+    const scale = this.root.scale.x;
+    // Los dos punos pegados, centrados donde la simulacion pone las manos.
+    const span = (L.toIndex + R.toPinky) * scale;
+    const c = 0.115;
+    const pole = _v1;
+    const palm = _v2;
+    const P = _v3.copy(this.batKnob).addScaledVector(this.batDir, c - span / 2);
+    this.rig.elbow('L', pole);
+    gripGoal(L, P, this.batDir, this.rig.palm('L', palm), pole, scale, this.goalA);
+    moveArm(L, this.goalA, pole, w, scale);
+    const two = this.rig.two;
+    this.rig.elbow('R', pole);
+    const g = this.goalA;
+    if (two > 0.001) {
+      P.copy(this.batKnob).addScaledVector(this.batDir, c + span / 2);
+      gripGoal(R, P, this.batDir, this.rig.palm('R', palm), pole, scale, g);
+    }
+    if (two < 0.999) {
+      // Solto: la mano sigue sola por donde iba la del profesional.
+      const reach = (R.l1 + R.l2) * scale;
+      const wrist = new THREE.Vector3();
+      const fingers = new THREE.Vector3();
+      this.rig.free(wrist, fingers, palm);
+      wrist.multiplyScalar(reach).add(R.arm.getWorldPosition(new THREE.Vector3()));
+      freeGoal(R, wrist, fingers, palm, this.goalB);
+      if (two > 0.001) {
+        g.w.lerp(this.goalB.w, 1 - two);
+        g.q.slerp(this.goalB.q, 1 - two);
+      } else {
+        g.w.copy(this.goalB.w);
+        g.q.copy(this.goalB.q);
+      }
+    }
+    moveArm(R, g, pole, w, scale);
+  }
+
+  /** Los brazos del pitcher van a donde iban los del profesional. */
+  private solvePitch(): void {
+    const scale = this.root.scale.x;
+    for (const side of ['L', 'R'] as const) {
+      const h = this.hands[side];
+      if (!h) continue;
+      h.arm.getWorldPosition(_v4);
+      this.pitch.muneca(side, _v4, _v1);
+      this.pitch.mano(side, _v2, _v3);
+      freeGoal(h, _v1, _v2, _v3, this.goalA);
+      moveArm(h, this.goalA, this.pitch.elbow(side, _v4), this.pitch.w, scale);
+    }
+  }
+
+  private goalA: ArmGoal = { w: new THREE.Vector3(), q: new THREE.Quaternion() };
+  private goalB: ArmGoal = { w: new THREE.Vector3(), q: new THREE.Quaternion() };
+
+  private solveFingers(dt: number): void {
+    for (const s of ['L', 'R'] as const) {
+      const h = this.hands[s];
+      if (!h) continue;
+      const m = this.mix[s];
+      const k = 1 - Math.exp(-dt * m.speed);
+      m.grip += ((m.want === 'grip' ? 1 : 0) - m.grip) * k;
+      m.pinch += ((m.want === 'pinch' ? 1 : 0) - m.pinch) * k;
+      poseFingers(h, 'soft', 0.85);
+      poseFingers(h, 'pinch', m.pinch);
+      poseFingers(h, 'grip', m.grip);
+      h.hand.updateWorldMatrix(false, true);
+    }
+  }
+
+  /** La cabeza persigue lo que mira con un poco de inercia; los ojos se adelantan. */
+  private updateGaze(dt: number): void {
+    const head = this.bones['Head'];
+    if (!head || !this.chest) return;
+    const hp = head.getWorldPosition(_v1);
+    const cf = _v4.copy(this.chestF).applyQuaternion(this.chest.getWorldQuaternion(_q2));
+    const want = _v2;
+    if (this.lookGoal > 0.01) {
+      want.copy(this.lookTarget).sub(hp);
+      if (want.lengthSq() < 1e-4) want.copy(cf);
+      want.normalize();
+    } else want.copy(cf);
+    // El cuello tiene limite: 78 grados a los lados.
+    const flatC = Math.atan2(cf.x, cf.z);
+    const yawW = Math.atan2(want.x, want.z);
+    let dy = yawW - flatC;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    const lim = 1.36;
+    if (Math.abs(dy) > lim) {
+      const y = flatC + Math.sign(dy) * lim;
+      const h = Math.hypot(want.x, want.z);
+      want.set(Math.sin(y) * h, want.y, Math.cos(y) * h);
+    }
+    want.y = Math.max(-0.82, Math.min(0.62, want.y));
+    want.normalize();
+    if (!this.gazeReady) {
+      this.gaze.copy(want);
+      this.gazeReady = true;
+    }
+    this.gaze.lerp(want, 1 - Math.exp(-dt * 10));
+    if (this.gaze.lengthSq() < 0.01) this.gaze.copy(want);
+    this.gaze.normalize();
+    this.gazeOut.copy(this.gaze);
+    const m = this.headMove;
+    if (m) {
+      m.t += dt;
+      const u = m.t / m.dur;
+      if (u >= 1) this.headMove = null;
+      else {
+        const env = Math.sin(Math.PI * Math.min(1, u)) ** 0.7;
+        const right = _v3.set(this.gaze.z, 0, -this.gaze.x).normalize();
+        if (m.kind === 'no') this.gazeOut.applyAxisAngle(_v4.set(0, 1, 0), Math.sin(u * Math.PI * 5) * 0.3 * env);
+        else if (m.kind === 'si') this.gazeOut.applyAxisAngle(right, (0.5 - 0.5 * Math.cos(u * Math.PI * 4)) * 0.26 * env);
+        else this.gazeOut.applyAxisAngle(right, (m.kind === 'abajo' ? 0.55 : -0.5) * env);
+      }
+    }
   }
 
   private solveLook(dt: number): void {
     const head = this.bones['Head'];
     const neck = this.bones['Neck'];
     if (!head) return;
-    const hp = head.getWorldPosition(_v1);
-    const to = _v2.copy(this.lookTarget).sub(hp);
-    if (to.lengthSq() < 1e-4) return;
-    to.normalize();
-    // Hacia donde mira ahora la cabeza segun la animacion.
-    const fwd = _v3.set(0, 0, 1).applyQuaternion(head.getWorldQuaternion(_q1));
-    // Limite: la cabeza no gira mas de 70 grados respecto al pecho.
-    const chest = (this.bones['Spine2'] ?? head.parent!).getWorldQuaternion(_q2);
-    const chestF = _v4.set(0, 0, 1).applyQuaternion(chest);
-    const ang = chestF.angleTo(to);
-    const maxA = 1.22;
-    const tgt = to.clone();
-    if (ang > maxA) {
-      const axis = new THREE.Vector3().crossVectors(chestF, to).normalize();
-      tgt.copy(chestF).applyAxisAngle(axis, maxA);
+    // Con la postura de bateo la cabeza ya quedo puesta; solo faltan los ojos.
+    const w = this.lookW * (1 - Math.max(this.rig.w, this.pitch.w));
+    if (w > 0.01 && this.restQ['Head']) {
+      const cur = head.getWorldQuaternion(new THREE.Quaternion());
+      // La cabeza busca la vertical: nadie mira un pitcheo con la cabeza ladeada.
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cur.clone().multiply(this.restQ['Head'].clone().invert())).lerp(_v3.set(0, 1, 0), 0.6).normalize();
+      const x = new THREE.Vector3().crossVectors(up, this.gazeOut).normalize();
+      const y = new THREE.Vector3().crossVectors(this.gazeOut, x);
+      _m1.makeBasis(x, y, this.gazeOut);
+      const look = new THREE.Quaternion().setFromRotationMatrix(_m1);
+      const goalH = look.clone().multiply(this.restQ['Head']);
+      if (neck && this.restQ['Neck']) {
+        const nq = neck.getWorldQuaternion(new THREE.Quaternion());
+        nq.slerp(look.clone().multiply(this.restQ['Neck']), 0.4 * w);
+        neck.quaternion.copy(neck.parent!.getWorldQuaternion(_q2).invert().multiply(nq));
+        neck.updateWorldMatrix(false, true);
+      }
+      cur.slerp(goalH, w * 0.95);
+      head.quaternion.copy(head.parent!.getWorldQuaternion(_q2).invert().multiply(cur));
+      head.updateWorldMatrix(false, true);
     }
-    const w = this.lookW;
-    if (neck) this.aimBone(neck, fwd.clone(), fwd.clone().lerp(tgt, 0.4).normalize(), w);
-    const fwd2 = new THREE.Vector3(0, 0, 1).applyQuaternion(head.getWorldQuaternion(_q1));
-    this.aimBone(head, fwd2, tgt, w * 0.92);
     // Los ojos terminan el trabajo: llegan primero y mas lejos.
-    for (const [eye, rest] of [
-      [this.eyeL, this.eyeRestL],
-      [this.eyeR, this.eyeRestR],
-    ] as [THREE.Bone | null, THREE.Quaternion][]) {
+    for (const [eye, rest, front] of [
+      [this.eyeL, this.eyeRestL, this.eyeFL],
+      [this.eyeR, this.eyeRestR, this.eyeFR],
+    ] as [THREE.Bone | null, THREE.Quaternion, THREE.Vector3][]) {
       if (!eye) continue;
       eye.quaternion.copy(rest);
       eye.updateWorldMatrix(true, false);
       const ep = eye.getWorldPosition(new THREE.Vector3());
-      const ef = new THREE.Vector3(0, 0, 1).applyQuaternion(eye.getWorldQuaternion(new THREE.Quaternion()));
+      const ef = front.clone().applyQuaternion(eye.getWorldQuaternion(new THREE.Quaternion()));
       const et = this.lookTarget.clone().sub(ep).normalize();
       const ea = ef.angleTo(et);
       const lim = 0.5;
       if (ea > lim) et.copy(ef).lerp(et, lim / ea).normalize();
-      this.aimBone(eye, ef, et, w);
+      this.aimBone(eye, ef, et, this.lookW);
     }
     void dt;
-    void this.lookYaw;
-    void this.lookPitch;
   }
 
   private restEyes(dt: number): void {

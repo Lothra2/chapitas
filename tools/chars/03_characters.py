@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Stage 03: build the three rigged characters with MPFB2 (MakeHuman for Blender), headless.
+"""Stage 03: build the rigged characters with MPFB2 (MakeHuman for Blender), headless.
 
-  python3 03_characters.py [chamo goleo gian]
+  python3 03_characters.py [chamo goleo gian yo]
 
 Per character it writes
   work/chars/<name>.blend           final cleaned character (meshes + armature, shared bone names)
@@ -11,7 +11,7 @@ Per character it writes
 Objects in the .blend (all skinned to the armature <name>):
   body    skin below the neck (faces hidden by clothes removed)
   head    skin of head + neck, eyes, teeth, tongue, eyebrows, eyelashes; carries the 12 face morphs
-  hair    hair / cap / moustache cards (detail atlas material)
+  hair    hair cards or cap (detail atlas material), optional
   top, bottom, shoes
 Materials (5): <name>_skin, <name>_top, <name>_bottom, <name>_shoes, <name>_detail (alpha-masked atlas)
 """
@@ -23,37 +23,45 @@ from mathutils.kdtree import KDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chapi_common as C
+import chapi_skin as SK
 
 D = None  # MPFB user data dir (set in main)
 MPFB_DATA = None
 
 MORPH_NAMES = ['blinkL', 'blinkR', 'browUp', 'browDown', 'squint', 'smile', 'smirkL', 'mouthOpen', 'mouthWide', 'mouthO', 'frown', 'grit']
 
-# Neutral face "with attitude" baked into the base mesh (ARKit face units, fractions)
-ATTITUDE = {'eyeBlinkLeft': 0.17, 'eyeBlinkRight': 0.17, 'eyeSquintLeft': 0.18, 'eyeSquintRight': 0.18,
-            'browDownLeft': 0.20, 'browDownRight': 0.20, 'mouthPressLeft': 0.12, 'mouthPressRight': 0.12}
+# Neutral face baked into the base mesh (ARKit face units): awake eyes, slightly set brow.
+EYE_WIDE = 0.38
+BROW_SET = 0.26
+ATTITUDE = {'eyeWideLeft': EYE_WIDE, 'eyeWideRight': EYE_WIDE, 'browDownLeft': BROW_SET, 'browDownRight': BROW_SET,
+            'mouthSmileLeft': 0.10, 'mouthSmileRight': 0.07, 'mouthPressLeft': 0.10, 'mouthPressRight': 0.10}
 
 # The 12 runtime morph targets as combinations of ARKit face units
 MORPHS = {
-    'blinkL': {'eyeBlinkLeft': 0.83},
-    'blinkR': {'eyeBlinkRight': 0.83},
-    'browUp': {'browInnerUp': 0.85, 'browOuterUpLeft': 1.0, 'browOuterUpRight': 1.0, 'eyeWideLeft': 0.35, 'eyeWideRight': 0.35,
-               'browDownLeft': -0.2, 'browDownRight': -0.2},
-    'browDown': {'browDownLeft': 0.95, 'browDownRight': 0.95, 'noseSneerLeft': 0.3, 'noseSneerRight': 0.3},
-    'squint': {'eyeSquintLeft': 0.62, 'eyeSquintRight': 0.62, 'cheekSquintLeft': 0.65, 'cheekSquintRight': 0.65,
-               'eyeBlinkLeft': 0.06, 'eyeBlinkRight': 0.06},
-    'smile': {'mouthSmileLeft': 0.9, 'mouthSmileRight': 0.9, 'cheekSquintLeft': 0.4, 'cheekSquintRight': 0.4,
-              'mouthDimpleLeft': 0.2, 'mouthDimpleRight': 0.2, 'mouthPressLeft': -0.12, 'mouthPressRight': -0.12},
-    'smirkL': {'mouthSmileLeft': 0.9, 'mouthDimpleLeft': 0.4, 'mouthLeft': 0.3, 'cheekSquintLeft': 0.35, 'mouthPressRight': 0.25},
-    'mouthOpen': {'jawOpen': 0.6},
-    'mouthWide': {'jawOpen': 0.9, 'mouthStretchLeft': 0.4, 'mouthStretchRight': 0.4, 'mouthUpperUpLeft': 0.55, 'mouthUpperUpRight': 0.55,
+    'blinkL': {'eyeBlinkLeft': 1.0, 'eyeWideLeft': -EYE_WIDE},
+    'blinkR': {'eyeBlinkRight': 1.0, 'eyeWideRight': -EYE_WIDE},
+    'browUp': {'browInnerUp': 0.85, 'browOuterUpLeft': 1.0, 'browOuterUpRight': 1.0, 'eyeWideLeft': 0.3, 'eyeWideRight': 0.3,
+               'browDownLeft': -BROW_SET, 'browDownRight': -BROW_SET},
+    'browDown': {'browDownLeft': 1.0 - BROW_SET, 'browDownRight': 1.0 - BROW_SET, 'noseSneerLeft': 0.25, 'noseSneerRight': 0.25},
+    'squint': {'eyeSquintLeft': 0.45, 'eyeSquintRight': 0.45, 'cheekSquintLeft': 0.6, 'cheekSquintRight': 0.6,
+               'eyeWideLeft': -0.2, 'eyeWideRight': -0.2},
+    'smile': {'mouthSmileLeft': 1.0, 'mouthSmileRight': 1.0, 'cheekSquintLeft': 0.55, 'cheekSquintRight': 0.55,
+              'mouthUpperUpLeft': 0.32, 'mouthUpperUpRight': 0.32, 'mouthDimpleLeft': 0.25, 'mouthDimpleRight': 0.25,
+              'jawOpen': 0.07, 'eyeSquintLeft': 0.18, 'eyeSquintRight': 0.18},
+    'smirkL': {'mouthSmileLeft': 0.95, 'mouthDimpleLeft': 0.35, 'mouthLeft': 0.25, 'cheekSquintLeft': 0.4,
+               'mouthUpperUpLeft': 0.2, 'mouthPressRight': 0.2},
+    'mouthOpen': {'jawOpen': 0.55, 'mouthUpperUpLeft': 0.85, 'mouthUpperUpRight': 0.85},
+    'mouthWide': {'jawOpen': 0.9, 'mouthStretchLeft': 0.4, 'mouthStretchRight': 0.4, 'mouthUpperUpLeft': 0.62, 'mouthUpperUpRight': 0.62,
                   'mouthLowerDownLeft': 0.45, 'mouthLowerDownRight': 0.45, 'mouthSmileLeft': 0.25, 'mouthSmileRight': 0.25},
     'mouthO': {'mouthFunnel': 0.75, 'mouthPucker': 0.55, 'jawOpen': 0.2},
     'frown': {'mouthFrownLeft': 0.95, 'mouthFrownRight': 0.95, 'mouthShrugLower': 0.4, 'browInnerUp': 0.3},
-    'grit': {'jawOpen': 0.05, 'mouthStretchLeft': 0.7, 'mouthStretchRight': 0.7, 'mouthUpperUpLeft': 0.8, 'mouthUpperUpRight': 0.8,
-             'mouthLowerDownLeft': 0.9, 'mouthLowerDownRight': 0.9, 'noseSneerLeft': 0.45, 'noseSneerRight': 0.45,
-             'cheekSquintLeft': 0.3, 'cheekSquintRight': 0.3},
+    'grit': {'jawOpen': 0.04, 'mouthStretchLeft': 0.7, 'mouthStretchRight': 0.7, 'mouthUpperUpLeft': 0.85, 'mouthUpperUpRight': 0.85,
+             'mouthLowerDownLeft': 0.9, 'mouthLowerDownRight': 0.9, 'noseSneerLeft': 0.4, 'noseSneerRight': 0.4,
+             'cheekSquintLeft': 0.25, 'cheekSquintRight': 0.25},
 }
+# combinations that must stay clean (lids never pass the eyeball); the correction goes on the last morph
+COMBOS = [('browDown', 'squint'), ('smile', 'squint'), ('blinkL', 'squint'), ('blinkR', 'squint'),
+          ('grit', 'browDown', 'squint'), ('squint', 'blinkL'), ('squint', 'blinkR'), ('smile', 'blinkL'), ('smile', 'blinkR')]
 
 # detail atlas layout: role -> (u0, v0, u1, v1)
 ATLAS = {
@@ -74,45 +82,47 @@ CL = 'clothes/'
 SPECS = {
     'chamo': dict(
         height=1.78,
-        macro=dict(gender=1.0, age=0.54, muscle=0.66, weight=0.55, proportions=0.62, height=0.55,
+        macro=dict(gender=1.0, age=0.52, muscle=0.66, weight=0.55, proportions=0.62, height=0.55,
                    race=dict(asian=0.14, caucasian=0.66, african=0.20)),
         details={'head/head-oval': 0.35, 'chin/chin-prominent-incr': 0.3, 'chin/chin-width-incr': 0.2, 'nose/nose-hump-incr': 0.25,
                  'nose/nose-scale-horiz-incr': 0.15, 'cheek/l-cheek-bones-incr': 0.3, 'cheek/r-cheek-bones-incr': 0.3,
-                 'mouth/mouth-scale-horiz-incr': 0.2, 'eyebrows/eyebrows-trans-down': 0.3, 'forehead/forehead-scale-vert-incr': 0.2},
+                 'mouth/mouth-scale-horiz-incr': 0.2, 'forehead/forehead-scale-vert-decr': 0.3},
         skin='skins/toigo_light_skin_male_bronze/toigo_light_skin_male_bronze.mhmat',
-        skin_tint=(1.0, 0.93, 0.84), skin_gain=0.97,
-        paint=dict(stubble=0.50, buzz=0.55, moustache=0.0, hair_color=(0.10, 0.08, 0.07)),
-        eyes='brown',
-        eyebrows=('eyebrows/eyebrow001/eyebrow001.mhclo', dict(tint=(0.5, 0.42, 0.38))),
-        hair=('hair/short01/short01.mhclo', dict(tint=(0.55, 0.50, 0.47), desat=0.5)),
+        skin_rgb=(172, 122, 92),
+        paint=dict(scalp=0.92, hairline_drop=0.016, fade=0.25, stubble=0.40, stubble_hairs=0.16, moustache=0.0, hair_color=(0.075, 0.06, 0.05),
+                   brows=dict(thick=0.0040, straight=0.35, tilt=0.003, lift=0.0025, density=0.9)),
+        iris=(0.20, 0.115, 0.06),
+        eyebrows=('eyebrows/eyebrow009/eyebrow009.mhclo', dict(tint=(0.42, 0.36, 0.33))),
+        hair=None,
+        hat=(CL + 'toigo_maga_hat/toigo_maga_hat.mhclo', dict(flat=(0.11, 0.19, 0.40), decimate=1500, backwards=True)),
         clothes=[
-            (CL + 'elvs_crude_t-shirt_male/elvs_crude_t-shirt_male.mhclo',
-             dict(slot='top', tint=(0.74, 0.76, 0.79), desat=1.0, heather=0.06)),
+            (CL + 'drednicolson_short-tail_camo_tee/drednicolson_short-tail_camo_tee.mhclo',
+             dict(slot='top', flat=(0.60, 0.61, 0.64), heather=0.06, lengthen=True)),
             (CL + 'mindfront_male_swimming_trunks_01/mindfront_male_swimming_trunks_01.mhclo',
              dict(slot='bottom', recolor=(0.085, 0.105, 0.19), detail=0.5)),
             (CL + 'elvs_male_flip_flop_sandals1/elvs_male_flip_flop_sandals1.mhclo',
-             dict(slot='shoes', recolor=(0.10, 0.10, 0.11), detail=0.5, decimate=3200, keep_feet=True)),
+             dict(slot='shoes', recolor=(0.10, 0.10, 0.11), detail=0.5, decimate=2400, keep_feet=True)),
         ],
     ),
     'goleo': dict(
         height=1.70,
-        macro=dict(gender=1.0, age=0.56, muscle=0.58, weight=0.86, proportions=0.42, height=0.42,
-                   race=dict(asian=0.22, caucasian=0.36, african=0.42)),
-        details={'head/head-round': 0.55, 'head/head-fat-incr': 0.45, 'neck/neck-scale-horiz-incr': 0.5, 'neck/neck-double-incr': 0.25,
+        macro=dict(gender=1.0, age=0.55, muscle=0.70, weight=0.92, proportions=0.40, height=0.42,
+                   race=dict(asian=0.20, caucasian=0.34, african=0.46)),
+        details={'head/head-round': 0.55, 'head/head-fat-incr': 0.45, 'neck/neck-scale-horiz-incr': 0.6, 'neck/neck-double-incr': 0.2,
                  'nose/nose-width2-incr': 0.5, 'nose/nose-nostrils-width-incr': 0.45, 'nose/nose-scale-vert-decr': 0.2,
                  'mouth/mouth-lowerlip-volume-incr': 0.4, 'mouth/mouth-upperlip-volume-incr': 0.3,
                  'cheek/l-cheek-volume-incr': 0.5, 'cheek/r-cheek-volume-incr': 0.5, 'chin/chin-width-incr': 0.45,
-                 'stomach/stomach-pregnant-incr': 0.22, 'torso/torso-scale-depth-incr': 0.25, 'eyebrows/eyebrows-trans-down': 0.4},
-        skin='skins/young_asian_male/young_asian_male.mhmat',
-        skin_tint=(0.80, 0.62, 0.50), skin_gain=0.98,
-        paint=dict(stubble=0.30, buzz=0.80, moustache=0.75, hair_color=(0.05, 0.04, 0.035)),
-        eyes='brown',
-        eyebrows=('eyebrows/eyebrow006/eyebrow006.mhclo', dict(tint=(0.25, 0.2, 0.18))),
+                 'stomach/stomach-pregnant-incr': 0.20, 'torso/torso-scale-depth-incr': 0.3, 'torso/torso-scale-horiz-incr': 0.3,
+                 'torso/torso-muscle-pectoral-incr': 0.3},
+        skin='skins/young_african_male/young_african_male.mhmat',
+        skin_rgb=(122, 82, 58),
+        paint=dict(scalp=0.80, hairline_drop=0.012, fade=0.65, stubble=0.30, moustache=0.5, hair_color=(0.04, 0.035, 0.03)),
+        iris=(0.14, 0.08, 0.045),
+        eyebrows=('eyebrows/mindfront_eyebrows_06/mindfront_eyebrows_06.mhclo', dict(tint=(0.6, 0.55, 0.5))),
         hair=None,
-        hat=(CL + 'toigo_maga_hat/toigo_maga_hat.mhclo', dict(flat=(0.07, 0.09, 0.16), decimate=1600)),
         clothes=[
-            (CL + 'elvs_crude_t-shirt_male/elvs_crude_t-shirt_male.mhclo',
-             dict(slot='top', stripes=[(0.80, 0.10, 0.09), (0.80, 0.10, 0.09), (0.93, 0.90, 0.84), (0.10, 0.13, 0.30)], stripe_h=0.035)),
+            (CL + 'drednicolson_short-tail_camo_tee/drednicolson_short-tail_camo_tee.mhclo',
+             dict(slot='top', stripes=[(0.74, 0.09, 0.08), (0.74, 0.09, 0.08), (0.90, 0.87, 0.80), (0.10, 0.13, 0.30)], stripe_h=0.035, lengthen=True)),
             (CL + 'elvs_male_swim_shorts1/elvs_male_swim_shorts1.mhclo',
              dict(slot='bottom', recolor=(0.36, 0.33, 0.25), detail=0.35)),
             (CL + 'punkduck_comfortable_sneakers/punkduck_comfortable_sneakers.mhclo',
@@ -121,18 +131,18 @@ SPECS = {
     ),
     'gian': dict(
         height=1.88,
-        macro=dict(gender=1.0, age=0.47, muscle=0.50, weight=0.36, proportions=0.72, height=0.72,
-                   race=dict(asian=0.06, caucasian=0.88, african=0.06)),
+        macro=dict(gender=1.0, age=0.47, muscle=0.46, weight=0.30, proportions=0.74, height=0.72,
+                   race=dict(asian=0.10, caucasian=0.62, african=0.28)),
         details={'head/head-rectangular': 0.4, 'head/head-scale-horiz-decr': 0.2, 'chin/chin-triangle': 0.3, 'nose/nose-scale-vert-incr': 0.3,
                  'nose/nose-point-up': 0.2, 'nose/nose-width2-decr': 0.3, 'cheek/l-cheek-bones-incr': 0.4, 'cheek/r-cheek-bones-incr': 0.4,
                  'cheek/l-cheek-volume-decr': 0.4, 'cheek/r-cheek-volume-decr': 0.4, 'mouth/mouth-scale-horiz-decr': 0.15,
                  'neck/neck-scale-vert-incr': 0.3, 'ears/l-ear-wing-incr': 0.25, 'ears/r-ear-wing-incr': 0.25},
         skin='skins/young_caucasian_male/young_caucasian_male.mhmat',
-        skin_tint=(1.0, 0.95, 0.90), skin_gain=1.0,
-        paint=dict(stubble=0.14, buzz=0.0, moustache=0.0, hair_color=(0.09, 0.07, 0.06)),
-        eyes='brownlight',
-        eyebrows=('eyebrows/eyebrow003/eyebrow003.mhclo', dict(tint=(0.4, 0.33, 0.3))),
-        hair=('hair/culturalibre_hair_05/culturalibre_hair_05.mhclo', dict(tint=(0.42, 0.36, 0.33), desat=0.5, decimate=3600)),
+        skin_rgb=(148, 102, 74),
+        paint=dict(scalp=0.75, hairline_drop=0.012, fade=0.35, stubble=0.14, moustache=0.0, hair_color=(0.05, 0.04, 0.035)),
+        iris=(0.26, 0.16, 0.07),
+        eyebrows=('eyebrows/mindfront_eyebrows_10/mindfront_eyebrows_10.mhclo', dict(tint=(0.6, 0.55, 0.5))),
+        hair=('hair/culturalibre_hair_06/culturalibre_hair_06.mhclo', dict(recolor=(0.055, 0.047, 0.042), detail=0.9, decimate=3000)),
         clothes=[
             (CL + 'namuhekam_male_polo_shirt/namuhekam_male_polo_shirt.mhclo',
              dict(slot='top', tint=(0.95, 0.97, 1.0), desat=0.3)),
@@ -143,6 +153,26 @@ SPECS = {
         ],
     ),
 }
+# 'yo': the likeness character (local only, never committed): same build as chamo with the face of the
+# reference footage (see 03b_likeness.py), short hair, sneakers.
+SPECS['yo'] = dict(SPECS['chamo'])
+SPECS['yo'].update(
+    height=1.80,
+    macro=dict(gender=1.0, age=0.56, muscle=0.64, weight=0.56, proportions=0.60, height=0.58,
+               race=dict(asian=0.08, caucasian=0.84, african=0.08)),
+    details={'head/head-oval': 0.30, 'chin/chin-width-incr': 0.25, 'forehead/forehead-scale-vert-incr': 0.2},
+    hat=None,
+    hair=('hair/short01/short01.mhclo', dict(recolor=(0.07, 0.06, 0.055), detail=0.85)),
+    paint=dict(scalp=0.9, hairline_drop=0.008, fade=0.2, stubble=0.0, moustache=0.0, hair_color=(0.075, 0.06, 0.05)),
+    clothes=[
+        (CL + 'drednicolson_short-tail_camo_tee/drednicolson_short-tail_camo_tee.mhclo',
+         dict(slot='top', flat=(0.50, 0.51, 0.53), heather=0.075, lengthen=True)),
+        (CL + 'mindfront_male_swimming_trunks_01/mindfront_male_swimming_trunks_01.mhclo',
+         dict(slot='bottom', recolor=(0.06, 0.07, 0.10), detail=0.5)),
+        (CL + 'punkduck_comfortable_sneakers/punkduck_comfortable_sneakers.mhclo',
+         dict(slot='shoes', relight=((0.80, 0.80, 0.78), 0.4))),
+    ],
+)
 
 
 # --------------------------------------------------------------------------------------
@@ -284,8 +314,14 @@ def recolor_rgb(rgb, opts):
         noise = rng.normal(0, 0.035, rgb.shape[:2] + (1,)).astype(np.float32)
         rgb = np.array(opts['flat'], np.float32) * (1.0 + noise)
     if opts.get('heather'):
+        # melange yarn: fine light/dark fibres, slightly longer along the knit rows
+        import cv2
         rng = np.random.default_rng(3)
-        noise = rng.normal(0, opts['heather'], rgb.shape[:2] + (1,)).astype(np.float32)
+        h, w = rgb.shape[:2]
+        n1 = rng.normal(0, 1, (h, w)).astype(np.float32)
+        n2 = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), sigmaX=2.2, sigmaY=0.6) * 2.0
+        n3 = cv2.resize(rng.normal(0, 1, (h // 16, w // 16)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC) * 0.10
+        noise = (0.55 * n1 + 0.75 * n2 + n3)[..., None] * opts['heather']
         rgb = rgb * (1.0 + noise)
     return np.clip(rgb * opts.get('gain', 1.0), 0, 1)
 
@@ -298,54 +334,6 @@ def bump_to_normal(src, size, strength=2.0):
     n = np.dstack([-dx * strength, dy * strength, np.ones_like(h)])
     n /= np.linalg.norm(n, axis=2, keepdims=True)
     return np.dstack([n * 0.5 + 0.5, np.ones_like(h)])
-
-
-def make_material(name, base=None, normal=None, alpha_clip=False, rough=0.8, color=(0.8, 0.8, 0.8), double_sided=False):
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    nt = m.node_tree
-    b = nt.nodes.get('Principled BSDF')
-    b.inputs['Roughness'].default_value = rough
-    b.inputs['Metallic'].default_value = 0.0
-    b.inputs['Base Color'].default_value = (color[0], color[1], color[2], 1)
-    try:
-        b.inputs['Specular IOR Level'].default_value = 0.35
-    except Exception:
-        pass
-    if base:
-        t = nt.nodes.new('ShaderNodeTexImage')
-        t.image = bpy.data.images.load(base, check_existing=True)
-        t.location = (-520, 300)
-        nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
-        if alpha_clip:
-            # alpha -> (alpha > 0.4): exported as glTF alphaMode MASK
-            mt = nt.nodes.new('ShaderNodeMath')
-            mt.operation = 'GREATER_THAN'
-            mt.inputs[1].default_value = 0.4
-            mt.location = (-240, 120)
-            nt.links.new(t.outputs['Alpha'], mt.inputs[0])
-            nt.links.new(mt.outputs[0], b.inputs['Alpha'])
-            try:
-                m.blend_method = 'CLIP'
-                m.alpha_threshold = 0.4
-            except Exception:
-                pass
-            try:
-                m.surface_render_method = 'DITHERED'
-            except Exception:
-                pass
-    if normal:
-        t = nt.nodes.new('ShaderNodeTexImage')
-        t.image = bpy.data.images.load(normal, check_existing=True)
-        t.image.colorspace_settings.name = 'Non-Color'
-        t.location = (-760, -100)
-        nm = nt.nodes.new('ShaderNodeNormalMap')
-        nm.location = (-300, -100)
-        nm.inputs['Strength'].default_value = 0.8
-        nt.links.new(t.outputs['Color'], nm.inputs['Color'])
-        nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
-    m.use_backface_culling = not double_sided
-    return m
 
 
 def set_material(obj, mat):
@@ -395,47 +383,6 @@ def paint_face_weights(obj, face_w, size, blur):
 # --------------------------------------------------------------------------------------
 # geometry helpers
 # --------------------------------------------------------------------------------------
-def hide_under(target, covers, max_dist=0.07, rings=1, shrink=0.004, delete=True):
-    """Remove faces of `target` that lie completely under the `covers` meshes (plus a safety margin of
-    `rings` vertex rings that is kept and pushed slightly inwards)."""
-    me = target.data
-    co = coords(target)
-    nrm = vnormals(target)
-    nv = len(co)
-    trees = []
-    for c in covers:
-        trees.append(BVHTree.FromPolygons([v.co[:] for v in c.data.vertices], [p.vertices[:] for p in c.data.polygons]))
-    covered = np.zeros(nv, bool)
-    for i in range(nv):
-        n = Vector(nrm[i])
-        o = Vector(co[i]) + n * 0.0015
-        for t in trees:
-            loc, hn, idx, dist = t.ray_cast(o, n, max_dist)
-            if loc is not None and hn.dot(n) > 0.2:
-                covered[i] = True
-                break
-    edges = np.empty(len(me.edges) * 2, np.int64)
-    me.edges.foreach_get('vertices', edges)
-    edges = edges.reshape(-1, 2)
-    safe = covered.copy()
-    for _ in range(rings):
-        bad = ~safe
-        nb = np.zeros(nv, bool)
-        np.logical_or.at(nb, edges[:, 0], bad[edges[:, 1]])
-        np.logical_or.at(nb, edges[:, 1], bad[edges[:, 0]])
-        safe &= ~nb
-    if shrink:
-        co2 = co.copy()
-        co2[covered] -= nrm[covered] * shrink
-        set_coords(target, co2)
-    nf = 0
-    if delete:
-        fmask = np.array([all(safe[v] for v in p.vertices) for p in me.polygons], bool)
-        nf = int(fmask.sum())
-        delete_faces(target, fmask)
-    log('  hide_under %-7s covered verts %d, faces removed %d' % (target.name, int(covered.sum()), nf))
-
-
 def transfer_morphs(obj, src_co, deltas, names):
     """Add shape keys `names` to obj; deltas come from the nearest vertex of the original mesh (src_co)."""
     co = coords(obj)
@@ -470,8 +417,8 @@ def clean_weights(obj, rig, fallback='Head'):
         ws = sorted([(ge.weight, ge.group) for ge in v.groups if ge.weight > 1e-4], reverse=True)
         keep = ws[:4]
         tot = sum(w for w, _ in keep)
-        for ge in list(v.groups):
-            gidx[ge.group].remove([v.index])
+        for gi in [ge.group for ge in v.groups]:
+            gidx[gi].remove([v.index])
         if tot <= 0:
             fb.add([v.index], 1.0, 'REPLACE')
             continue
@@ -487,16 +434,372 @@ def clean_weights(obj, rig, fallback='Head'):
             m.object = rig
 
 
+
 # --------------------------------------------------------------------------------------
-def build(name):
+# overrides / additions to the helpers above
+# --------------------------------------------------------------------------------------
+def make_material(name, base=None, normal=None, orm=None, alpha_clip=False, rough=0.8, color=(0.8, 0.8, 0.8), double_sided=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes.get('Principled BSDF')
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = 0.0
+    b.inputs['Base Color'].default_value = (color[0], color[1], color[2], 1)
+    try:
+        b.inputs['Specular IOR Level'].default_value = 0.35
+    except Exception:
+        pass
+    if base:
+        t = nt.nodes.new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(base, check_existing=True)
+        t.location = (-520, 300)
+        nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
+        if alpha_clip:
+            mt = nt.nodes.new('ShaderNodeMath')      # alpha > 0.4  ->  glTF alphaMode MASK
+            mt.operation = 'GREATER_THAN'
+            mt.inputs[1].default_value = 0.4
+            mt.location = (-240, 120)
+            nt.links.new(t.outputs['Alpha'], mt.inputs[0])
+            nt.links.new(mt.outputs[0], b.inputs['Alpha'])
+            try:
+                m.blend_method = 'CLIP'
+                m.alpha_threshold = 0.4
+            except Exception:
+                pass
+            try:
+                m.surface_render_method = 'DITHERED'
+            except Exception:
+                pass
+    if orm:
+        t = nt.nodes.new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(orm, check_existing=True)
+        t.image.colorspace_settings.name = 'Non-Color'
+        t.location = (-760, 20)
+        sp = nt.nodes.new('ShaderNodeSeparateColor')
+        sp.location = (-460, 20)
+        nt.links.new(t.outputs['Color'], sp.inputs[0])
+        nt.links.new(sp.outputs[1], b.inputs['Roughness'])
+        nt.links.new(sp.outputs[2], b.inputs['Metallic'])
+    if normal:
+        t = nt.nodes.new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(normal, check_existing=True)
+        t.image.colorspace_settings.name = 'Non-Color'
+        t.location = (-760, -260)
+        nm = nt.nodes.new('ShaderNodeNormalMap')
+        nm.location = (-300, -260)
+        nm.inputs['Strength'].default_value = 0.8
+        nt.links.new(t.outputs['Color'], nm.inputs['Color'])
+        nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
+    m.use_backface_culling = not double_sided
+    return m
+
+
+def body_regions(obj):
+    """Per-vertex body region from the dominant bone: 0 torso/head, 1/2 left/right arm, 3/4 left/right leg."""
+    names = [g.name.replace('mixamorig:', '') for g in obj.vertex_groups]
+
+    def reg(n):
+        arm = ('Arm' in n or 'Hand' in n)
+        leg = ('Leg' in n or 'Foot' in n or 'Toe' in n)
+        if n.startswith('Left'):
+            return 1 if arm else 3 if leg else 0
+        if n.startswith('Right'):
+            return 2 if arm else 4 if leg else 0
+        return 0
+    out = np.zeros(len(obj.data.vertices), int)
+    for v in obj.data.vertices:
+        best = None
+        for g in v.groups:
+            if best is None or g.weight > best.weight:
+                best = g
+        out[v.index] = reg(names[best.group]) if best is not None else 0
+    return out
+
+
+def hide_under(target, covers, max_dist=0.07, span=0.02, inset=-0.0015, min_island=40, delete=True):
+    """Delete the part of `target` that lies under the `covers`, keeping a strip of it under every cloth edge.
+    covers: [(mesh, keep, keep_limb, push, push_limb)]: `keep` = width (m, measured along the surface) of the
+    strip kept below the cloth edge on the torso, `keep_limb` inside sleeves and leg openings; the strip is
+    pushed inwards, from 0 at the edge to `push` at `span` and deeper, so it stays under the cloth when the
+    body bends.  A limb is only ever hidden by cloth of the same limb (a sleeve), never by the cloth of the
+    torso next to it.  Stores the depth below the edge in the vertex attribute chapi_cov (depth + 1, 0 = bare)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra, connected_components
+    me = target.data
+    co = coords(target)
+    nrm = vnormals(target)
+    nv = len(co)
+    treg = body_regions(target)
+    trees = []
+    for c, keep, keep_limb, push, push_limb in covers:
+        creg = body_regions(c)
+        freg = np.array([creg[p.vertices[0]] for p in c.data.polygons], int)
+        trees.append((BVHTree.FromPolygons([v.co[:] for v in c.data.vertices], [p.vertices[:] for p in c.data.polygons]), freg))
+    covered = np.zeros(nv, bool)
+    which = np.zeros(nv, int)
+    for i in range(nv):
+        n = Vector(nrm[i])
+        o = Vector(co[i]) - n * inset
+        r = treg[i]
+        for ci, (t, freg) in enumerate(trees):
+            loc, hn, idx, dist = t.ray_cast(o, n, max_dist + max(inset, 0))
+            if loc is None or abs(hn.dot(n)) < 0.2:
+                continue
+            fr = freg[idx]
+            if (r == 0) or (fr == r) or (r in (3, 4) and fr == 0):
+                covered[i] = True; which[i] = ci
+                break
+    edges = np.empty(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get('vertices', edges)
+    edges = edges.reshape(-1, 2)
+    elen = np.linalg.norm(co[edges[:, 0]] - co[edges[:, 1]], axis=1)
+    # clean the mask: small islands are ray-cast accidents
+    for val in (True, False):
+        m = covered == val
+        ok = m[edges[:, 0]] & m[edges[:, 1]]
+        g = coo_matrix((np.ones(int(ok.sum())), (edges[ok, 0], edges[ok, 1])), shape=(nv, nv))
+        ncomp, lab = connected_components(g, directed=False)
+        size = np.bincount(lab, minlength=ncomp)
+        small = m & (size[lab] < min_island)
+        if val:
+            covered[small] = False
+        else:
+            covered[small] = True
+            # their cover: the one of a covered neighbour
+            for _ in range(8):
+                for e0, e1 in ((0, 1), (1, 0)):
+                    src = covered[edges[:, e0]] & ~small[edges[:, e0]]
+                    which[edges[src, e1]] = np.where(small[edges[src, e1]], which[edges[src, e0]], which[edges[src, e1]])
+    bare = np.nonzero(~covered)[0]
+    g = coo_matrix((np.r_[elen, elen], (np.r_[edges[:, 0], edges[:, 1]], np.r_[edges[:, 1], edges[:, 0]])), shape=(nv, nv)).tocsr()
+    depth = dijkstra(g, indices=bare, min_only=True) if len(bare) else np.full(nv, 1e3)
+    depth[~np.isfinite(depth)] = 1e3
+    limb = treg > 0
+    keep = np.array([c[1] for c in covers])[which]; keep_l = np.array([c[2] for c in covers])[which]
+    push = np.array([c[3] for c in covers])[which]; push_l = np.array([c[4] for c in covers])[which]
+    keep = np.where(limb, keep_l, keep); push = np.where(limb, push_l, push)
+    t = np.clip(depth / span, 0, 1)
+    amount = np.where(covered, push * t * t * (3 - 2 * t), 0.0)
+    set_coords(target, co - nrm * amount[:, None])
+    att = me.attributes.get('chapi_cov') or me.attributes.new('chapi_cov', 'FLOAT', 'POINT')
+    att.data.foreach_set('value', np.where(covered, depth + 1.0, 0.0).astype(np.float32))
+    nf = 0
+    if delete:
+        deep = covered & (depth > keep)
+        fmask = np.array([all(deep[v] for v in p.vertices) for p in me.polygons], bool)
+        nf = int(fmask.sum())
+        delete_faces(target, fmask)
+    log('  hide_under %-7s covered verts %d, strip verts %d, faces removed %d' % (target.name, int(covered.sum()), int((covered & (depth <= keep)).sum()), nf))
+
+
+
+def cap_lids(src_co, deltas, centers, radius, margin=0.0003):
+    """Keep eyelid vertices outside the eyeball spheres along the whole 0..1 path of every morph and at the
+    full value of the listed combinations."""
+    near = np.zeros(len(src_co), bool)
+    for c in centers:
+        near |= np.linalg.norm(src_co - c, axis=1) < radius * 2.0
+    idx = np.nonzero(near)[0]
+    base = src_co[idx]
+    # never ask for more clearance than the neutral face has
+    lim = np.stack([np.minimum(np.linalg.norm(base - c, axis=1), radius + margin) for c in centers], axis=0)
+
+    def push(p):
+        """Correction (n,3) that moves points p out of the spheres."""
+        out = np.zeros_like(p)
+        for k, c in enumerate(centers):
+            v = p - c
+            d = np.linalg.norm(v, axis=1)
+            m = d < lim[k] - 1e-6
+            out[m] += v[m] / np.maximum(d[m, None], 1e-9) * (lim[k][m] - d[m])[:, None]
+        return out
+    stats = {}
+    for n, d in deltas.items():
+        tot = 0.0
+        for _ in range(3):
+            for t in (0.4, 0.7, 1.0):
+                corr = push(base + t * d[idx])
+                tot = max(tot, float(np.linalg.norm(corr, axis=1).max()) if len(idx) else 0.0)
+                d[idx] += corr / t
+        stats[n] = tot
+    for combo in COMBOS:
+        if not all(n in deltas for n in combo):
+            continue
+        tot = 0.0
+        for _ in range(2):
+            for t in (0.5, 1.0):
+                corr = push(base + t * sum(deltas[n][idx] for n in combo))
+                tot = max(tot, float(np.linalg.norm(corr, axis=1).max()) if len(idx) else 0.0)
+                deltas[combo[-1]][idx] += corr / t
+        stats['+'.join(combo)] = tot
+    return stats
+
+
+def weld(obj, dist=0.0002):
+    """Merge the coincident vertices along the sewing seams of a garment (the UV seams stay): one set of
+    skin weights per position, so a seam can never open when the body bends."""
+    b = bmesh.new()
+    b.from_mesh(obj.data)
+    n0 = len(b.verts)
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=dist)
+    b.to_mesh(obj.data)
+    b.free()
+    obj.data.update()
+    if len(obj.data.vertices) != n0:
+        log('  weld %s: %d -> %d verts' % (obj.name, n0, len(obj.data.vertices)))
+
+
+def smooth_weights(obj, iters=3, lam=0.5):
+    """Relax the skin weights of a garment over its own surface: the cloth then bends over a wider band
+    than the skin under it (armhole, waist) instead of folding along one row of faces."""
+    me = obj.data
+    names = [g.name for g in obj.vertex_groups]
+    nv = len(me.vertices)
+    W = np.zeros((nv, len(names)))
+    for v in me.vertices:
+        for g in v.groups:
+            W[v.index, g.group] = g.weight
+    ed = np.empty(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get('vertices', ed)
+    ed = ed.reshape(-1, 2)
+    cnt = np.zeros(nv)
+    np.add.at(cnt, ed[:, 0], 1); np.add.at(cnt, ed[:, 1], 1)
+    for _ in range(iters):
+        acc = np.zeros_like(W)
+        np.add.at(acc, ed[:, 0], W[ed[:, 1]]); np.add.at(acc, ed[:, 1], W[ed[:, 0]])
+        W = (1 - lam) * W + lam * acc / np.maximum(cnt, 1)[:, None]
+    for gi, g in enumerate(obj.vertex_groups):
+        g.remove(list(range(nv)))
+        for i in np.nonzero(W[:, gi] > 1e-3)[0]:
+            g.add([int(i)], float(W[i, gi]), 'REPLACE')
+
+
+def surface_weights(body, pts):
+    """Skin weights of the body surface at the points nearest to pts: [{group name: weight}]."""
+    from mathutils.interpolate import poly_3d_calc
+    me = body.data
+    names = [g.name for g in body.vertex_groups]
+    W = np.zeros((len(me.vertices), len(names)))
+    for v in me.vertices:
+        for g in v.groups:
+            W[v.index, g.group] = g.weight
+    tree = BVHTree.FromPolygons([v.co[:] for v in me.vertices], [p.vertices[:] for p in me.polygons])
+    out = []
+    for p in pts:
+        loc, n, idx, d = tree.find_nearest(Vector(p))
+        vs = list(me.polygons[idx].vertices)
+        bw = poly_3d_calc([me.vertices[v].co for v in vs], loc)
+        w = sum(b * W[v] for b, v in zip(bw, vs))
+        out.append({names[k]: float(w[k]) for k in np.nonzero(w > 1e-4)[0]})
+    return out
+
+
+def lengthen_top(top, body, under, rig, band=0.24, clear=0.008):
+    """Lower the hem of a short shirt to the hip joint: the lower band is stretched downwards, kept clear
+    of the body and of the garments under it, and takes its skin weights from the body surface below."""
+    co = coords(top)
+    z_hem = float(co[:, 2].min())
+    z_goal = float(rig.data.bones['mixamorig:LeftUpLeg'].head_local.z) - 0.02
+    drop = z_hem - z_goal
+    if drop < 0.015:
+        return
+    u = np.clip((z_hem + band - co[:, 2]) / band, 0, 1)
+    new = co.copy()
+    new[:, 2] -= drop * u
+    verts, polys, base = [], [], 0
+    for o in [body] + list(under):
+        c = coords(o)
+        verts.append(c)
+        polys += [tuple(base + v for v in p.vertices) for p in o.data.polygons]
+        base += len(c)
+    tree = BVHTree.FromPolygons([tuple(v) for v in np.concatenate(verts)], polys)
+    moved = np.nonzero(u > 0)[0]
+    ed = np.empty(len(top.data.edges) * 2, np.int64)
+    top.data.edges.foreach_get('vertices', ed)
+    ed = ed.reshape(-1, 2)
+    for it in range(5):
+        for i in moved:
+            loc, n, idx, d = tree.find_nearest(Vector(new[i]))
+            sd = (Vector(new[i]) - loc).dot(n)
+            need = 0.003 + clear * u[i]
+            if sd < need:
+                q = loc + n * need
+                new[i] = (q.x, q.y, new[i][2])
+        if it < 4:      # relax sideways so the band hangs smoothly
+            acc = np.zeros_like(new); cnt = np.zeros(len(new))
+            np.add.at(acc, ed[:, 0], new[ed[:, 1]]); np.add.at(acc, ed[:, 1], new[ed[:, 0]])
+            np.add.at(cnt, ed[:, 0], 1); np.add.at(cnt, ed[:, 1], 1)
+            avg = acc / np.maximum(cnt, 1)[:, None]
+            k = (0.5 * u)[:, None]
+            new[:, :2] = new[:, :2] * (1 - k) + avg[:, :2] * k
+    set_coords(top, new)
+    sw = surface_weights(body, new[moved])
+    groups = {g.name: g for g in top.vertex_groups}
+    gname = {g.index: g.name for g in top.vertex_groups}
+    for i, bw in zip(moved, sw):
+        own = {gname[g.group]: g.weight for g in top.data.vertices[i].groups}
+        mix = {}
+        for k, w in own.items():
+            mix[k] = mix.get(k, 0.0) + (1 - u[i]) * w
+        for k, w in bw.items():
+            mix[k] = mix.get(k, 0.0) + u[i] * w
+        for g in top.vertex_groups:
+            g.remove([int(i)])
+        for k, w in mix.items():
+            if w > 1e-4:
+                (groups.get(k) or groups.setdefault(k, top.vertex_groups.new(name=k))).add([int(i)], w, 'REPLACE')
+    log('  lengthen_top: hem lowered %.3f m (%d verts)' % (drop, len(moved)))
+
+
+def fit_hat(hat, body, backwards):
+    """Optionally turn the cap backwards (180 deg about the vertical axis of the skull) and keep it just
+    outside the scalp."""
+    co = coords(hat)
+    bco = coords(body)
+    top = bco[bco[:, 2] > bco[:, 2].max() - 0.10]
+    cy = (top[:, 1].min() + top[:, 1].max()) / 2
+    if backwards:
+        co[:, 0] = -co[:, 0]
+        co[:, 1] = 2 * cy - co[:, 1]
+    tree = BVHTree.FromPolygons([v.co[:] for v in body.data.vertices], [p.vertices[:] for p in body.data.polygons])
+    for _ in range(3):
+        for i in range(len(co)):
+            hit = tree.find_nearest(Vector(co[i]), 0.035)
+            if hit[0] is None:
+                continue
+            loc, n, idx, dist = hit
+            side = (Vector(co[i]) - loc).dot(n)
+            if side < 0.004:
+                co[i] = np.array(loc + n * 0.004)
+            elif 0.009 < side < 0.022:
+                co[i] = np.array(loc + n * (0.006 + (side - 0.009) * 0.5))
+    set_coords(hat, co)
+
+
+# --------------------------------------------------------------------------------------
+def build(name, base=False):
+    """base=True: the character before the likeness stage (no warp, no measured paint), saved to
+    work/likeness/<name>_base.blend: 03b_likeness.py measures its face landmarks there."""
     from bl_ext.user_default.mpfb.services.humanservice import HumanService
     from bl_ext.user_default.mpfb.services.targetservice import TargetService
     from bl_ext.user_default.mpfb.services.faceservice import FaceService
-    spec = SPECS[name]
+    spec = dict(SPECS[name])
+    like_json = os.path.join(C.WORK, 'likeness', name + '.json')
+    like_npz = os.path.join(C.WORK, 'likeness', name + '_warp.npz')
+    if base:
+        like_json = like_npz = os.path.join(C.WORK, 'likeness', '_none_')
+    if os.path.exists(like_json):
+        over = C.load_json(like_json)
+        spec['paint'] = dict(spec['paint'], **over.get('paint', {}))
+        for k in ('skin_rgb', 'iris', 'lip_rgb'):
+            if k in over:
+                spec[k] = over[k]
+        spec['like'] = over
     t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     C.ensure_mpfb(); C.quiet_mpfb()
-    texdir = os.path.join(C.WORK, 'tex', name)
+    texdir = os.path.join(C.WORK, 'tex', name + ('_base' if base else ''))
     os.makedirs(texdir, exist_ok=True)
 
     macro = TargetService.get_default_macro_info_dict()
@@ -571,7 +874,6 @@ def build(name):
         set_coords(o, new_basis)
         if role in face_roles:
             morph_src[role] = (new_basis.copy(), {mn: combo(rec) for mn, rec in MORPHS.items()})
-    log('  face units folded into', len(MORPHS), 'morphs for', sorted(morph_src.keys()))
 
     # ---- landmarks (before helper geometry is removed)
     co_full = coords(bm)
@@ -580,25 +882,121 @@ def build(name):
         idx = group_indices(bm, g)
         if len(idx):
             lm[key] = co_full[idx].mean(axis=0)
+    eco = coords(parts['eyes'][0])
+    eye_c = {'Left': lm['eye_l'].copy(), 'Right': lm['eye_r'].copy()}
+    # the eyeball is made 6% smaller: linear lid morphs travel along chords and would cut through it otherwise
+    for sgn, key in ((1, 'Left'), (-1, 'Right')):
+        mk = eco[:, 0] * sgn > 0
+        eco[mk] = eye_c[key] + (eco[mk] - eye_c[key]) * 0.94
+    set_coords(parts['eyes'][0], eco)
+    eye_rad = float(np.mean([np.linalg.norm(eco[eco[:, 0] > 0] - eye_c['Left'], axis=1).mean(),
+                             np.linalg.norm(eco[eco[:, 0] < 0] - eye_c['Right'], axis=1).mean()]))
+    for role in ('body', 'eyelashes'):
+        st = cap_lids(morph_src[role][0], morph_src[role][1], [eye_c['Left'], eye_c['Right']], eye_rad)
+        if role == 'body':
+            log('  lid cap (max correction, mm):', {k: round(v * 1000, 2) for k, v in st.items() if v > 5e-5})
+
+    # ---- final scale is known now (needed by the likeness warp, applied in original MPFB space)
+    body_idx_arr = group_indices(bm, 'body')
+    allz = np.concatenate([co_full[body_idx_arr][:, 2]] + [coords(o)[:, 2] for r, o in objs.items() if r != 'body'])
+    s_final = spec['height'] / (co_full[body_idx_arr][:, 2].max() - allz.min())
+    if os.path.exists(like_npz):
+        from scipy.interpolate import RBFInterpolator
+        W = np.load(like_npz)
+        mid = (lm['eye_l'] + lm['eye_r']) / 2
+        rbf = RBFInterpolator(W['src'], W['disp'], kernel='linear', smoothing=float(W['smoothing']))
+        ctrl = KDTree(len(W['src']))
+        for i, p in enumerate(W['src']):
+            ctrl.insert(p, i)
+        ctrl.balance()
+
+        def warp(co):
+            loc = (co - mid) * s_final
+            sel = np.nonzero((loc[:, 2] > -0.20) & (loc[:, 2] < 0.16))[0]
+            d = np.zeros_like(co)
+            if len(sel):
+                dd = rbf(loc[sel])
+                dist = np.array([ctrl.find(p)[2] for p in loc[sel]])
+                w = 1.0 - SK.sstep(dist, float(W['fade0']), float(W['fade1']))
+                d[sel] = dd * w[:, None] / s_final
+            return d
+        for role, o in objs.items():
+            if role in ('top', 'bottom', 'shoes'):
+                continue
+            co = coords(o)
+            if role == 'eyes':
+                dl = warp(eye_c['Left'][None])[0]; dr = warp(eye_c['Right'][None])[0]
+                co[co[:, 0] > 0] += dl; co[co[:, 0] <= 0] += dr
+                eye_c['Left'] = eye_c['Left'] + dl; eye_c['Right'] = eye_c['Right'] + dr
+            else:
+                dsp = warp(co)
+                co = co + dsp
+                if role in morph_src:
+                    morph_src[role] = (morph_src[role][0] + dsp, morph_src[role][1])
+            set_coords(o, co)
+        lm['eye_l'], lm['eye_r'] = eye_c['Left'].copy(), eye_c['Right'].copy()
+        co_full = coords(bm)
+        log('  likeness warp applied (%d control points)' % len(W['src']))
     lips = group_indices(bm, 'lips')
 
-    # ---- paint stubble / buzz cut / moustache into the skin texture (needs full topology + UVs)
+    # ---- skin texture: tone, variation, painted hair / stubble, inner mouth, roughness
     skin_src = find_image(bm.material_slots[0].material, 'Diffuse Texture')
     skin = load_rgba(skin_src, 2048)
-    skin_rgb = recolor_rgb(skin[..., :3], dict(tint=spec.get('skin_tint'), gain=spec.get('skin_gain', 1.0)))
-    skin_rgb = paint_skin(bm, skin_rgb, spec.get('paint', {}), lm, lips, co_full)
+    me = bm.data
+    gw = np.zeros((len(me.vertices), 4), np.float32)
+    for k, g in enumerate(('lips', 'scalp', 'ears')):
+        gi = group_indices(bm, g)
+        gw[gi, k] = 1.0
+    body_set = set(body_idx_arr.tolist())
+    polys = [(p.loop_start, p.loop_total) for p in me.polygons if all(v in body_set for v in p.vertices)]
+    # inside of the mouth: vertices that see the back of the face when looking forward
+    lz0, lz1 = co_full[lips][:, 2].min(), co_full[lips][:, 2].max()
+    lyf, lxw = co_full[lips][:, 1].min(), co_full[lips][:, 0].max()
+    ftree = BVHTree.FromPolygons([v.co[:] for v in me.vertices],
+                                 [p.vertices[:] for p in me.polygons if all(v in body_set for v in p.vertices)])
+    for i in body_idx_arr:
+        c = co_full[i]
+        if abs(c[0]) < lxw + 0.012 and lz0 - 0.035 < c[2] < lz1 + 0.012 and lyf + 0.003 < c[1] < lyf + 0.09 and gw[i, 0] < 0.5:
+            hit = ftree.ray_cast(Vector(c) + Vector((0, -0.0012, 0)), Vector((0, -1, 0)), 0.07)
+            if hit[0] is not None:
+                gw[i, 3] = 1.0
+    lv = np.empty(len(me.loops), np.int64)
+    me.loops.foreach_get('vertex_index', lv)
+    PM, cov = SK.raster(uv_array(bm), lv, polys, np.concatenate([co_full.astype(np.float32), gw], axis=1), 1024)
+    eye_mid = (lm['eye_l'] + lm['eye_r']) / 2
+    hv = co_full[body_idx_arr]
+    hv = hv[hv[:, 2] > eye_mid[2] - 0.2]
+    nose_i = np.argmin(hv[:, 1] + 50 * np.abs(hv[:, 0]) + 5 * np.abs(hv[:, 2] - (eye_mid[2] - 0.045)))
+    sc_idx = group_indices(bm, 'scalp')
+    scv = co_full[sc_idx]
+    fr = scv[(np.abs(scv[:, 0]) < 0.02) & (scv[:, 1] < eye_mid[1] + 0.085 - 0.05)]
+    B = rig.data.bones
+    kn = np.array(B['mixamorig:LeftLeg'].head_local); el = np.array(B['mixamorig:LeftForeArm'].head_local)
+    info = dict(eye=np.array([abs(lm['eye_l'][0]), eye_mid[1], eye_mid[2]]), lip_top=float(co_full[lips][:, 2].max()),
+                lip_bot=float(co_full[lips][:, 2].min()), lip_w=float(co_full[lips][:, 0].max()), lip_front=float(co_full[lips][:, 1].min()),
+                nose_z=float(hv[nose_i][2]), hairline_z=float(fr[:, 2].min()) if len(fr) else float(eye_mid[2] + 0.07),
+                dark_blobs=[(kn[0], kn[1] - 0.05, kn[2], 0.055), (el[0], el[1] + 0.03, el[2], 0.045)])
+    ebc = coords(parts['eyebrows'][0])
+    ebc = ebc[ebc[:, 0] > 0]
+    bx0, bx1 = float(np.percentile(ebc[:, 0], 3)), float(np.percentile(ebc[:, 0], 97))
+    info['brow'] = dict(x0=bx0, x1=bx1, poly=[float(v) for v in np.polyfit(ebc[:, 0], ebc[:, 2], 2)],
+                        ypoly=[float(v) for v in np.polyfit(ebc[:, 0], ebc[:, 1], 2)])
+    if spec.get('like', {}).get('moles'):         # measured as (x / eye distance, drop below the eyes / eye-to-mouth distance)
+        ipd = 2 * info['eye'][0]; em = info['eye'][2] - 0.5 * (info['lip_top'] + info['lip_bot'])
+        spec['paint'] = dict(spec['paint'], moles=[(mx * ipd, info['eye'][2] - mz * em, 0.0017 / max(s_final, 1e-6)) for mx, mz in spec['like']['moles']])
+    skin_rgb, rough = SK.paint_skin(skin[..., :3], PM[..., :3], cov, PM[..., 3:7], info, spec)
+    if spec['paint'].get('brows'):                # painted brows: the eyebrow cards are not used
+        bpy.data.objects.remove(parts.pop('eyebrows')[0], do_unlink=True)
+        morph_src.pop('eyebrows', None)
     skin_png = save_png(np.dstack([skin_rgb, np.ones(skin_rgb.shape[:2], np.float32)]), os.path.join(texdir, 'skin.png'))
+    import cv2
+    r512 = cv2.resize(rough, (512, 512), interpolation=cv2.INTER_AREA)
+    orm = np.dstack([np.ones_like(r512), r512, np.zeros_like(r512), np.ones_like(r512)])
+    orm_png = save_png(orm, os.path.join(texdir, 'skin_orm.png'))
 
     # ---- drop helper geometry and the faces MakeHuman marks as hidden by clothes
-    body_idx = set(group_indices(bm, 'body').tolist())
-    kill = np.array([i not in body_idx for i in range(len(bm.data.vertices))], bool)
-    for m in [m for m in bm.modifiers if m.type == 'MASK']:
-        if m.vertex_group and m.vertex_group != 'body':
-            gi = group_indices(bm, m.vertex_group)
-            role_hint = m.vertex_group.lower()
-            if 'flip_flop' in role_hint or 'sandal' in role_hint:
-                continue
-            kill[gi] = True
+    kill = np.array([i not in body_set for i in range(len(bm.data.vertices))], bool)
+    # (the delete groups that come with the clothes are not used: hide_under decides what is hidden)
     for m in [m for m in bm.modifiers if m.type == 'MASK']:
         bm.modifiers.remove(m)
     delete_verts(bm, kill)
@@ -608,31 +1006,39 @@ def build(name):
     for role, (o, opts) in parts.items():
         for m in [m for m in o.modifiers if m.type not in ('ARMATURE',)]:
             o.modifiers.remove(m)
+        if role in ('top', 'bottom', 'shoes', 'hat'):
+            weld(o)
         if opts.get('decimate'):
             decimate_to(o, opts['decimate'])
         o.name = role
     teeth = parts['teeth'][0]
     tco = coords(teeth)
-    back = tco[:, 1] > tco[:, 1].min() + 0.036
+    upper = np.linalg.norm(morph_src['teeth'][1]['mouthWide'], axis=1) < 1e-4      # the row that does not follow the jaw
+    tco[upper, 2] -= 0.0017
+    set_coords(teeth, tco)
+    morph_src['teeth'] = (tco.copy(), morph_src['teeth'][1])
+    back = tco[:, 1] > tco[:, 1].min() + 0.030
     morph_src['teeth'] = (morph_src['teeth'][0][~back], {k: d[~back] for k, d in morph_src['teeth'][1].items()})
     delete_verts(teeth, back)
-    # body faces under clothes
-    covers = [parts[r][0] for r in ('top', 'bottom') if r in parts]
+    if 'hat' in parts:
+        fit_hat(parts['hat'][0], bm, parts['hat'][1].get('backwards', False))
+    if 'top' in parts and parts['top'][1].get('lengthen'):
+        lengthen_top(parts['top'][0], bm, [parts[r][0] for r in ('bottom',) if r in parts], rig)
+    for r in ('top', 'bottom'):
+        if r in parts and parts[r][1].get('smooth_weights', 3 if r == 'top' else 0):
+            smooth_weights(parts[r][0], parts[r][1].get('smooth_weights', 3))
+    # (mesh, strip kept under the edge on the torso / inside sleeves and legs, push of the strip torso / limbs)
+    covers = [(parts[r][0], 0.035, 0.05, 0.007, 0.003) for r in ('top', 'bottom') if r in parts]
     if not parts['shoes'][1].get('keep_feet'):
-        covers.append(parts['shoes'][0])
+        covers.append((parts['shoes'][0], 0.012, 0.012, 0.004, 0.004))
     hide_under(bm, covers)
-    if 'top' in parts and 'bottom' in parts:
-        hide_under(parts['bottom'][0], [parts['top'][0]], rings=1, shrink=0.004)
-    if 'hat' in parts and 'hair' in parts:
-        hide_under(parts['hair'][0], [parts['hat'][0]], rings=1, shrink=0.002)
+    if 'top' in parts and 'bottom' in parts:      # waistband under the shirt: pushed in, never deleted
+        hide_under(parts['bottom'][0], [(parts['top'][0], 0.03, 0.03, 0.012, 0.012)], inset=0.02, delete=False)
+        a = parts['bottom'][0].data.attributes.get('chapi_cov')
+        if a is not None:
+            parts['bottom'][0].data.attributes.remove(a)
 
-    # ---- eye bones
-    eyes = parts['eyes'][0]
-    eco = coords(eyes)
-    eye_c = {'Left': eco[eco[:, 0] > 0].mean(axis=0), 'Right': eco[eco[:, 0] < 0].mean(axis=0)}
-    for s in ('Left', 'Right'):
-        c = eye_c[s]
-        c[1] = eco[:, 1].max() - 0.0085 * 1.0      # centre of the eyeball sphere (mesh is a front cap)
+    # ---- eye bones (rest orientation = world axes, so that +Z local looks forward in glTF)
     activate(rig)
     bpy.ops.object.mode_set(mode='EDIT')
     eb = rig.data.edit_bones
@@ -645,6 +1051,8 @@ def build(name):
         b.use_deform = True
         b.align_roll(Vector((0, -1, 0)))
     bpy.ops.object.mode_set(mode='OBJECT')
+    eyes = parts['eyes'][0]
+    eco = coords(eyes)
     for g in list(eyes.vertex_groups):
         eyes.vertex_groups.remove(g)
     gl = eyes.vertex_groups.new(name='mixamorig:LeftEye')
@@ -652,12 +1060,11 @@ def build(name):
     gl.add([int(i) for i in np.nonzero(eco[:, 0] > 0)[0]], 1.0, 'REPLACE')
     gr.add([int(i) for i in np.nonzero(eco[:, 0] <= 0)[0]], 1.0, 'REPLACE')
 
-    # ---- split the head off the body (it carries the morph targets)
+    # ---- split the head off the body (it carries the morph targets); normals frozen so the seam is invisible
     neck = rig.data.bones['mixamorig:Neck'].head_local
     z_cut = neck.z - 0.012
     bco = coords(bm)
     me = bm.data
-    # smooth normals are frozen before the split so that the seam does not show
     vn = vnormals(bm)
     att = me.attributes.new('chapi_vn', 'FLOAT_VECTOR', 'POINT')
     att.data.foreach_set('vector', vn.astype(np.float32).ravel())
@@ -685,41 +1092,42 @@ def build(name):
     fade = fade * fade * (3 - 2 * fade)
     deltas = {k: d * fade[:, None] for k, d in deltas.items()}
     transfer_morphs(head, src_co, deltas, MORPH_NAMES)
-    for role in ('eyebrows', 'eyelashes', 'teeth', 'tongue'):
+    for role in [r for r in ('eyebrows', 'eyelashes', 'teeth', 'tongue') if r in parts]:
         sco, dl = morph_src.get(role, (coords(parts[role][0]), {}))
         transfer_morphs(parts[role][0], sco, dl, MORPH_NAMES)
     transfer_morphs(eyes, coords(eyes), {}, MORPH_NAMES)
 
     # ---- textures + materials
     mats = {}
-    mats['skin'] = make_material(name + '_skin', base=skin_png, rough=0.58)
+    mats['skin'] = make_material(name + '_skin', base=skin_png, orm=orm_png, rough=0.6)
     set_material(bm, mats['skin'])
     set_material(head, mats['skin'])
     atlas = np.zeros((ATLAS_SIZE, ATLAS_SIZE, 4), np.float32)
     atlas[..., :3] = 0.5
+    from PIL import Image
     for role, (o, opts) in parts.items():
         mat = o.material_slots[0].material if o.material_slots else None
         base = find_image(mat, 'Diffuse Texture')
         bump = find_image(mat, 'Bumpmap Texture')
         nrm = find_image(mat, 'Normalmap Texture')
-        if role == 'eyes':
-            base = os.path.join(D, 'eyes', 'materials', spec.get('eyes', 'brown') + '_eye.png')
         if role in ATLAS:
             u0, v0, u1, v1 = ATLAS[role]
             w, h = int(round((u1 - u0) * ATLAS_SIZE)), int(round((v1 - v0) * ATLAS_SIZE))
-            from PIL import Image
-            if base:
-                im = Image.open(base).convert('RGBA').resize((w, h), Image.LANCZOS)
-                a = np.asarray(im).astype(np.float32) / 255.0
+            if role == 'eyes':
+                a = np.asarray(Image.fromarray((SK.eye_texture(512, spec.get('iris', (0.2, 0.115, 0.06))) * 255).astype(np.uint8), 'RGBA')
+                               .resize((w, h), Image.LANCZOS)).astype(np.float32) / 255.0
+            elif base:
+                a = np.asarray(Image.open(base).convert('RGBA').resize((w, h), Image.LANCZOS)).astype(np.float32) / 255.0
             else:
                 a = np.ones((h, w, 4), np.float32) * 0.6
-            a[..., :3] = recolor_rgb(a[..., :3], opts)
+            if role != 'eyes':
+                a[..., :3] = recolor_rgb(a[..., :3], opts)
             if role == 'teeth':
-                a[..., :3] = np.clip(a[..., :3] * 1.25, 0, 1)
+                a[..., :3] = np.clip(a[..., :3] * np.array([1.5, 1.47, 1.38], np.float32) + 0.06, 0, 0.94)
             if role not in ('hair', 'eyebrows', 'eyelashes'):
                 a[..., 3] = 1.0
             elif role == 'eyelashes':
-                a[..., :3] *= 0.35
+                a[..., :3] *= 0.3
             y0 = int(round((1 - v1) * ATLAS_SIZE)); x0 = int(round(u0 * ATLAS_SIZE))
             atlas[y0:y0 + h, x0:x0 + w] = a
             if o.data.uv_layers.active is None:
@@ -741,11 +1149,11 @@ def build(name):
             nrm_png = save_png(load_rgba(bump, 512), os.path.join(texdir, role + '_n.png'))
         elif bump and role in ('top', 'bottom'):
             nrm_png = save_png(bump_to_normal(bump, 512), os.path.join(texdir, role + '_n.png'))
-        rough = {'shoes': 0.7}.get(role, 0.88)
-        mats[role] = make_material(name + '_' + role, base=base_png, normal=nrm_png, rough=rough, double_sided=role in ('top', 'bottom'))
+        rough_v = {'shoes': 0.7}.get(role, 0.88)
+        mats[role] = make_material(name + '_' + role, base=base_png, normal=nrm_png, rough=rough_v, double_sided=role in ('top', 'bottom'))
         set_material(o, mats[role])
     atlas_png = save_png(atlas, os.path.join(texdir, 'detail.png'), alpha=True)
-    mats['detail'] = make_material(name + '_detail', base=atlas_png, alpha_clip=True, rough=0.55, double_sided=True)
+    mats['detail'] = make_material(name + '_detail', base=atlas_png, alpha_clip=True, rough=0.5, double_sided=True)
     for role in ATLAS:
         if role in parts:
             set_material(parts[role][0], mats['detail'])
@@ -753,11 +1161,11 @@ def build(name):
     # ---- join: head skin + face parts -> 'head';  hair + hat -> 'hair'
     def join(dst, others):
         others = [o for o in others if o is not None]
-        if not others:
-            return dst
         for o in [dst] + others:
             if o.data.uv_layers.active:
                 o.data.uv_layers.active.name = 'UVMap'
+        if not others:
+            return dst
         bpy.ops.object.select_all(action='DESELECT')
         for o in others:
             o.select_set(True)
@@ -765,16 +1173,15 @@ def build(name):
         bpy.context.view_layer.objects.active = dst
         bpy.ops.object.join()
         return dst
-    head = join(head, [parts[r][0] for r in ('eyes', 'teeth', 'tongue', 'eyebrows', 'eyelashes')])
+    head = join(head, [parts[r][0] for r in ('eyes', 'teeth', 'tongue', 'eyebrows', 'eyelashes') if r in parts])
     hair = None
-    if 'hair' in parts or 'hat' in parts:
-        hs = [parts[r][0] for r in ('hair', 'hat') if r in parts]
+    hs = [parts[r][0] for r in ('hair', 'hat') if r in parts]
+    if hs:
         hair = join(hs[0], hs[1:])
         hair.name = 'hair'
     meshes = [bm, head] + ([hair] if hair else []) + [parts[r][0] for r in ('top', 'bottom', 'shoes')]
     for o in meshes:
-        for sl in o.material_slots:
-            pass
+        o.data.name = name + '_' + o.name
         for p in o.data.polygons:
             p.use_smooth = True
 
@@ -788,9 +1195,7 @@ def build(name):
         for g in o.vertex_groups:
             if g.name.startswith('mixamorig:'):
                 g.name = g.name[len('mixamorig:'):]
-    allco = np.concatenate([coords(o) for o in (bm, head)])
-    s = spec['height'] / (allco[:, 2].max() - min(coords(o)[:, 2].min() for o in meshes))
-    S = Matrix.Scale(s, 4)
+    S = Matrix.Scale(s_final, 4)
     for o in meshes:
         o.data.transform(o.matrix_world, shape_keys=True)
         o.matrix_world = Matrix.Identity(4)
@@ -813,6 +1218,7 @@ def build(name):
     bpy.context.view_layer.update()
     for k in list(lm.keys()):
         lm[k] = np.array(T @ (S @ Vector(lm[k])))
+    lm['eye_radius'] = eye_rad * s_final
 
     total = sum(tri_count(o) for o in meshes)
     for o in meshes:
@@ -821,8 +1227,22 @@ def build(name):
     hmax = max(coords(o)[:, 2].max() for o in (bm, head))
     log(name, 'total tris', total, 'height %.3f' % hmax, 'materials', len(set(sl.material.name for o in meshes for sl in o.material_slots)))
 
+    if base:
+        os.makedirs(os.path.join(C.WORK, 'likeness'), exist_ok=True)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(C.WORK, 'likeness', name + '_base.blend'))
+        log(name, 'base done in %.1fs' % (time.time() - t0))
+        return
     os.makedirs(os.path.join(C.WORK, 'chars'), exist_ok=True)
     export_skeleton_json(rig, meshes, head, lm, os.path.join(C.WORK, 'chars', name + '_skeleton.json'))
+    import chapi_fit as FIT
+    cov = [parts[r][0] for r in ('top', 'bottom') if r in parts] + ([] if parts['shoes'][1].get('keep_feet') else [parts['shoes'][0]])
+    rep = FIT.refine(name, rig, os.path.join(C.WORK, 'chars', name + '_skeleton.json'), [bm, head], cov, log=log,
+                     verbose=bool(os.environ.get('CHAPI_FIT_VERBOSE')))
+    C.save_json(os.path.join(C.WORK, 'chars', name + '_fit.json'), rep, indent=1)
+    for o in meshes:
+        a = o.data.attributes.get('chapi_cov')
+        if a is not None:
+            o.data.attributes.remove(a)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(C.WORK, 'chars', name + '.blend'))
     log(name, 'done in %.1fs' % (time.time() - t0))
 
@@ -855,67 +1275,6 @@ def stripes_texture(obj, opts, dst, size, base):
     return save_png(np.dstack([img, np.ones((size, size), np.float32)]), dst)
 
 
-def paint_skin(bm, rgb, paint, lm, lips_idx, co):
-    """Darken stubble / buzz-cut / moustache regions of the skin texture. Regions are defined geometrically
-    on the head (Blender space: x left, -y front, z up) and rasterised through the body UVs."""
-    if not paint or not (paint.get('stubble') or paint.get('buzz') or paint.get('moustache')):
-        return rgb
-    import cv2
-    me = bm.data
-    size = rgb.shape[0]
-    eye = (lm['eye_l'] + lm['eye_r']) / 2
-    lipc = co[lips_idx].mean(axis=0)
-    lip_top = co[lips_idx][:, 2].max(); lip_bot = co[lips_idx][:, 2].min()
-    lip_w = co[lips_idx][:, 0].max()
-    head_top = co[group_indices(bm, 'body')][:, 2].max()
-    hc = np.array([0.0, eye[1] + 0.085, eye[2]])          # approx. centre of the skull
-    lipset = set(lips_idx.tolist())
-    nf = len(me.polygons)
-    w_st = np.zeros(nf, np.float32); w_bz = np.zeros(nf, np.float32); w_mo = np.zeros(nf, np.float32)
-    for p in me.polygons:
-        c = np.mean([co[v] for v in p.vertices], axis=0)
-        if c[2] < eye[2] - 0.20 or c[2] > head_top + 0.01:
-            continue
-        if any(v in lipset for v in p.vertices):
-            continue
-        x, y, z = abs(c[0]), c[1], c[2]
-        front = (hc[1] - y)                      # >0 towards the face
-        # --- buzz cut: above a hairline plane running from the forehead to the nape
-        zf = eye[2] + 0.062                      # hairline above the brow at the front
-        zn = eye[2] - 0.055                      # nape at the back
-        t = np.clip((front + 0.09) / 0.18, 0, 1)             # 0 at the back .. 1 at the front
-        hairline = zn + (zf - zn) * t ** 1.6
-        side = np.clip((x - 0.045) / 0.03, 0, 1)             # temples: hairline comes down in front of the ear
-        hairline -= side * np.clip((front - 0.0) / 0.05, 0, 1) * 0.0
-        if z > hairline and not (front > 0.055 and z < eye[2] + 0.075 and x < 0.06):
-            w_bz[p.index] = min(1.0, (z - hairline) / 0.012)
-        # --- stubble: jaw, chin, upper lip, upper neck (upper edge rises from the mouth corner to the ear lobe)
-        upper = lip_top + 0.014 + np.clip((x - lip_w) / 0.05, 0, 1) * 0.034
-        lower = lip_bot - 0.085
-        if lower < z < upper and front > 0.005:
-            wv = 1.0
-            if z > lip_top - 0.004 and x < lip_w + 0.004 and front > 0.07 and z > lip_top + 0.016:
-                wv = 0.0
-            w_st[p.index] = wv * np.clip((z - lower) / 0.04, 0, 1) * np.clip((upper - z) / 0.012, 0, 1)
-        # --- moustache
-        if lip_top - 0.002 < z < lip_top + 0.017 and x < lip_w + 0.012 and front > 0.075:
-            w_mo[p.index] = 1.0
-    hair_col = np.array(paint.get('hair_color', (0.08, 0.07, 0.06)), np.float32)
-    rng = np.random.default_rng(11)
-    speck = rng.random((size, size)).astype(np.float32)
-    speck = cv2.GaussianBlur(speck, (3, 3), 0.6)
-    speck = np.clip((speck - 0.35) * 3.0, 0, 1)
-    for wts, amount, blur, grain in ((w_bz, paint.get('buzz', 0), 9, 0.3), (w_st, paint.get('stubble', 0), 13, 0.3),
-                                     (w_mo, paint.get('moustache', 0), 4, 0.25)):
-        if amount <= 0:
-            continue
-        m = paint_face_weights(bm, wts, size, blur)
-        m = (np.clip(m, 0, 1) * amount * (1 - grain + grain * speck))[..., None]
-        shade = rgb * 0.42 + hair_col * 0.30
-        rgb = rgb * (1 - m) + shade * m
-    return rgb
-
-
 def export_skeleton_json(rig, meshes, head, lm, path):
     """Rest pose in Blender armature space (Z up, character faces -Y) + surface landmarks."""
     bones = {}
@@ -927,7 +1286,7 @@ def export_skeleton_json(rig, meshes, head, lm, path):
     allco = np.concatenate([coords(o) for o in meshes])
     hco = coords(head)
     B = rig.data.bones
-    land = {k: [float(x) for x in v] for k, v in lm.items()}
+    land = {k: ([float(x) for x in v] if hasattr(v, '__len__') else float(v)) for k, v in lm.items()}
     eye = (np.array(land['eye_l']) + np.array(land['eye_r'])) / 2
 
     def front_at(z, halfw=0.03, band=0.02):
@@ -969,11 +1328,11 @@ def export_skeleton_json(rig, meshes, head, lm, path):
 
 def main():
     global D, MPFB_DATA
-    names = [a for a in sys.argv[1:] if not a.startswith('-')] or list(SPECS.keys())
+    names = [a for a in sys.argv[1:] if not a.startswith('-')] or ['chamo', 'goleo', 'gian']
     D = C.ensure_mpfb()
     MPFB_DATA = os.path.join(bpy.utils.user_resource('EXTENSIONS'), 'user_default', 'mpfb', 'data')
     for n in names:
-        build(n)
+        build(n, base='--base' in sys.argv)
 
 
 if __name__ == '__main__':

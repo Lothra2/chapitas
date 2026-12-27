@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_subeero",
+ "entry": {
+  "file": "voz_pitch_subeero_narrador_1.mp3",
+  "duration": 1.88,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_subeero_narrador_1.mp3"
+  ],
+  "durations": [
+   1.88
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡El Subeeeero!",
+  "event": "pitch_subeero"
+ }
+}

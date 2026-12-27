@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "jonron",
+ "entry": {
+  "file": "voz_jonron_narrador_1.mp3",
+  "duration": 1.451,
+  "gain": 1.0,
+  "variants": [
+   "voz_jonron_narrador_1.mp3",
+   "voz_jonron_pana3_2.mp3"
+  ],
+  "durations": [
+   1.451,
+   1.374
+  ],
+  "speakers": [
+   "narrador",
+   "pana3"
+  ],
+  "speaker": "narrador",
+  "text": "¡Jonrón!",
+  "event": "jonron"
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "category": "music",
+ "key": "sting_ponche",
+ "entry": {
+  "file": "sting_ponche.mp3",
+  "duration": 2.71127,
+  "gain": 0.9,
+  "bpm": 110,
+  "key": "D minor",
+  "lufs": -14.6,
+  "truePeak": -2.0,
+  "momentaryMaxLufs": -11.5
+ }
+}

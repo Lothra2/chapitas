@@ -47,8 +47,9 @@ export const FIELD = {
   gaveraBaseH: 0.52,
   /** Plano donde el palo encuentra la chapa. */
   contactZ: -0.05,
-  /** Raiz del bateador derecho. Un palo de 1.15 m obliga a pararse lejos del plato. */
-  batterRoot: v3(-0.95, 0, 0.08),
+  /** Raiz del bateador derecho. Un palo de 1.15 m obliga a pararse lejos del plato,
+   *  y un poco atras, para encontrar la chapa por delante del cuerpo. */
+  batterRoot: v3(-1.055, 0, 0.5),
   lines: { hit: -12, doble: -18, triple: -26, jonron: -34 },
   streetHalf: 3.0,
   facadeX: 3.9,

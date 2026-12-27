@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_lenadora",
+ "entry": {
+  "file": "voz_pitch_lenadora_narrador_1.mp3",
+  "duration": 1.305,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_lenadora_narrador_1.mp3"
+  ],
+  "durations": [
+   1.305
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡La Leñadora!",
+  "event": "pitch_lenadora"
+ }
+}

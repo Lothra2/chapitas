@@ -1,0 +1,174 @@
+{
+ "units": "meters",
+ "up": "+Y",
+ "props": {
+  "gavera": {
+   "file": "gavera.glb",
+   "bytes": 611628,
+   "nodes": [
+    "gavera"
+   ],
+   "tris": {
+    "gavera": 1764
+   },
+   "bbox": {
+    "min": [
+     -0.24,
+     0.0,
+     -0.16
+    ],
+    "max": [
+     0.24,
+     0.26,
+     0.16
+    ]
+   },
+   "notes": "Yellow HDPE returnable beer crate, invented brand GUACAMAYA on both long sides (+Z and -Z), hand holes on the short sides (+X / -X). Origin at the centre of the bottom face, open top toward +Y. 6 x 4 divider grid (24 bottles, cells about 77 x 75 mm); botella.glb (53 mm) stands loosely in a cell.",
+   "inner": {
+    "size": [
+     0.46,
+     0.14,
+     0.3
+    ],
+    "cells": [
+     6,
+     4
+    ],
+    "cell_size": [
+     0.0767,
+     0.075
+    ],
+    "floor_y": 0.011,
+    "divider_top_y": 0.15
+   }
+  },
+  "chapa": {
+   "file": "chapa.glb",
+   "bytes": 574376,
+   "nodes": [
+    "chapa_hi",
+    "chapa_lo"
+   ],
+   "tris": {
+    "chapa_hi": 2772,
+    "chapa_lo": 160
+   },
+   "bbox": {
+    "min": [
+     -0.0158,
+     -0.0045,
+     -0.016
+    ],
+    "max": [
+     0.016,
+     0.0015,
+     0.016
+    ]
+   },
+   "notes": "Crown cap, 32 mm across the crimps, 6 mm high, 21 crimps, axis +Y (printed top toward +Y), origin at the centre of mass. chapa_hi has modelled crimps (detail normal map only); chapa_lo is a 20-gon whose normal map carries the crimps (TANGENT attribute exported). Both use the same base colour / ORM atlas: 6 caps in a 3 x 2 grid. The mesh UVs address design 0; add uv_offsets[k] to TEXCOORD_0 (glTF convention, i.e. texture.offset with flipY=false) to select design k. The underside (gold lacquer + grey liner) is part of each cell.",
+   "designs": [
+    "Guacamaya",
+    "Turpial",
+    "T\u00f3mate Otra",
+    "El \u00c1vila",
+    "Malta Catuche",
+    "Chamo Cola"
+   ],
+   "uv_offsets": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.333008,
+     0.0
+    ],
+    [
+     0.666016,
+     0.0
+    ],
+    [
+     0.0,
+     0.5
+    ],
+    [
+     0.333008,
+     0.5
+    ],
+    [
+     0.666016,
+     0.5
+    ]
+   ],
+   "rusty": [
+    1,
+    4
+   ],
+   "diameter": 0.032,
+   "height": 0.006
+  },
+  "palo": {
+   "file": "palo.glb",
+   "bytes": 787204,
+   "nodes": [
+    "palo"
+   ],
+   "tris": {
+    "palo": 640
+   },
+   "bbox": {
+    "min": [
+     -0.0147,
+     0.0,
+     -0.0147
+    ],
+    "max": [
+     0.0147,
+     1.15,
+     0.0147
+    ]
+   },
+   "notes": "Cut broom handle, 1.15 m long, 24 mm thick, axis +Y. Origin at the saw-cut knob end (black electrical tape built up into a knob, tape spiral on the first 22 cm = grip); the rounded factory tip is at y = 1.15. Worn green enamel, bare wood on the grip (0.22-0.5 m) and on the hitting zone (0.72-1.12 m).",
+   "length": 1.15,
+   "radius": 0.012,
+   "grip": [
+    0.0,
+    0.22
+   ],
+   "sweet_spot": [
+    0.72,
+    1.12
+   ]
+  },
+  "botella": {
+   "file": "botella.glb",
+   "bytes": 124280,
+   "nodes": [
+    "botella"
+   ],
+   "tris": {
+    "botella": 1056
+   },
+   "bbox": {
+    "min": [
+     -0.0265,
+     0.0,
+     -0.0265
+    ],
+    "max": [
+     0.0265,
+     0.15,
+     0.0265
+    ]
+   },
+   "notes": "Returnable 222 ml stubby beer bottle, open, amber glass authored as an opaque dark amber dielectric (roughness about 0.1; no transmission, raise envMapIntensity or swap in a transmissive material if wanted), paper label of the invented brand Guacamaya centred on +Z (label_dir). Origin at the centre of the base, axis +Y. Fits the cells of gavera.glb.",
+   "diameter": 0.053,
+   "height": 0.15,
+   "label_dir": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "palma",
+ "entry": {
+  "file": "palma_1.mp3",
+  "duration": 0.1094,
+  "gain": 0.7,
+  "variants": [
+   "palma_1.mp3",
+   "palma_2.mp3"
+  ],
+  "durations": [
+   0.1094,
+   0.1011
+  ]
+ }
+}

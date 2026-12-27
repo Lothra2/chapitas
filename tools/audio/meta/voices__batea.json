@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "batea",
+ "entry": {
+  "file": "voz_batea_pana3_1.mp3",
+  "duration": 1.639,
+  "gain": 1.0,
+  "variants": [
+   "voz_batea_pana3_1.mp3",
+   "voz_batea_pana1_2.mp3"
+  ],
+  "durations": [
+   1.639,
+   1.514
+  ],
+  "speakers": [
+   "pana3",
+   "pana1"
+  ],
+  "speaker": "pana3",
+  "text": "¡Batea, que es pa' hoy!",
+  "event": "batea"
+ }
+}

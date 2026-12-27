@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_sifrino",
+ "entry": {
+  "file": "voz_pitch_sifrino_narrador_1.mp3",
+  "duration": 1.717,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_sifrino_narrador_1.mp3"
+  ],
+  "durations": [
+   1.717
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡Sifrino de Bellomonte!",
+  "event": "pitch_sifrino"
+ }
+}

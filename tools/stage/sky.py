@@ -22,7 +22,10 @@ CORE_DEG = 3.2            # radius of the removed sun core / aureole
 RING_DEG = (3.2, 4.4)     # annulus used to in-fill the core
 RATIO_CLAMP = (3.0, 10.0)  # plausible sun(normal) / sky(horizontal) illuminance ratio for a low clear-ish sun
 SUN_TINT = np.array([1.0, 0.74, 0.44])   # golden-hour sun colour target (linear), blended with the measured one
-SUN_TINT_MIX = 0.55
+SUN_TINT_MIX = 0.70
+GRADE_RES = (4096, 2048)   # the colour grade (and everything after it) works at 4k
+KNEE = (0.42, 0.45)
+BLUE_LIFT = 0.45          # luminance soft knee (in units of the final sky scale, applied before the final normalisation)
 GROUND_ALBEDO = np.array([0.20, 0.165, 0.14])
 
 
@@ -33,7 +36,9 @@ def load_hdr(p):
 
 
 def save_hdr(p, im):
-    cv2.imwrite(p, np.ascontiguousarray(im[:, :, ::-1]).astype(np.float32))
+    tmp = p[:-4] + ".tmp.hdr"
+    cv2.imwrite(tmp, np.ascontiguousarray(im[:, :, ::-1]).astype(np.float32))
+    os.replace(tmp, p)
 
 
 def grid(h, w):
@@ -54,6 +59,84 @@ def ang_from(el0, az0, h, w):
     EL, AZ = np.meshgrid(el, az, indexing="ij")
     c = np.sin(EL) * np.sin(el0) + np.cos(EL) * np.cos(el0) * np.cos(AZ - az0)
     return np.degrees(np.arccos(np.clip(c, -1, 1))), EL, AZ
+
+
+def sstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def grade(im, sun_u, sun_el):
+    """Golden hour grade.  The HDRI keeps its light distribution and its cloud structure, the colour is re-synthesised:
+    gold / orange around the sun and along the horizon on the sun side, soft blue (a little lavender at the horizon) on
+    the opposite side, deeper blue toward the zenith.  Clouds (low saturation in the source) are tinted by the light
+    they would catch: warm cream near the sun, pale rose-grey far from it, cooler in their darker undersides."""
+    H, W, _ = im.shape
+    el, az = grid(H, W)
+    sun_az = (sun_u - 0.5) * 2 * np.pi
+    gam, EL, AZ = ang_from(sun_el, sun_az, H, W)                 # degrees from the sun
+    eld = np.degrees(EL)
+    daz = np.degrees(np.abs(((AZ - sun_az + np.pi) % (2 * np.pi)) - np.pi))
+    Y = np.maximum(im @ np.array([0.2126, 0.7152, 0.0722], np.float32), 1e-6)
+    mx = im.max(-1); mn = im.min(-1)
+    sat = 1 - mn / np.maximum(mx, 1e-6)
+    # cloud detail: log luminance high-pass (wrap in azimuth)
+    lg = np.log(Y)
+    pad = W // 8
+    lgp = np.concatenate([lg[:, -pad:], lg, lg[:, :pad]], 1)
+    sm = cv2.GaussianBlur(lgp, (0, 0), W / 360.0 * 5.0)[:, pad:-pad]
+    D = lg - sm
+    satp = np.concatenate([sat[:, -pad:], sat, sat[:, :pad]], 1)
+    sat_s = cv2.GaussianBlur(satp, (0, 0), W / 360.0 * 0.6)[:, pad:-pad]
+    # clear sky saturation reference per elevation = upper percentile of the row; clouds are what is clearly less saturated
+    ref = np.percentile(sat_s, 85, axis=1, keepdims=True)
+    ref = cv2.GaussianBlur(np.maximum(ref, 0.05).astype(np.float32), (0, 0), H / 180.0 * 2.0, borderType=cv2.BORDER_REPLICATE).reshape(H, 1)
+    cloud = sstep(0.92, 0.55, sat_s / ref)
+    cloud = np.clip(cloud + 0.6 * sstep(0.05, 0.5, D) * cloud, 0, 1)
+    # the in-filled sun core has no structure: use radial means around the sun for the masks there
+    gb = np.clip((gam / 0.25).astype(np.int32), 0, 80)
+    m_ = gam < 20.0
+    radial = lambda a: (np.bincount(gb[m_], weights=a[m_].astype(np.float64), minlength=81) / np.maximum(np.bincount(gb[m_], minlength=81), 1))[gb].astype(np.float32)
+    wr = sstep(11.0, 6.0, gam)
+    cloud = cloud * (1 - wr) + radial(cloud) * wr
+    D = D * (1 - wr)
+    # --- clear sky chroma field
+    V3 = lambda *c: np.array(c, np.float32)
+    zen, hor_far, hor_sun, glow = V3(0.13, 0.34, 0.80), V3(0.50, 0.63, 0.84), V3(1.0, 0.40, 0.08), V3(1.0, 0.56, 0.16)
+    belt = V3(0.80, 0.62, 0.72)                                   # faint rose band low on the side away from the sun
+    wh = np.exp(-np.clip(eld, 0, 90) / 13.0)[..., None]           # horizon weight
+    wsaz = np.exp(-(daz / 75.0) ** 2)[..., None]                  # sun side weight (azimuth only)
+    hor = hor_far * (1 - wsaz) + hor_sun * wsaz
+    hor = hor * (1 - 0.35 * (1 - wsaz) * np.exp(-np.clip(eld, 0, 90) / 5.0)[..., None]) + belt * 0.35 * (1 - wsaz) * np.exp(-np.clip(eld, 0, 90) / 5.0)[..., None]
+    C = zen * (1 - wh) + hor * wh
+    wg = (0.80 * np.exp(-(gam / 24.0) ** 2) + 0.30 * np.exp(-(gam / 50.0) ** 2))[..., None]
+    C = C * (1 - np.clip(wg, 0, 1)) + glow * np.clip(wg, 0, 1)
+    # --- cloud chroma: lit by the low sun (warm) on the sun side, pale rose-grey away from it, bluish grey high up / far away
+    ws = np.exp(-(gam / 55.0) ** 2)[..., None]
+    c_lit = V3(1.0, 0.56, 0.20) * ws + V3(0.84, 0.82, 0.86) * (1 - ws)
+    c_dark = V3(0.86, 0.47, 0.24) * ws + V3(0.50, 0.56, 0.76) * (1 - ws)
+    tl = sstep(-0.25, 0.35, D)[..., None]
+    Cc = c_dark * (1 - tl) + c_lit * tl
+    chroma = C * (1 - cloud[..., None]) + Cc * cloud[..., None]
+    chroma = chroma / np.maximum(chroma @ np.array([0.2126, 0.7152, 0.0722], np.float32), 1e-6)[..., None]
+    # --- luminance: source distribution, more light on the sun side, a little more cloud contrast there
+    boost = 1.0 + 0.35 * np.exp(-(gam / 40.0) ** 2) + 0.5 * wsaz[..., 0] * np.exp(-np.clip(eld, 0, 90) / 7.0)
+    # the blue part of the dome carries a little more light so that open shade stays cool
+    boost = boost + BLUE_LIFT * (1 - np.exp(-(gam / 75.0) ** 2)) * sstep(4.0, 30.0, eld)
+    Yn = Y * boost
+    # the aureole left around the removed sun core is compressed (soft knee) so that the sun side keeps its colour on screen;
+    # the cloud structure is put back on top of the compressed light
+    T, S = KNEE
+    Yn = np.where(Yn > T, T + (Yn - T) / (1 + (Yn - T) / S), Yn) * np.exp(np.clip(0.5 * D * ws[..., 0], -0.5, 0.45))
+    # smooth radial glow where the sun core was in-filled (no ghost disc)
+    Yn = Yn * (1 - wr) + radial(Yn) * wr
+    out = (chroma * Yn[..., None]).astype(np.float32)
+    # below the horizon: continue the horizon row (finish() blends it into the ground)
+    ih = int(np.argmin(np.abs(el))) - (1 if el[int(np.argmin(np.abs(el)))] < 0 else 0)
+    row = out[ih][None]
+    rowp = np.concatenate([row[:, -pad:], row, row[:, :pad]], 1)
+    out[eld[:, 0] < 0] = cv2.GaussianBlur(rowp, (0, 0), W / 360.0 * 2.5)[:, pad:-pad]
+    return out
 
 
 def process(src_path, out_dir, work_dir, tag=""):
@@ -126,7 +209,18 @@ def process(src_path, out_dir, work_dir, tag=""):
 
     full = remap(w, h, filled)
     elo, _ = grid(h, w)
+    E_src = lum((full.astype(np.float64) * (np.clip(np.sin(elo), 0, None)[:, None] * sa)[..., None]).sum((0, 1)))
+    # --- colour grade at 4k; the amount of sky light (horizontal illuminance) is kept as measured
+    f0 = w / GRADE_RES[0]
+    full = cv2.resize(cv2.GaussianBlur(full, (0, 0), 0.4 * f0) if f0 > 1.2 else full, GRADE_RES, interpolation=cv2.INTER_AREA)
+    w, h = GRADE_RES
+    sa = solid_angle(h, w)
+    elo, _ = grid(h, w)
+    k0 = SUN_STRENGTH * 0.85 / (float(np.clip(lum(E_sun) / E_src, *RATIO_CLAMP)) * E_src)        # approximate final scale (the knee is defined in final units)
+    full = grade(full * np.float32(k0), tgt_u, tgt_el) / np.float32(k0)
     E_sky = (full.astype(np.float64) * (np.clip(np.sin(elo), 0, None)[:, None] * sa)[..., None]).sum((0, 1))
+    print("grade: renormalisation factor %.3f" % (E_src / lum(E_sky)))
+    full *= np.float32(E_src / lum(E_sky)); E_sky = E_sky * (E_src / lum(E_sky))
     ratio = lum(E_sun) / lum(E_sky)
     ratio_used = float(np.clip(ratio, *RATIO_CLAMP))
     # --- sun colour: measured, nudged toward a golden hour tint, max component = 1
@@ -207,9 +301,17 @@ if __name__ == "__main__":
     out_dir = OUT_STAGE if not tag else WORK
     info, sky2k, full = process(src, out_dir, WORK, tag)
     print(json.dumps(info, indent=1))
-    ex = 2.5
+    ex = float(os.environ.get("SKY_EXPO", "1.2"))
     a = view_crop(full, CAM_BATTER, expo=ex)
     b = view_crop(full, CAM_PITCHER, expo=ex)
+    hh, ww, _ = full.shape
+    for azd in (0.0, 13.0, -30.0, 180.0):
+        a_ = math.atan2(info["sun_dir_game"][2], info["sun_dir_game"][0]) - math.radians(13.2 - azd) * -1 if False else None
+    sdg = info["sun_dir_game"]; az_sun = math.atan2(sdg[2], sdg[0])
+    for name, daz_ in (("toward +Z (pitcher axis)", math.atan2(1.0, 0.0) - az_sun), ("sun azimuth", 0.0), ("opposite", math.pi)):
+        uu = ((az_sun + daz_) / (2 * math.pi) + 0.5) % 1.0
+        col = full[:, int(uu * ww) % ww]
+        print(name, "radiance at el 1/3/6/10/20/45/80 deg:", [np.round(col[int((0.5 - e / 180.0) * hh)], 2).tolist() for e in (1, 3, 6, 10, 20, 45, 80)])
     # whole-sky strip
     s = sky2k[:640] * ex
     s = (np.clip(s / (1 + s) * 1.25, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)[:, :, ::-1]

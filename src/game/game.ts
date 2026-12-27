@@ -12,11 +12,13 @@ import { AudioEngine } from '../audio/engine';
 import { SHOTS, closeUp, shot, Shot } from '../gfx/camera';
 import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
 import { MatchState, newMatch, applyOutcome, batting, fielding, spendPower, inningLabel, RuleEvent } from '../sim/rules';
-import { PITCHES, PITCH_BY_ID, PitchCall, PitchDef, RELEASE, strikeWindow } from '../sim/pitches';
+import { PITCHES, PITCH_BY_ID, PitchCall, strikeWindow } from '../sim/pitches';
+import type { Envio } from '../sim/pitcheo';
+import { estiloDe } from '../sim/bateo';
+import { CUADRA } from '../gfx/pitcher';
 import { DIFFICULTY, Difficulty, cpuPitch, cpuSwing, humanPitchError } from '../sim/ai';
 import { DT, FIELD, GRAVITY } from '../sim/field';
 import { Rng, mixSeed } from '../sim/rng';
-import { stancePose } from '../sim/swing';
 import type { SwingInput } from '../sim/swing';
 import type { NetSession, NetMsg } from '../net/session';
 
@@ -64,7 +66,7 @@ function teamsFor(mode: Mode | 'demo', localHome: boolean): [TeamDef, TeamDef] {
     bottom: 0x25355a,
     control: c1,
     roster: [
-      { name: 'El Chamo', char: 'chamo', voice: 'pana1' },
+      { name: 'El Jefe', char: 'yo', voice: 'pana1' },
       { name: 'Goleo', char: 'goleo', voice: 'pana2' },
       { name: 'Gian', char: 'gian', voice: 'pana3' },
       { name: 'El Catire', char: 'chamo', voice: 'pana1' },
@@ -101,7 +103,8 @@ export class Game {
   private ring = 0;
   private ringDir = 1;
   private keyPull = false;
-  private clipName = 'pitch_a';
+  /** El envio que el jugador esta armando con el dedo. */
+  private envio: Envio | null = null;
   private tipsPitch = 0;
   private tipsBat = 0;
   // bateo humano
@@ -142,6 +145,11 @@ export class Game {
       if (document.hidden && this.phase !== 'menu' && this.phase !== 'final' && this.mode !== 'online') this.pause();
       audio.suspend(document.hidden);
     });
+    world.onStick = (what, k) => {
+      const g = this.phase === 'menu' ? 0.3 : 1;
+      if (what === 'piso') this.audio.sfx(audio.has('palo_piso') ? 'palo_piso' : 'hit_weak', { gain: k * g });
+      else if (audio.has('palo_toque')) this.audio.sfx('palo_toque', { gain: k * g });
+    };
     this.applyVolumes();
   }
 
@@ -344,9 +352,8 @@ export class Game {
     this.awaitingResult = false;
     const w = this.world;
     w.clearRattle();
-    w.pitcherIdle();
+    const vuelta = w.pitcherIdle();
     w.batterIdle();
-    w.hold(w.pitcher);
     w.fx.trailStop();
     w.fx.setMarker(null);
     w.cam.stopTrack();
@@ -372,7 +379,7 @@ export class Game {
       if (this.isLocalHuman(bc)) this.enterBat();
       if (pc === 'cpu') {
         const call = cpuPitch(m, this.diff, this.rng, this.lastPitchId);
-        this.at(this.rng.range(1.2, 2.2), () => this.startPitch(call, 0));
+        this.at(Math.max(vuelta, this.rng.range(1.2, 2.2)), () => this.startPitch(call, 0));
       } else if (this.netPending) {
         const p = this.netPending;
         this.netPending = null;
@@ -484,22 +491,6 @@ export class Game {
     this.world.reticles.setAim(this.aim.u, this.aim.v, Math.abs(this.aim.u) <= 1 && Math.abs(this.aim.v) <= 1);
   }
 
-  private pitchClip(def: PitchDef): string {
-    const want = def.delivery === 'submarino' ? 'pitch_b' : 'pitch_a';
-    const p = this.world.pitcher;
-    if (p?.has(want)) return want;
-    return p?.has('pitch_a') ? 'pitch_a' : 'pitch_b';
-  }
-
-  private clipTimes(name: string, def: PitchDef): { set: number; peak: number; rel: number } {
-    const meta = this.world.pitcher?.meta(name);
-    const dur = meta?.duration ?? 2.4;
-    const rel = Math.min(dur - 0.15, meta?.events.t_release ?? RELEASE[def.delivery].tRelease);
-    const set = meta?.events.t_set ?? 0.12;
-    const peak = meta?.events.t_leg_peak ?? rel * 0.55;
-    return { set, peak: Math.min(peak, rel - 0.25), rel };
-  }
-
   private padDown(): void {
     if (this.phase !== 'apunta') return;
     this.phase = 'impulso';
@@ -507,9 +498,9 @@ export class Game {
     this.ring = 0;
     this.ringDir = 1;
     const def = PITCH_BY_ID[this.selected];
-    this.clipName = this.pitchClip(def);
-    const t = this.clipTimes(this.clipName, def);
-    this.world.pitcher?.scrub(this.clipName, t.set, 0.18);
+    this.envio = this.world.envio(def, mixSeed(this.seed, this.pitchNo + 1), true);
+    this.world.pitcher?.pitch.halar(this.envio, 0);
+    this.world.batterReady();
     this.world.cam.go(SHOTS.pitcher, 0.45);
     this.ui.tip(null);
     this.audio.sfx('poder_carga', { gain: 0.5 });
@@ -545,7 +536,8 @@ export class Game {
       errSpeed: e.errSpeed,
       seed: mixSeed(this.seed, this.pitchNo + 1),
     };
-    const clipAt = this.world.pitcher?.clipTime ?? 0;
+    const P = this.world.pitcher?.pitch;
+    const clipAt = this.envio ? Math.max(0.01, (P?.avance ?? this.envio.tiron(this.pull)) - this.envio.e[0]) : 0;
     if (!r.tap) {
       const q = Math.max(Math.abs(gu), Math.abs(gv));
       this.ui.timing(q < 0.12 ? '¡Clavado!' : q < 0.4 ? 'Bien' : gv < -0.4 ? 'La soltaste antes' : gv > 0.4 ? 'La soltaste tarde' : 'Torcida');
@@ -627,16 +619,13 @@ export class Game {
     this.pitchNo++;
     this.lastPitchId = def.id;
     spendPower(m, this.fldTeam, def.cost);
-    this.clipName = this.pitchClip(def);
-    const times = this.clipTimes(this.clipName, def);
-    const start = Math.max(0, Math.min(times.rel - 0.25, clipAt));
-    const tRelease = times.rel - start;
-    // Punto de salida: el de la captura si es creible, si no el de la tabla.
-    let release = RELEASE[def.delivery].pos;
-    const rp = w.pitcher?.meta(this.clipName)?.vectors.release_pos;
-    if (rp && Math.abs(rp[0]) < 1.3 && rp[1] > 0.25 && rp[1] < 2.3 && rp[2] > 0.2 && rp[2] < 2.2) {
-      release = { x: rp[0], y: rp[1], z: FIELD.rubberZ + rp[2] };
-    }
+    // El cuerpo decide cuando y de donde sale la chapa. clipAt dice por donde iba
+    // el impulso cuando el jugador solto el dedo; en cero, arranca de parado.
+    const dedo = clipAt > 0;
+    const envio = dedo && this.envio ? this.envio : w.envio(def, call.seed, dedo);
+    this.envio = null;
+    const tRelease = dedo ? envio.falta(envio.e[0] + clipAt) : envio.dur + CUADRA;
+    const release = envio.salida;
     const bc = this.teams[this.batTeam].control;
     const pc = this.teams[this.fldTeam].control;
     const humanBat = this.isLocalHuman(bc) || bc === 'remote';
@@ -650,6 +639,7 @@ export class Game {
       timingAssist: humanBat ? d.timingAssist : 0,
       tRelease,
       release,
+      estilo: estiloDe(this.teams[this.batTeam].roster[m.order[this.batTeam] % this.teams[this.batTeam].roster.length].char),
     });
     this.sim = sim;
     this.evIdx = 0;
@@ -664,12 +654,12 @@ export class Game {
     // El pitcher arranca o sigue su impulso.
     const p = w.pitcher;
     if (p) {
-      if (p.currentName === this.clipName && clipAt > 0) p.resume(1);
-      else w.play(p, this.clipName, { at: start, fade: 0.16 });
+      p.pitch.tirar(envio);
       p.face.set('concentrado');
       p.lookAt(this.tmpV.set(0, 0.8, 1.2), 0.9);
     }
     w.hold(p);
+    this.at(Math.max(0, tRelease - 1.5), () => w.batterReady());
     this.at(Math.max(0, tRelease - 0.3), () => p?.face.set('esfuerzo', 0.75, 'concentrado'));
     this.ui.tip(null);
     this.ui.padState(0, '');
@@ -696,23 +686,10 @@ export class Game {
     const g = demo ? 0.35 : 1;
     switch (e.type) {
       case 'suelta': {
-        w.hold(null);
+        w.letGo(e.p ?? sim.chapa.p);
         w.fx.trailStart(def.color);
         this.audio.sfx('lanzamiento', { gain: g });
         if (def.cost > 0) this.audio.sfx('poder_' + def.power, { gain: g * 0.9 });
-        // El bateador carga cuando ve salir la chapa.
-        const b = w.batter;
-        if (b && !sim.swing) {
-          const name = this.swingClip(false);
-          const meta = b.meta(name);
-          const tSwing = meta?.events.t_swing_start;
-          if (tSwing !== undefined && tSwing > 0.2) {
-            w.play(b, name, { fade: 0.12, at: Math.max(0, tSwing - Math.min(tSwing, sim.launch.tToPlate * 0.8)) });
-            this.at(Math.min(tSwing, sim.launch.tToPlate * 0.8) - 0.02, () => {
-              if (this.sim === sim && !sim.swing && b.currentName === name) b.scrub(name, tSwing, 0);
-            });
-          }
-        }
         if (this.view === 'pitcher' && !demo) w.cam.go(shot(0.34, 1.6, -9.4, 0, 0.72, 1.2, 23, 10.5, 30, 0.7), sim.launch.tToPlate * 1.1);
         if (this.view === 'batter' && !demo) this.measurePx();
         break;
@@ -720,17 +697,7 @@ export class Game {
       case 'swing': {
         const power = !!sim.swing?.power;
         this.audio.sfx(power ? 'swing_fuerte' : 'swing', { gain: g });
-        const b = w.batter;
-        if (b) {
-          const name = this.swingClip(power);
-          const meta = b.meta(name);
-          const t0 = meta?.events.t_swing_start ?? (meta ? meta.duration * 0.42 : 0.5);
-          const tc = meta?.events.t_contact ?? t0 + 0.16;
-          const T = sim.swing?.T ?? 0.15;
-          w.play(b, name, { fade: 0.05, at: t0, speed: Math.max(0.4, (tc - t0) / T) });
-          this.at(T * 1.05, () => b.setSpeed(1));
-          b.face.set('esfuerzo', 0.5, 'concentrado');
-        }
+        if (sim.swing) w.batterSwing(sim.swing, sim.time);
         break;
       }
       case 'abanico': {
@@ -820,13 +787,6 @@ export class Game {
     }
   }
 
-  private swingClip(power: boolean): string {
-    const b = this.world.batter;
-    const want = power ? 'bat_swing_a' : 'bat_swing_b';
-    if (b?.has(want)) return want;
-    return b?.has('bat_swing_a') ? 'bat_swing_a' : 'bat_swing_b';
-  }
-
   // --------------------------------------------------------- el resultado
 
   private resolve(): void {
@@ -869,15 +829,29 @@ export class Game {
     const my = this.myTeam;
     const goodFor = (team: 0 | 1): 'bueno' | 'malo' => (my === -1 || my === team ? 'bueno' : 'malo');
     let hold = 1.4;
-    const react = (pitcherClip: string, pitcherFace: Parameters<NonNullable<typeof w.pitcher>['face']['set']>[0], batterClip: string, batterFace: Parameters<NonNullable<typeof w.pitcher>['face']['set']>[0]) => {
-      if (w.pitcher) {
-        w.play(w.pitcher, pitcherClip, { fade: 0.2 });
-        w.pitcher.face.set(pitcherFace, 2.4);
-      }
-      if (w.batter) {
-        w.play(w.batter, batterClip, { fade: 0.2 });
-        w.batter.face.set(batterFace, 2.4);
-      }
+    type Gesto = Parameters<NonNullable<typeof w.pitcher>['face']['set']>[0];
+    const pitcherDo = (como: 'mira' | 'rodillas' | 'celebra' | 'lamenta', face: Gesto, move: 'no' | 'si' | null = null) => {
+      w.pitcherReact(como);
+      w.pitcher?.face.set(face, 2.4);
+      if (move) this.at(0.5, () => w.pitcher?.gesture(move, 1.1));
+    };
+    // Si no paso nada grande se devuelve de una vez a la raya.
+    const seguir = (delay: number) => this.at(delay, () => w.pitcherIdle());
+    // Cuerpo entero: para lo que termina el turno. El swing se deja acabar primero.
+    const batterDo = (clip: string, face: Gesto, stick: 'mano' | 'cae' | 'lanza' = 'mano', delay = 0.25) => {
+      w.batter?.face.set(face, 2.6);
+      this.at(delay, () => {
+        if (!w.batterReact(clip, stick)) w.batter?.gesture(face === 'pena' || face === 'rabia' ? 'no' : 'si', 1.3);
+      });
+    };
+    // Sin soltar la postura: cara, cabeza y vuelta a la calma.
+    const batterStay = (face: Gesto, move: 'no' | 'si' | 'arriba' | 'abajo' | null, delay = 0.45) => {
+      const who = w.batter;
+      who?.face.set(face, 1.5, 'concentrado');
+      this.at(delay, () => {
+        if (move) who?.gesture(move, 1.2);
+        who?.rig.rest(0.95);
+      });
     };
     const benchDo = (clip: string, face: 'sonrisa' | 'pena' | 'grito') => {
       w.bench.forEach((a, i) => {
@@ -916,7 +890,8 @@ export class Game {
           this.ui.banner('¡Ponchao!', { kind: goodFor(fld), size: 'grande', sub: o.type === 'strike_abanicado' ? 'abanicando' : 'se quedó mirando', ms: 1900 });
           this.voice('ponche', 'narrador');
           this.audio.sting('sting_ponche');
-          react('react_ponche', 'burla', 'react_ponche_bat', 'pena');
+          pitcherDo('celebra', 'burla');
+          batterDo('react_ponche_bat', 'pena', 'mano', o.type === 'strike_abanicado' ? 0.35 : 0.1);
           this.at(0.8, () => this.shout(['tomate_otra', 'chupalo', 'burla_bate'], fld));
           fieldDo('cheer', 'sonrisa');
           benchDo('lament', 'pena');
@@ -925,7 +900,10 @@ export class Game {
         } else {
           this.ui.banner('¡Strike!', { kind: goodFor(fld), sub: o.type === 'strike_abanicado' ? 'abanicó' : o.adentro ? 'adentro de la gavera' : 'le pegó a la gavera', ms: 1100 });
           this.voice('strike', 'narrador');
-          react('react_strike', 'sonrisa', o.type === 'strike_abanicado' ? 'react_strike_bat' : 'bat_take', o.type === 'strike_abanicado' ? 'rabia' : 'concentrado');
+          pitcherDo(o.type === 'strike_abanicado' ? 'celebra' : 'mira', 'sonrisa', o.type === 'strike_abanicado' ? null : 'si');
+          seguir(o.type === 'strike_abanicado' ? 1.25 : 0.85);
+          if (o.type === 'strike_abanicado') batterStay('rabia', 'no', 0.55);
+          else batterStay('sorpresa', 'no', 0.35);
           hold = 1.5;
         }
         break;
@@ -934,17 +912,23 @@ export class Game {
         if (has('base_bolas')) {
           this.ui.banner('Base por bolas', { kind: goodFor(bat), size: 'chico', ms: 1500 });
           this.voice('base_bolas', 'narrador');
-          react('react_hit', 'rabia', 'cheer', 'sonrisa');
+          pitcherDo('rodillas', 'rabia');
+          batterDo('react_hit_bat', 'sonrisa');
           hold = 2.0;
         } else {
           this.ui.banner('Bola', { kind: goodFor(bat), size: 'chico', sub: `${m.balls} y ${m.strikes}`, ms: 950 });
           this.voice('bola', 'narrador');
-          if (w.batter) w.play(w.batter, 'bat_take', { fade: 0.2 });
+          pitcherDo('mira', 'rabia', 'no');
+          seguir(0.8);
+          batterStay('burla', 'si', 0.3);
           hold = 1.3;
         }
         break;
       }
       case 'foul': {
+        pitcherDo(has('ponche') ? 'celebra' : 'mira', has('ponche') ? 'sonrisa' : 'concentrado');
+        if (!has('ponche')) seguir(1.0);
+        batterStay('esfuerzo', has('ponche') ? 'abajo' : null, 0.7);
         this.ui.banner('Foul', { kind: has('ponche') ? goodFor(fld) : 'bueno', size: 'chico', sub: has('ponche') ? 'y ponchado' : '', ms: 1000 });
         this.voice(has('ponche') ? 'ponche' : 'foul', 'narrador');
         hold = has('ponche') ? 2.0 : 1.4;
@@ -952,7 +936,8 @@ export class Game {
       }
       case 'golpeado': {
         this.ui.banner('¡Golpeado!', { kind: goodFor(bat), size: 'chico', sub: 'toma tu base', ms: 1500 });
-        react('react_hit', 'pena', 'lament', 'rabia');
+        pitcherDo('lamenta', 'pena');
+        batterDo('lament', 'rabia', 'mano', 0);
         hold = 2.0;
         break;
       }
@@ -963,7 +948,8 @@ export class Game {
         this.ui.banner('¡Out!', { kind: goodFor(fld), sub, ms: 1500 });
         this.voice(o.type === 'out_rolin' && this.audio.hasVoice('rolin') ? 'rolin' : 'out', 'narrador');
         this.audio.sting('sting_out', 0.8);
-        react('react_strike', 'sonrisa', 'react_strike_bat', 'rabia');
+        pitcherDo('celebra', 'sonrisa');
+        batterDo('react_ponche_bat', 'rabia');
         benchDo('lament', 'pena');
         hold = 2.1;
         break;
@@ -975,7 +961,8 @@ export class Game {
         this.voice(o.bases === 1 ? 'hit' : o.bases === 2 ? 'doble' : 'triple', 'narrador');
         if (o.carro) this.at(0.7, () => this.voice('carro'));
         this.audio.sting('sting_hit', 0.8);
-        react('react_hit', 'rabia', 'react_hit_bat', 'sonrisa');
+        pitcherDo(o.bases > 1 ? 'lamenta' : 'rodillas', 'rabia', 'no');
+        batterDo('react_hit_bat', 'sonrisa');
         benchDo('cheer', 'grito');
         hold = 2.4;
         break;
@@ -985,7 +972,9 @@ export class Game {
         this.voice('jonron', 'narrador');
         this.at(1.0, () => this.shout(['la_boto', 'chupalo', 'epa_chamo'], bat));
         this.audio.sting('sting_jonron');
-        react('react_jonron_contra', 'pena', 'react_jonron', 'grito');
+        pitcherDo('lamenta', 'pena');
+        batterDo('react_jonron', 'grito', 'lanza', 0.2);
+        this.at(1.2, () => w.fx.confetti({ x: FIELD.batterRoot.x + 0.4, y: 3.1, z: FIELD.batterRoot.z }, 2.4, 170));
         benchDo('cheer', 'grito');
         fieldDo('lament', 'pena');
         cutTo('batter', 1.3, 2.0);
@@ -1040,9 +1029,13 @@ export class Game {
     this.world.everyone().forEach((a) => {
       const team = this.teams[0].roster.includes(a.root.userData.player) ? 0 : 1;
       const won = m.winner === team;
-      this.world.play(a, won ? 'cheer' : 'lament', { fade: 0.3 });
+      if (a === this.world.batter) this.world.batterReact(won ? 'cheer' : 'lament', won ? 'lanza' : 'mano');
+      else this.world.play(a, won ? 'cheer' : 'lament', { fade: 0.3 });
       a.face.set(won ? 'grito' : 'pena', 6);
     });
+    if (my === -1 || m.winner === my) {
+      for (let i = 0; i < 4; i++) this.at(0.3 + i * 0.7, () => this.world.fx.confetti({ x: (Math.random() - 0.5) * 3, y: 4.2, z: -4 - Math.random() * 5 }, 4, 130));
+    }
     const mode = this.mode;
     this.net?.send({ t: 'bye' });
     this.at(1.6, () =>
@@ -1247,14 +1240,8 @@ export class Game {
 
   private stepPitchHold(dt: number): void {
     if (this.phase !== 'impulso') return;
-    const def = PITCH_BY_ID[this.selected];
     if (this.keyPull) this.pull = Math.min(1, this.pull + dt * 1.25);
-    const t = this.clipTimes(this.clipName, def);
-    const p = this.world.pitcher;
-    if (p) {
-      const target = t.set + (t.peak - t.set) * this.pull;
-      p.clipTime += (target - p.clipTime) * Math.min(1, dt * 10);
-    }
+    if (this.envio) this.world.pitcher?.pitch.halar(this.envio, this.pull);
     // El aro va y viene; con mas brazo va mas rapido.
     const period = 1.05 - 0.5 * this.pull;
     this.ring += (this.ringDir * dt) / period;
@@ -1275,7 +1262,7 @@ export class Game {
     const demo = this.phase === 'menu';
     if (!sim || (this.phase !== 'vivo' && this.phase !== 'menu' && this.phase !== 'muestra')) {
       w.syncPlay(null, 0, dt);
-      if (this.batterWaiting()) this.syncWaitingBat(dt);
+      if (this.phase === 'espera' && this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control)) w.reticles.setPci(this.pci.x, this.pci.y, false, 0);
       return;
     }
     const bc = this.teams[this.batTeam].control;
@@ -1349,36 +1336,6 @@ export class Game {
     }
   }
 
-  private batterWaiting(): boolean {
-    return this.phase === 'espera' || this.phase === 'apunta' || this.phase === 'impulso' || this.phase === 'muestra' || this.phase === 'menu';
-  }
-
-  private waitT = 0;
-
-  /** Mientras no hay jugada, el palo sigue la postura de espera con su meneo. */
-  private syncWaitingBat(dt: number): void {
-    const w = this.world;
-    if (!w.batter) return;
-    this.waitT += dt;
-    if (this.phase === 'muestra') {
-      w.batter.releaseBat();
-      // El palo se queda en la mano de abajo.
-      const p = w.batter.palmPoint('L', this.tmpV);
-      const q = w.batter.bones['LeftHand']?.getWorldQuaternion(new THREE.Quaternion());
-      const dir = new THREE.Vector3(0.25, 0.9, 0.2).normalize();
-      if (q) dir.set(0, 0, 1).applyQuaternion(q).multiplyScalar(-1).add(new THREE.Vector3(0, 0.6, 0)).normalize();
-      w.palo.set({ x: p.x - dir.x * 0.08, y: p.y - dir.y * 0.08, z: p.z - dir.z * 0.08 }, dir);
-      return;
-    }
-    // stancePose de la simulacion, sin simulacion.
-    const pose = stanceNow(this.waitT);
-    w.palo.set(pose.knob, pose.dir);
-    w.batter.holdBat(w.palo.knob, w.palo.dir, 1);
-    if (this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control) && this.phase === 'espera') {
-      w.reticles.setPci(this.pci.x, this.pci.y, false, 0);
-    }
-  }
-
   // --------------------------------------------- guardar entre recargas
 
   snapshot(): unknown {
@@ -1400,8 +1357,4 @@ export class Game {
 
 function simDone(sim: PlaySim): boolean {
   return sim.phase === 'listo';
-}
-
-function stanceNow(t: number): { knob: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } } {
-  return stancePose(FIELD.batterRoot, t);
 }

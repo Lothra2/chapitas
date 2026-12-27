@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_goldo",
+ "entry": {
+  "file": "voz_pitch_goldo_narrador_1.mp3",
+  "duration": 1.211,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_goldo_narrador_1.mp3"
+  ],
+  "durations": [
+   1.211
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡El Goldo!",
+  "event": "pitch_goldo"
+ }
+}

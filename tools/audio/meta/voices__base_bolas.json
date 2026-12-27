@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "base_bolas",
+ "entry": {
+  "file": "voz_base_bolas_narrador_1.mp3",
+  "duration": 1.424,
+  "gain": 1.0,
+  "variants": [
+   "voz_base_bolas_narrador_1.mp3",
+   "voz_base_bolas_pana2_2.mp3"
+  ],
+  "durations": [
+   1.424,
+   1.175
+  ],
+  "speakers": [
+   "narrador",
+   "pana2"
+  ],
+  "speaker": "narrador",
+  "text": "¡Base por bolas!",
+  "event": "base_bolas"
+ }
+}

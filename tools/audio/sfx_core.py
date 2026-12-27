@@ -16,6 +16,9 @@ from lib.dsp import (SR, rng, secs, modal, strike, white, pink, bp, hp, lp, reso
 from lib.phys import (cap_modes, cap_tick, stick_modes, crate_knock, crate_modes, bounce_times, wobble_times,
                       whoosh, place, STICK_F)
 from lib.registry import seed_of
+from functools import partial
+
+strike = partial(strike, taper=0.008)     # SFX: never end a still-ringing buffer on a step
 
 
 # ---------------------------------------------------------------------------

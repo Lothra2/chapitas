@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "batazo",
+ "entry": {
+  "file": "voz_batazo_pana3_1.mp3",
+  "duration": 1.852,
+  "gain": 1.0,
+  "variants": [
+   "voz_batazo_pana3_1.mp3",
+   "voz_batazo_pana2_2.mp3"
+  ],
+  "durations": [
+   1.852,
+   1.531
+  ],
+  "speakers": [
+   "pana3",
+   "pana2"
+  ],
+  "speaker": "pana3",
+  "text": "¡Qué clase de batazo!",
+  "event": "batazo"
+ }
+}

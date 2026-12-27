@@ -1,0 +1,14 @@
+{
+ "category": "music",
+ "key": "sting_hit",
+ "entry": {
+  "file": "sting_hit.mp3",
+  "duration": 1.56982,
+  "gain": 0.9,
+  "bpm": 112,
+  "key": "F major",
+  "lufs": -13.2,
+  "truePeak": -1.6,
+  "momentaryMaxLufs": -11.5
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_mango",
+ "entry": {
+  "file": "voz_pitch_mango_narrador_1.mp3",
+  "duration": 1.288,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_mango_narrador_1.mp3"
+  ],
+  "durations": [
+   1.288
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡Mango Bajito!",
+  "event": "pitch_mango"
+ }
+}

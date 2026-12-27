@@ -13,6 +13,7 @@
    "end": 64.25
   },
   "lufs": -15.5,
-  "truePeak": -2.0
+  "truePeak": -2.0,
+  "lp500Lufs": -16.5
  }
 }

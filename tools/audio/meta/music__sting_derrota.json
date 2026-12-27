@@ -1,0 +1,14 @@
+{
+ "category": "music",
+ "key": "sting_derrota",
+ "entry": {
+  "file": "sting_derrota.mp3",
+  "duration": 5.06635,
+  "gain": 0.9,
+  "bpm": 80,
+  "key": "D minor",
+  "lufs": -14.2,
+  "truePeak": -2.0,
+  "momentaryMaxLufs": -11.0
+ }
+}

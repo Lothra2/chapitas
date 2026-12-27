@@ -1,0 +1,15 @@
+{
+ "category": "music",
+ "key": "sting_playball",
+ "entry": {
+  "file": "sting_playball.mp3",
+  "duration": 4.10658,
+  "gain": 0.9,
+  "bpm": 100,
+  "key": "D minor",
+  "lufs": -15.0,
+  "truePeak": -1.4,
+  "momentaryMaxLufs": -11.7,
+  "cue": 2.4
+ }
+}

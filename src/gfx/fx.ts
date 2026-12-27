@@ -1,42 +1,14 @@
-// Lo que se mueve en el aire: la estela de la chapa, el polvo, las chispas del
-// golpe y las motas que flotan a contraluz. Todo en un par de mallas que se
-// rehacen por cuadro, para no pagar una llamada de dibujo por particula.
+// Lo que se mueve en el aire: la estela de la chapa, el barrido del palo, el
+// polvo, las chispas y el papelillo. Las particulas viven en la tarjeta grafica
+// (particles.ts); aqui se decide cuantas, de que color y hacia donde.
 
 import * as THREE from 'three/webgpu';
 import { attribute, texture, uv, vec4 } from 'three/tsl';
+import { Particles, Kind } from './particles';
+import type { Air } from './air';
+import { cameraMotionOnly } from './motion';
 
 type Node = any;
-
-function softDot(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(0.4, 'rgba(255,255,255,0.5)');
-  gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-interface P {
-  p: THREE.Vector3;
-  v: THREE.Vector3;
-  life: number;
-  max: number;
-  size: number;
-  grow: number;
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-  drag: number;
-  grav: number;
-  add: boolean;
-}
 
 class QuadBatch {
   readonly mesh: THREE.Mesh;
@@ -65,6 +37,7 @@ class QuadBatch {
     (mat as any).colorNode = vec4(c.rgb.mul(t.rgb), c.a.mul(t.a));
     if (additive) mat.blending = THREE.AdditiveBlending;
     mat.fog = !additive;
+    cameraMotionOnly(mat);
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = additive ? 12 : 10;
@@ -125,31 +98,36 @@ class QuadBatch {
   }
 }
 
+const PAPELILLO: [number, number, number][] = [
+  [0.9, 0.72, 0.05],
+  [0.05, 0.12, 0.5],
+  [0.75, 0.05, 0.05],
+  [0.92, 0.9, 0.85],
+  [0.05, 0.42, 0.2],
+];
+
 export class Fx {
   readonly group = new THREE.Group();
-  private soft: QuadBatch;
-  private glow: QuadBatch;
+  readonly gpu: Particles;
   private ribbon: QuadBatch;
-  private ps: P[] = [];
   private trail: THREE.Vector3[] = [];
   private trailColor = new THREE.Color(1, 0.9, 0.6);
   private trailOn = false;
   private trailFade = 0;
-  private motes: { p: THREE.Vector3; ph: number; s: number }[] = [];
+  /** Barrido del palo: pares (cerca de la mano, punta) de los ultimos instantes. */
+  private sweep: { a: THREE.Vector3; b: THREE.Vector3; t: number }[] = [];
   private time = 0;
   /** Marca en el piso donde va a caer la chapa. */
   readonly marker: THREE.Mesh;
   private markerMat: THREE.MeshBasicNodeMaterial;
 
-  constructor(private amount: number) {
-    const dot = softDot();
+  constructor(private amount: number, air: Air, sun: THREE.DirectionalLight) {
     const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     white.needsUpdate = true;
     white.colorSpace = THREE.SRGBColorSpace;
-    this.soft = new QuadBatch(220, false, dot);
-    this.glow = new QuadBatch(200, true, dot);
-    this.ribbon = new QuadBatch(90, true, white);
-    this.group.add(this.soft.mesh, this.glow.mesh, this.ribbon.mesh);
+    this.gpu = new Particles(air, sun, amount);
+    this.ribbon = new QuadBatch(150, true, white);
+    this.group.add(this.gpu.group, this.ribbon.mesh);
     this.group.name = 'fx';
 
     const c = document.createElement('canvas');
@@ -165,6 +143,7 @@ export class Fx {
     mt.colorSpace = THREE.SRGBColorSpace;
     this.markerMat = new THREE.MeshBasicNodeMaterial({ map: mt, transparent: true, depthWrite: false, color: 0xffd34d, opacity: 0 });
     this.markerMat.fog = false;
+    cameraMotionOnly(this.markerMat);
     this.markerMat.polygonOffset = true;
     this.markerMat.polygonOffsetFactor = -6;
     this.marker = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), this.markerMat);
@@ -172,78 +151,97 @@ export class Fx {
     this.marker.visible = false;
     this.marker.renderOrder = 6;
     this.group.add(this.marker);
-
-    // Motas a contraluz alrededor de la zona de juego.
-    const n = Math.round(70 * amount);
-    for (let i = 0; i < n; i++) {
-      this.motes.push({
-        p: new THREE.Vector3((Math.random() - 0.5) * 7, 0.3 + Math.random() * 3.6, 5 - Math.random() * 24),
-        ph: Math.random() * 20,
-        s: 0.006 + Math.random() * 0.012,
-      });
-    }
   }
 
-  private spawn(p: Partial<P> & { p: THREE.Vector3; v: THREE.Vector3 }): void {
-    if (this.ps.length > 380) this.ps.shift();
-    this.ps.push({ life: 0, max: 1, size: 0.05, grow: 0, r: 1, g: 1, b: 1, a: 1, drag: 1, grav: 0, add: false, ...p } as P);
+  private count(n: number): number {
+    return Math.max(1, Math.round(n * Math.min(1.5, this.amount)));
   }
 
   /** Polvo del asfalto cuando la chapa pica o alguien frena. */
   dust(at: { x: number; y: number; z: number }, strength = 1): void {
-    const n = Math.round((5 + strength * 7) * this.amount);
+    const n = this.count(9 + strength * 14);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const s = (0.3 + Math.random() * 0.9) * strength;
-      this.spawn({
-        p: new THREE.Vector3(at.x, at.y + 0.02, at.z),
-        v: new THREE.Vector3(Math.cos(a) * s, 0.25 + Math.random() * 0.7 * strength, Math.sin(a) * s),
-        max: 0.7 + Math.random() * 0.7,
-        size: 0.035 + Math.random() * 0.05,
-        grow: 0.22,
-        r: 0.72, g: 0.62, b: 0.5, a: 0.34,
-        drag: 2.6,
-        grav: -0.2,
+      const s = (0.5 + Math.random() * 1.8) * strength;
+      this.gpu.spawn({
+        kind: Kind.Polvo, x: at.x, y: at.y + 0.02, z: at.z,
+        vx: Math.cos(a) * s, vy: 0.3 + Math.random() * 1.1 * strength, vz: Math.sin(a) * s,
+        life: 0.7 + Math.random() * 1.1, size: 0.04 + Math.random() * 0.06, grow: 2.4,
+        drag: 3.2, grav: -0.12, r: 0.55, g: 0.47, b: 0.38, a: 0.3 + Math.random() * 0.2, spin: (Math.random() - 0.5) * 1.6,
+      });
+    }
+    // Piedritas que saltan.
+    for (let i = 0; i < this.count(4 * strength); i++) {
+      const a = Math.random() * Math.PI * 2;
+      this.gpu.spawn({
+        kind: Kind.Papel, x: at.x, y: at.y + 0.02, z: at.z,
+        vx: Math.cos(a) * 0.9, vy: 1 + Math.random() * 1.6, vz: Math.sin(a) * 0.9,
+        life: 0.5 + Math.random() * 0.3, size: 0.004 + Math.random() * 0.004, drag: 0.4, grav: 9.8,
+        r: 0.2, g: 0.18, b: 0.16, a: 1, spin: 20,
       });
     }
   }
 
   /** Chispazo del palo contra la chapa. */
   spark(at: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, quality: number): void {
-    const n = Math.round((10 + quality * 26) * this.amount);
+    const n = this.count(16 + quality * 46);
+    const d = Math.hypot(dir.x, dir.y, dir.z) || 1;
     for (let i = 0; i < n; i++) {
-      const v = new THREE.Vector3(dir.x + (Math.random() - 0.5) * 1.3, dir.y + (Math.random() - 0.5) * 1.3, dir.z + (Math.random() - 0.5) * 1.3)
-        .normalize()
-        .multiplyScalar(2 + Math.random() * 7 * (0.5 + quality));
-      this.spawn({
-        p: new THREE.Vector3(at.x, at.y, at.z),
-        v,
-        max: 0.16 + Math.random() * 0.3,
-        size: 0.012 + Math.random() * 0.02,
-        r: 1.0, g: 0.78, b: 0.35, a: 1.6,
-        drag: 3.5,
-        grav: 5,
-        add: true,
+      const sp = 2.5 + Math.random() * 9 * (0.5 + quality);
+      this.gpu.spawn({
+        kind: Kind.Chispa, x: at.x, y: at.y, z: at.z,
+        vx: (dir.x / d + (Math.random() - 0.5) * 1.5) * sp, vy: (dir.y / d + (Math.random() - 0.3) * 1.5) * sp, vz: (dir.z / d + (Math.random() - 0.5) * 1.5) * sp,
+        life: 0.16 + Math.random() * 0.42, size: 0.0035 + Math.random() * 0.004, drag: 3.2, grav: 7,
+        r: 1, g: 0.85, b: 0.6, a: 0.8 + quality * 0.7,
       });
     }
-    this.spawn({ p: new THREE.Vector3(at.x, at.y, at.z), v: new THREE.Vector3(), max: 0.12, size: 0.16 + quality * 0.3, grow: 2.5, r: 1, g: 0.9, b: 0.65, a: 1.4, add: true });
+    // Astillas del palo.
+    for (let i = 0; i < this.count(3 + quality * 8); i++) {
+      this.gpu.spawn({
+        kind: Kind.Papel, x: at.x, y: at.y, z: at.z,
+        vx: (Math.random() - 0.5) * 3, vy: 0.6 + Math.random() * 2.4, vz: (Math.random() - 0.7) * 3,
+        life: 0.8 + Math.random() * 0.5, size: 0.004 + Math.random() * 0.007, drag: 1.4, grav: 8, r: 0.62, g: 0.42, b: 0.2, a: 1, spin: 26,
+      });
+    }
+    this.gpu.spawn({ kind: Kind.Destello, x: at.x, y: at.y, z: at.z, life: 0.16, size: 0.14 + quality * 0.34, grow: 2, r: 1, g: 0.86, b: 0.6, a: 0.7 + quality * 0.8 });
   }
 
-  /** Golpe contra la gavera o una pared: un anillo de polvo fino. */
-  puff(at: { x: number; y: number; z: number }, color: [number, number, number] = [0.9, 0.86, 0.78], strength = 1): void {
-    const n = Math.round(9 * this.amount * strength);
+  /** Golpe contra la gavera o una pared: polvo fino del color de lo golpeado. */
+  puff(at: { x: number; y: number; z: number }, color: [number, number, number] = [0.6, 0.56, 0.5], strength = 1): void {
+    const n = this.count(12 * strength);
     for (let i = 0; i < n; i++) {
-      this.spawn({
-        p: new THREE.Vector3(at.x, at.y, at.z),
-        v: new THREE.Vector3((Math.random() - 0.5) * 1.6, (Math.random() - 0.2) * 1.3, (Math.random() - 0.5) * 1.6),
-        max: 0.4 + Math.random() * 0.4,
-        size: 0.03 + Math.random() * 0.03,
-        grow: 0.3,
-        r: color[0], g: color[1], b: color[2], a: 0.4,
-        drag: 3,
-        grav: 0.6,
+      this.gpu.spawn({
+        kind: Kind.Polvo, x: at.x, y: at.y, z: at.z,
+        vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.2) * 1.5, vz: (Math.random() - 0.5) * 2,
+        life: 0.4 + Math.random() * 0.6, size: 0.025 + Math.random() * 0.04, grow: 2.6, drag: 3.6, grav: 0.3,
+        r: color[0] * 0.7, g: color[1] * 0.7, b: color[2] * 0.7, a: 0.34, spin: (Math.random() - 0.5) * 2,
       });
     }
+  }
+
+  /** Papelillo del jonron: sale de las azoteas y cae despacio sobre la calle. */
+  confetti(at: { x: number; y: number; z: number }, spread = 3, n = 150): void {
+    const k = this.count(n);
+    for (let i = 0; i < k; i++) {
+      const c = PAPELILLO[i % PAPELILLO.length];
+      this.gpu.spawn({
+        kind: Kind.Papel,
+        x: at.x + (Math.random() - 0.5) * spread, y: at.y + Math.random() * 0.8, z: at.z + (Math.random() - 0.5) * spread,
+        vx: (Math.random() - 0.5) * 2.4, vy: 1.2 + Math.random() * 3.4, vz: (Math.random() - 0.5) * 2.4,
+        life: 3.6 + Math.random() * 2.6, size: 0.011 + Math.random() * 0.008, drag: 2.1, grav: 2.4,
+        r: c[0], g: c[1], b: c[2], a: 1, spin: 5 + Math.random() * 9,
+      });
+    }
+  }
+
+  /** Un instante del palo en pleno swing: deja el barrido que ve el ojo. */
+  batSweep(knob: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, len: number): void {
+    this.sweep.push({
+      a: new THREE.Vector3(knob.x + dir.x * len * 0.4, knob.y + dir.y * len * 0.4, knob.z + dir.z * len * 0.4),
+      b: new THREE.Vector3(knob.x + dir.x * len, knob.y + dir.y * len, knob.z + dir.z * len),
+      t: this.time,
+    });
+    if (this.sweep.length > 40) this.sweep.shift();
   }
 
   trailStart(color: number): void {
@@ -275,47 +273,10 @@ export class Fx {
     this.markerMat.opacity = alpha;
   }
 
-  update(dt: number, cam: THREE.Camera, sunDir: THREE.Vector3): void {
+  update(dt: number, wallDt: number, cam: THREE.Camera): void {
     this.time += dt;
-    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
-    this.soft.begin();
-    this.glow.begin();
-    for (let i = this.ps.length - 1; i >= 0; i--) {
-      const p = this.ps[i];
-      p.life += dt;
-      if (p.life >= p.max) {
-        this.ps.splice(i, 1);
-        continue;
-      }
-      const k = Math.exp(-p.drag * dt);
-      p.v.multiplyScalar(k);
-      p.v.y -= p.grav * dt;
-      p.p.addScaledVector(p.v, dt);
-      if (p.p.y < 0.01) {
-        p.p.y = 0.01;
-        p.v.y = Math.abs(p.v.y) * 0.3;
-      }
-      const t = p.life / p.max;
-      const a = p.a * (1 - t) * Math.min(1, t * 12);
-      const s = p.size * (1 + p.grow * p.life * 4);
-      (p.add ? this.glow : this.soft).quad(p.p, right, up, s, p.r, p.g, p.b, a);
-    }
-    // Motas: derivan despacio y brillan mas cuando quedan entre la camara y el sol.
+    this.gpu.update(dt, wallDt);
     const cp = cam.position;
-    const tmp = new THREE.Vector3();
-    for (const m of this.motes) {
-      m.ph += dt;
-      tmp.set(m.p.x + Math.sin(m.ph * 0.31) * 0.25, m.p.y + Math.sin(m.ph * 0.23 + 1) * 0.18, m.p.z + Math.cos(m.ph * 0.19) * 0.25);
-      const to = tmp.clone().sub(cp);
-      const d = to.length();
-      if (d < 0.6) continue;
-      const back = Math.max(0, to.normalize().dot(sunDir));
-      const a = (0.1 + Math.pow(back, 4) * 0.9) * Math.min(1, 6 / d) * (0.6 + 0.4 * Math.sin(m.ph * 2.3));
-      this.glow.quad(tmp, right, up, m.s, 1.0, 0.82, 0.55, a * 0.5);
-    }
-    this.soft.end();
-    this.glow.end();
 
     // Estela: cinta que mira a la camara.
     this.ribbon.begin();
@@ -344,6 +305,15 @@ export class Fx {
         prevR = R;
         prevA = a;
       }
+    }
+    // Barrido del palo: mas denso en la punta y se apaga en centesimas.
+    while (this.sweep.length && this.time - this.sweep[0].t > 0.07) this.sweep.shift();
+    for (let i = 1; i < this.sweep.length; i++) {
+      const o = this.sweep[i - 1];
+      const q = this.sweep[i];
+      const a0 = Math.pow(1 - (this.time - o.t) / 0.07, 2) * 0.16;
+      const a1 = Math.pow(1 - (this.time - q.t) / 0.07, 2) * 0.16;
+      this.ribbon.strip(o.a, o.b, q.b, q.a, 0.95, 0.78, 0.5, Math.max(0, a0), Math.max(0, a1));
     }
     this.ribbon.end();
     if (this.marker.visible) this.marker.rotation.z += dt * 1.4;

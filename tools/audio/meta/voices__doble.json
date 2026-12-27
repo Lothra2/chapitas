@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "doble",
+ "entry": {
+  "file": "voz_doble_narrador_1.mp3",
+  "duration": 0.692,
+  "gain": 1.0,
+  "variants": [
+   "voz_doble_narrador_1.mp3",
+   "voz_doble_pana1_2.mp3"
+  ],
+  "durations": [
+   0.692,
+   0.84
+  ],
+  "speakers": [
+   "narrador",
+   "pana1"
+  ],
+  "speaker": "narrador",
+  "text": "¡Doble!",
+  "event": "doble"
+ }
+}

@@ -99,7 +99,8 @@ def cmd_compare(names):
         sc = RR.setup_scene(res=(405, 720), samples=12)
         T = clip['quats'].shape[0]
         vid = meta['source_id']
-        frames = pick_frames(T, meta, 12)
+        ok = np.nonzero(np.isfinite(clip['src_times']))[0]          # the part of the clip that follows the video
+        frames = [f for f in pick_frames(int(ok[-1]) + 1, meta, 12) if np.isfinite(clip['src_times'][f])]
         tiles, labels = [], []
         tmp = os.path.join(C.WORK, 'tmp_render.jpg')
         for fi in frames:
@@ -200,6 +201,13 @@ def cmd_faces(names):
     for name in names:
         rig = open_char(name)
         sc = RR.setup_scene(res=(320, 384), samples=24, ground=False)
+        hl = bpy.data.lights.new('PrevHead', 'SUN'); hl.energy = 1.6
+        try:
+            hl.use_shadow = False
+        except Exception:
+            pass
+        ho = bpy.data.objects.new('PrevHead', hl); sc.collection.objects.link(ho)
+        ho.rotation_euler = (math.radians(84), 0, math.radians(8))
         el = rig.data.bones['LeftEye'].head_local; er = rig.data.bones['RightEye'].head_local
         c = (el + er) / 2
         tests = [('neutral', {})] + [(m, {m: 1.0}) for m in MORPH_NAMES] + MIXES
@@ -314,7 +322,7 @@ def add_props(rig):
         return
     mat = bpy.data.materials.new('PrevStick'); mat.use_nodes = True
     mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.75, 0.6, 0.35, 1)
-    # stick: 1.15 m long, knob 0.10 m below the bottom (left) hand centre
+    # stick: 1.15 m long, knob 0.06 m below the centre of the left fist, sticking out on the thumb side
     me = bpy.data.meshes.new('PrevStick')
     bm_ = __import__('bmesh').new()
     __import__('bmesh').ops.create_cone(bm_, cap_ends=True, segments=10, radius1=0.012, radius2=0.012, depth=1.15)
@@ -322,8 +330,8 @@ def add_props(rig):
     me.materials.append(mat)
     ob = bpy.data.objects.new('PrevStick', me)
     bpy.context.scene.collection.objects.link(ob)
-    s = sk['stick_left']
-    place_in_bone(ob, rig, 'LeftHand', s['point'], s['axis'], along=1.15 / 2 - 0.10)
+    s = sk['LeftHand']
+    place_in_bone(ob, rig, 'LeftHand', s['stick_point'], s['stick_axis'], along=1.15 / 2 - 0.06)
     me2 = bpy.data.meshes.new('PrevCap')
     bm_ = __import__('bmesh').new()
     __import__('bmesh').ops.create_cone(bm_, cap_ends=True, segments=12, radius1=0.0135, radius2=0.0135, depth=0.006)
@@ -334,8 +342,8 @@ def add_props(rig):
     me2.materials.append(m2)
     ob2 = bpy.data.objects.new('PrevCap', me2)
     bpy.context.scene.collection.objects.link(ob2)
-    s = sk['pinch_right']
-    place_in_bone(ob2, rig, 'RightHand', s['point'], s.get('normal', [0, 1, 0]), along=0.0)
+    s = sk['RightHand']
+    place_in_bone(ob2, rig, 'RightHand', s['pinch_point'], s['palm_normal'], along=0.0)
 
 
 def place_in_bone(ob, rig, bone, point, axis, along=0.0):
@@ -365,7 +373,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith('-')]
     cmd = args[0] if args else 'validate'
     rest = args[1:]
-    all_clips = [os.path.splitext(os.path.basename(f))[0] for f in sorted(glob.glob(os.path.join(C.WORK, 'clips', '*.npz')))]
+    all_clips = [os.path.splitext(os.path.basename(f))[0] for f in sorted(glob.glob(os.path.join(C.WORK, 'clips', '[!_]*.npz')))]
     if cmd == 'compare':
         cmd_compare(rest or all_clips)
     elif cmd == 'sheet':

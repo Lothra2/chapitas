@@ -93,6 +93,68 @@ def back_quad(mb, hi, mat, col=(1, 1, 1), part=(0, 0, 1, 1), t_extra=0.0, uv_loc
     mb.mat = old
 
 
+def fquad(mb, p0, p1, p2, p3, toward, **kw):
+    """Quad whose front side faces the point 'toward' (p0 -> p1 stays the u direction)."""
+    p = [np.asarray(q, float) for q in (p0, p1, p2, p3)]
+    n = np.cross(p[1] - p[0], p[3] - p[0])
+    if n @ (np.asarray(toward, float) - p[0]) < 0:
+        p = [p[1], p[0], p[3], p[2]]
+        for k in ("st", "uv"):
+            if kw.get(k) is not None:
+                v = kw[k]; kw[k] = [v[1], v[0], v[3], v[2]]
+    return mb.quad(*p, **kw)
+
+
+def room(mb, hi, depth=2.2, mu=(0.6, 0.6), mt=0.3, wall=("bloque", (0.8, 0.78, 0.76)), floor=("concreto", (0.6, 0.58, 0.55)),
+         ceil=("concreto", (0.62, 0.6, 0.58)), dens=0.35, back=None):
+    """Dim room behind an opening: floor, ceiling, side walls and back wall, lightmapped at reduced density.
+    The darkness comes from the bake (little sky reaches it), not from a black material.
+    Returns dict with the bounds in wall coordinates and fl(u, t) -> (chart, st) for props that borrow the floor lighting."""
+    P, u0, v0, w, h, dp, ch, st = _hole(hi)
+    W, HF = hi.get("lim", (1e9, 1e9))
+    ul = hi.get("ulim", (0.14, W - 0.14))
+    ua, ub = max(u0 - mu[0], ul[0]), min(u0 + w + mu[1], ul[1])
+    va, vb = 0.02 if v0 > 0.05 else v0, min(v0 + h + mt, HF - 0.06)
+    t0, t1 = -(dp + (0.012 if v0 > 0.05 else 0.0)), -(dp + depth)
+    c = P((ua + ub) / 2, (va + vb) / 2, (t0 + t1) / 2)
+    old = (mb.mat, mb.col.copy(), mb.dens)
+    mb.set(dens=old[2] * dens)
+
+    def q(a, b, c_, d, mc, st_=None):
+        mb.set(mat=mc[0], col=mc[1])
+        return fquad(mb, a, b, c_, d, c, uvs=matlib.uvs(mc[0]), st=st_)
+    D = t0 - t1
+    chf = q(P(ua, va, t0), P(ub, va, t0), P(ub, va, t1), P(ua, va, t1), floor, [[0, 0], [ub - ua, 0], [ub - ua, D], [0, D]])
+    q(P(ua, vb, t0), P(ub, vb, t0), P(ub, vb, t1), P(ua, vb, t1), ceil)
+    q(P(ua, va, t1), P(ua, va, t0), P(ua, vb, t0), P(ua, vb, t1), wall)
+    q(P(ub, va, t0), P(ub, va, t1), P(ub, vb, t1), P(ub, vb, t0), wall)
+    chb = q(P(ua, va, t1), P(ub, va, t1), P(ub, vb, t1), P(ua, vb, t1), back or wall, [[0, 0], [ub - ua, 0], [ub - ua, vb - va], [0, vb - va]])
+    mb.set(mat=old[0], col=old[1], dens=old[2])
+    return dict(P=P, ua=ua, ub=ub, va=va, vb=vb, t0=t0, t1=t1, c=c, fl=lambda u, t: (chf, (u - ua, t0 - t)), bk=lambda u, v: (chb, (u - ua, v - va)))
+
+
+def ball(mb, c, r, n=8, m=5, col=None):
+    """Small UV sphere (no lightmap unless the builder state says otherwise; used for bulbs)."""
+    c = np.asarray(c, float)
+    P = [c + (0, 0, -r)]
+    for i in range(1, m):
+        th = -np.pi / 2 + np.pi * i / m
+        for j in range(n):
+            ph = 2 * np.pi * j / n
+            P.append(c + r * np.array([math.cos(th) * math.cos(ph), math.cos(th) * math.sin(ph), math.sin(th)]))
+    P.append(c + (0, 0, r))
+    T = []
+    for j in range(n):
+        T.append([0, 1 + (j + 1) % n, 1 + j])
+        T.append([len(P) - 1, 1 + (m - 2) * n + j, 1 + (m - 2) * n + (j + 1) % n])
+    for i in range(m - 2):
+        for j in range(n):
+            a_ = 1 + i * n + j; b_ = 1 + i * n + (j + 1) % n; c_ = b_ + n; d_ = a_ + n
+            T += [[a_, b_, c_], [a_, c_, d_]]
+    k = len(P)
+    mb.g().add(mb._xf(P), np.zeros((k, 2)), mb.col if col is None else col, None, np.zeros((k, 2)), T, False)
+
+
 # =================================================================================================
 # grilles
 # =================================================================================================
@@ -149,6 +211,7 @@ def reja(mb, hi, style, col, rng, lod=0):
 # =================================================================================================
 # windows / doors / shutters / balconies
 # =================================================================================================
+ROOMC = [(0.78, 0.72, 0.58), (0.62, 0.74, 0.70), (0.80, 0.66, 0.60), (0.74, 0.76, 0.66), (0.82, 0.80, 0.74)]
 CURTAINS = [(0.80, 0.78, 0.70), (0.78, 0.55, 0.55), (0.82, 0.74, 0.42), (0.50, 0.62, 0.74), (0.72, 0.70, 0.66), (0.55, 0.70, 0.52)]
 
 
@@ -185,7 +248,7 @@ def window(mb, hi, ex, rng, lod=0, meta=None, M=None):
                                         color=[0.45, 0.6, 1.0] if kind == "tv" else [1.0, 0.6, 0.28], intensity=1.0 if kind == "tv" else 0.8, distance=4.0,
                                         note="glow of a %s behind a window; emissive material '%s'" % ("TV" if kind == "tv" else "lamp", "luz_tv" if kind == "tv" else "luz_interior")))
     else:
-        back_quad(mb, hi, "interior")
+        room(mb, hi, depth=2.0 + 0.4 * rng.random(), wall=("friso", ROOMC[int(rng.random() * len(ROOMC))]), floor=("concreto", (0.55, 0.5, 0.46)), ceil=("friso", (0.8, 0.8, 0.78)))
     mb.set(mat="hierro")
     if kind != "open" and lod == 0:
         R(P(u0 + w / 2, v0, tb), P(u0 + w / 2, v0 + h, tb))
@@ -416,7 +479,7 @@ def tank(mb, c, r=0.55, h=1.15, col=(0.03, 0.12, 0.42), n=14):
     c = np.asarray(c, float)
     old = (mb.mat, mb.col.copy(), mb.dens)
     mb.set(mat="bloque", col=(1, 1, 1), dens=old[2] * 0.6)
-    mb.obox(c + V(0, 0, 0.1), (r * 0.9, r * 0.9, 0.1), faces="xXyY", one_chart=True, uvs=matlib.uvs("bloque"))
+    mb.obox(c + V(0, 0, 0.1), (r * 0.9, r * 0.9, 0.1), faces="xXyYZ", one_chart=True, uvs=matlib.uvs("bloque"))
     mb.set(mat="plastico", col=col)
     z = c[2] + 0.2
     ch = mb.new_chart(name="tanque")
@@ -453,7 +516,7 @@ def dish(mb, c, az, rng):
         j = (i + 1) % n
         T += [[0, 1 + i, 1 + j], [1 + i, 1 + n + i, 1 + n + j], [1 + i, 1 + n + j, 1 + j]]
     T2 = T + [[a, c2, b] for a, b, c2 in T]
-    mb.g().add(mb._xf(np.concatenate([Pn, Pn - d * 0.004])), np.zeros((2 * len(Pn), 2)), mb.col, None, np.zeros((2 * len(Pn), 2)),
+    mb.g().add(mb._xf(np.concatenate([Pn, Pn + d * 0.004])), np.zeros((2 * len(Pn), 2)), mb.col, None, np.zeros((2 * len(Pn), 2)),
                T + [[a + len(Pn), c2 + len(Pn), b + len(Pn)] for a, b, c2 in T], False)
     mb.set(mat="galvanizado", col=(1, 1, 1))
     lnb = ctr + d * 0.42 - ey * 0.30

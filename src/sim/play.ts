@@ -16,6 +16,7 @@ import {
 import { Chapa, cloneChapa, stepAir, stepWorld, Impact, newChapa } from './chapa';
 import { Launch, PitchCall, RELEASE, solveLaunch } from './pitches';
 import { BatPose, Contact, SwingInput, SwingPlan, batPose, planSwing, stancePose, swingDone, tryContact } from './swing';
+import type { Estilo } from './bateo';
 import { Rng, mixSeed } from './rng';
 
 export type Phase = 'impulso' | 'vuelo' | 'en_juego' | 'listo';
@@ -106,7 +107,8 @@ export interface FielderSetup {
 
 export function defaultFielders(skill: number): FielderSetup[] {
   return [
-    { home: v3(0, 0, FIELD.rubberZ), skill, isPitcher: true },
+    // Despues de tirar queda parado un paso adelante de la raya.
+    { home: v3(-0.05, 0, FIELD.rubberZ + 1.3), skill, isPitcher: true },
     { home: v3(-1.5, 0, -15.5), skill },
     { home: v3(1.55, 0, -22.5), skill },
     { home: v3(-0.4, 0, -30.5), skill },
@@ -126,6 +128,8 @@ export interface PlayConfig {
   /** Punto de salida de la chapa, si viene de la animacion capturada. */
   release?: V3;
   batterRoot?: V3;
+  /** De quien es el swing: cambia el recorrido del palo. */
+  estilo?: Estilo;
 }
 
 interface PathSample {
@@ -230,7 +234,7 @@ export class PlaySim {
 
   private startSwing(input: SwingInput): void {
     const t0 = input.tick * DT;
-    const plan = planSwing(input, t0, this.cfg.batR, this.batterRoot);
+    const plan = planSwing(input, t0, this.cfg.batR, this.batterRoot, this.cfg.estilo);
     // Perdon de tiempo: el swing se estira o se apura un poco hacia el contacto ideal.
     const ideal = this.tRelease + this.launch.tToPlate;
     const err = ideal - (t0 + plan.T);
@@ -244,7 +248,7 @@ export class PlaySim {
   batPoseNow(alpha = 0): BatPose {
     const t = (this.tick + alpha) * DT;
     if (this.swing) return batPose(this.swing, t);
-    return stancePose(this.batterRoot, t);
+    return stancePose(this.batterRoot, t, this.cfg.estilo);
   }
 
   step(): void {

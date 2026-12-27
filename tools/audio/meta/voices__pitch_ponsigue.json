@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_ponsigue",
+ "entry": {
+  "file": "voz_pitch_ponsigue_narrador_1.mp3",
+  "duration": 1.158,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_ponsigue_narrador_1.mp3"
+  ],
+  "durations": [
+   1.158
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡Ponsigué!",
+  "event": "pitch_ponsigue"
+ }
+}

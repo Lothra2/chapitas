@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "mio",
+ "entry": {
+  "file": "voz_mio_pana2_1.mp3",
+  "duration": 0.982,
+  "gain": 1.0,
+  "variants": [
+   "voz_mio_pana2_1.mp3",
+   "voz_mio_pana3_2.mp3"
+  ],
+  "durations": [
+   0.982,
+   1.056
+  ],
+  "speakers": [
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana2",
+  "text": "¡Mío, mío!",
+  "event": "mio"
+ }
+}

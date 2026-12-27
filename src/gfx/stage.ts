@@ -3,24 +3,11 @@
 // no estan, arma una calle de respaldo para que el juego siempre abra.
 
 import * as THREE from 'three/webgpu';
-import {
-  fog,
-  positionWorld,
-  positionView,
-  cameraPosition,
-  vec3,
-  float,
-  uniform,
-  mix,
-  exp,
-  max,
-  dot,
-  normalize,
-  smoothstep,
-} from 'three/tsl';
+import { vec3, uniform } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Gfx } from './renderer';
+import { Air } from './air';
 import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson } from './lighting';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
 import { V3, v3 } from '../sim/vec';
@@ -174,7 +161,7 @@ async function buildBaked(
   const geom = stageFromJson(json);
   const { spots, landmarks } = readLandmarks(json);
   const sun = setupSun(gfx, sunDir, sunColor, sunIntensity);
-  setupAir(gfx, sunDir, sunColor, baked ? 1 : 0.8);
+  setupAir(gfx, sun, sunDir, sunColor, sunIntensity, skyAverage(env));
   addSunDisc(gfx, sunDir, sunColor);
   for (const l of json.lights ?? []) {
     const p = l.p ?? l.pos ?? l.position;
@@ -183,7 +170,8 @@ async function buildBaked(
     pl.position.set(p[0], p[1], p[2]);
     group.add(pl);
   }
-  const exposure = json.exposure_hint ?? 1;
+  // La exposicion del horneado solo vale con sus mapas de luz puestos.
+  const exposure = baked ? (json.exposure_hint ?? 1) : 0.95;
   gfx.setExposure(exposure);
   onProgress?.(1);
   return {
@@ -298,18 +286,42 @@ function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity
   return sun;
 }
 
-/** Paso 9: aire. Bruma con altura que se tine de naranja hacia el sol. */
-function setupAir(gfx: Gfx, sunDir: THREE.Vector3, sunColor: THREE.Color, amount: number): void {
-  const sd = vec3(sunDir.x, sunDir.y, sunDir.z);
-  const dist: Node = positionView.z.negate();
-  const dens: Node = float(0.0075 * amount).mul(exp(positionWorld.y.max(0).mul(-0.035)));
-  const f: Node = float(1).sub(exp(dist.mul(dens).negate()));
-  const viewDir: Node = normalize(positionWorld.sub(cameraPosition));
-  const toSun: Node = max(dot(viewDir, sd), 0);
-  const warm = vec3(sunColor.r, sunColor.g * 0.86, sunColor.b * 0.62).mul(1.9);
-  const cool = vec3(0.5, 0.6, 0.78).mul(0.8);
-  const col: Node = mix(cool, warm, toSun.pow(3).mul(0.85).add(smoothstep(0.9, 1.0, toSun).mul(0.15)));
-  gfx.scene.fogNode = fog(col, f.clamp(0, 0.9));
+/** Paso 9: aire. Dispersion de la luz por canal, con el sol y el cielo de esta calle. */
+function setupAir(gfx: Gfx, sun: THREE.DirectionalLight, sunDir: THREE.Vector3, sunColor: THREE.Color, sunIntensity: number, sky: THREE.Color): Air {
+  const air = new Air(sunDir, sunColor, sunIntensity, sky);
+  air.marched.value = gfx.tier.post && gfx.tier.volSteps > 0 ? 1 : 0;
+  gfx.air = air;
+  gfx.sun = sun;
+  gfx.scene.fogNode = air.fogNode();
+  return air;
+}
+
+/** Color medio del cielo hacia el horizonte, para la luz que el aire recibe de todos lados. */
+function skyAverage(env: THREE.Texture | null): THREE.Color {
+  const def = new THREE.Color(0.32, 0.38, 0.5);
+  const img = env?.image as { data?: ArrayLike<number>; width: number; height: number } | undefined;
+  if (!img?.data || !img.width) return def;
+  const half = env!.type === THREE.HalfFloatType;
+  const rd = (i: number) => (half ? THREE.DataUtils.fromHalfFloat(img.data![i]) : img.data![i]);
+  const ch = Math.round(img.data.length / (img.width * img.height));
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let w = 0;
+  const y0 = Math.floor(img.height * 0.22);
+  const y1 = Math.floor(img.height * 0.49);
+  for (let y = y0; y < y1; y += 4) {
+    const wy = Math.sin(((y + 0.5) / img.height) * Math.PI);
+    for (let x = 0; x < img.width; x += 8) {
+      const i = (y * img.width + x) * ch;
+      // Tope para que el sol y las nubes encendidas no manden.
+      r += Math.min(2.5, rd(i)) * wy;
+      g += Math.min(2.5, rd(i + 1)) * wy;
+      b += Math.min(2.5, rd(i + 2)) * wy;
+      w += wy;
+    }
+  }
+  return w > 0 ? new THREE.Color(r / w, g / w, b / w) : def;
 }
 
 function addSunDisc(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color): void {
@@ -457,7 +469,7 @@ function buildFallback(gfx: Gfx): StageInfo {
 
   const probes = new ProbeGrid(new THREE.Color(0.3, 0.34, 0.44));
   const sun = setupSun(gfx, sunDir, sunColor, 4);
-  setupAir(gfx, sunDir, sunColor, 0.8);
+  setupAir(gfx, sun, sunDir, sunColor, 4, new THREE.Color(0.32, 0.38, 0.5));
   addSunDisc(gfx, sunDir, sunColor);
   gfx.setExposure(0.9);
   const spots: Spot[] = [

@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "atrapada",
+ "entry": {
+  "file": "voz_atrapada_pana1_1.mp3",
+  "duration": 0.945,
+  "gain": 1.0,
+  "variants": [
+   "voz_atrapada_pana1_1.mp3",
+   "voz_atrapada_pana3_2.mp3"
+  ],
+  "durations": [
+   0.945,
+   1.011
+  ],
+  "speakers": [
+   "pana1",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡La agarró!",
+  "event": "atrapada"
+ }
+}

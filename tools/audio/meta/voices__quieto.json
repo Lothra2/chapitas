@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "quieto",
+ "entry": {
+  "file": "voz_quieto_narrador_1.mp3",
+  "duration": 0.665,
+  "gain": 1.0,
+  "variants": [
+   "voz_quieto_narrador_1.mp3",
+   "voz_quieto_pana2_2.mp3"
+  ],
+  "durations": [
+   0.665,
+   0.537
+  ],
+  "speakers": [
+   "narrador",
+   "pana2"
+  ],
+  "speaker": "narrador",
+  "text": "¡Quieto!",
+  "event": "quieto"
+ }
+}

@@ -26,13 +26,21 @@ import {
   unpackRGBToNormal,
   sample,
   builtinAOContext,
+  uv,
+  length,
+  Fn,
+  rtt,
+  getViewPosition,
+  interleavedGradientNoise,
+  screenCoordinate,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
-import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { Tier } from '../core/settings';
+import { trackCamera } from './motion';
+import { Air, sunVolume, lensBlur, lensAt, motionTiles, motionResolve } from './air';
 
 type Node = any;
 
@@ -51,6 +59,11 @@ export interface TierSpec {
   dof: boolean;
   ao: boolean;
   traa: boolean;
+  /** Desenfoque de movimiento por velocidad. */
+  motion: boolean;
+  /** Luz volumetrica: pasos por rayo y escala. 0 pasos la apaga. */
+  volSteps: number;
+  volScale: number;
   grain: boolean;
   /** Cuantos personajes de publico y detalle. */
   crowd: number;
@@ -61,19 +74,19 @@ export interface TierSpec {
 export const TIERS: Record<Tier, TierSpec> = {
   bajo: {
     id: 'bajo', label: 'Bajo', maxDpr: 1, maxMp: 0.75, shadow: [1024, 1024], shadowSoft: false, msaa: 0,
-    post: false, bloom: false, dof: false, ao: false, traa: false, grain: false, crowd: 0, anisotropy: 2, particles: 0.3,
+    post: false, bloom: false, dof: false, ao: false, traa: false, motion: false, volSteps: 0, volScale: 0.33, grain: false, crowd: 0, anisotropy: 2, particles: 0.3,
   },
   medio: {
     id: 'medio', label: 'Medio', maxDpr: 1.5, maxMp: 1.5, shadow: [1024, 2048], shadowSoft: true, msaa: 4,
-    post: true, bloom: true, dof: false, ao: false, traa: false, grain: true, crowd: 2, anisotropy: 4, particles: 0.6,
+    post: true, bloom: true, dof: false, ao: false, traa: false, motion: false, volSteps: 12, volScale: 0.33, grain: true, crowd: 2, anisotropy: 4, particles: 0.6,
   },
   alto: {
-    id: 'alto', label: 'Alto', maxDpr: 2, maxMp: 2.6, shadow: [2048, 4096], shadowSoft: true, msaa: 4,
-    post: true, bloom: true, dof: true, ao: false, traa: false, grain: true, crowd: 4, anisotropy: 8, particles: 1,
+    id: 'alto', label: 'Alto', maxDpr: 2.4, maxMp: 2.1, shadow: [2048, 4096], shadowSoft: true, msaa: 4,
+    post: true, bloom: true, dof: true, ao: false, traa: false, motion: true, volSteps: 18, volScale: 0.5, grain: true, crowd: 4, anisotropy: 8, particles: 1,
   },
   ultra: {
     id: 'ultra', label: 'Ultra', maxDpr: 2, maxMp: 4.2, shadow: [4096, 4096], shadowSoft: true, msaa: 0,
-    post: true, bloom: true, dof: true, ao: true, traa: true, grain: true, crowd: 6, anisotropy: 16, particles: 1.4,
+    post: true, bloom: true, dof: true, ao: true, traa: true, motion: true, volSteps: 32, volScale: 0.5, grain: true, crowd: 6, anisotropy: 16, particles: 1.4,
   },
 };
 
@@ -114,6 +127,8 @@ export interface PostControls {
   bloomStrength: { value: number };
   /** Destello blanco de pantalla (contacto, jonron). */
   flash: { value: number };
+  /** Obturador: 1 = todo el recorrido entre dos cuadros. */
+  shutter: { value: number };
 }
 
 export class Gfx {
@@ -132,7 +147,11 @@ export class Gfx {
     saturation: uniform(1.06) as any,
     bloomStrength: uniform(0.32) as any,
     flash: uniform(0) as any,
+    shutter: uniform(0.8) as any,
   };
+  /** Aire y sol del escenario; los pone el cargador de la calle. */
+  air: Air | null = null;
+  sun: THREE.DirectionalLight | null = null;
   private w = 1280;
   private h = 720;
   /** Escala dinamica de resolucion, 0.55..1. */
@@ -194,7 +213,7 @@ export class Gfx {
     r.toneMappingExposure = this.exposure;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = this.tier.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
     this.scene.add(this.camera);
   }
 
@@ -236,14 +255,16 @@ export class Gfx {
 
     const scenePass: Node = pass(scene, camera, t.msaa > 0 && !t.traa ? { samples: t.msaa } : undefined);
     let hdr: Node;
+    let vel: Node = null;
 
     if (t.traa || t.ao) {
       // Pasada previa: normales, velocidad y profundidad para oclusion y suavizado temporal.
       const pre: Node = pass(scene, camera, { type: THREE.UnsignedByteType });
+      pre.transparent = false; // el polvo no tiene normales ni tapa la luz
       pre.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
       const preNormal = sample((uvn: Node) => unpackRGBToNormal(pre.getTextureNode().sample(uvn)));
       const preDepth = pre.getTextureNode('depth');
-      const preVel = pre.getTextureNode('velocity');
+      vel = pre.getTextureNode('velocity');
       const vt = pre.getTexture('velocity');
       vt.type = THREE.HalfFloatType;
       vt.format = THREE.RGFormat;
@@ -255,20 +276,48 @@ export class Gfx {
         aoPass.samples.value = 12;
         scenePass.contextNode = builtinAOContext(aoPass.getTextureNode().sample(screenUV).r);
       }
-      hdr = t.traa ? traa(scenePass, preDepth, preVel, camera) : scenePass.getTextureNode('output');
+      hdr = t.traa ? (traa(scenePass, preDepth, vel, camera) as Node).getTextureNode() : scenePass.getTextureNode('output');
     } else {
+      if (t.motion) {
+        scenePass.setMRT(mrt({ output, velocity }));
+        const vt = scenePass.getTexture('velocity');
+        vt.type = THREE.HalfFloatType;
+        vt.format = THREE.RGFormat;
+        vel = scenePass.getTextureNode('velocity');
+      }
       hdr = scenePass.getTextureNode('output');
     }
 
-    if (t.dof) {
-      const viewZ = scenePass.getViewZNode();
-      hdr = dof(hdr, viewZ, post.focus as Node, post.focusRange as Node, post.bokeh as Node);
-    }
+    // Las funciones de abajo se arman tarde: la imagen base queda fija en una constante.
+    const src: Node = hdr;
+    // Distancia real a la camara de cualquier punto de la pantalla.
+    const depth: Node = scenePass.getTextureNode('depth');
+    const projInv: Node = uniform(camera.projectionMatrixInverse);
+    const distAt = (uvn: Node): Node => length(getViewPosition(uvn, depth.sample(uvn).r, projInv));
+
+    const vol = this.air && this.sun && t.volSteps > 0 ? sunVolume(depth, camera, this.sun, this.air, { steps: t.volSteps, scale: t.volScale }) : null;
+    const lens = t.dof ? lensBlur(src, distAt, { focus: post.focus, range: post.focusRange, bokeh: post.bokeh }, t.traa ? 40 : 26) : null;
+    const tiles = t.motion && vel ? motionTiles(vel, 24) : null;
+
+    // Una sola pasada a resolucion completa junta movimiento, lente y rayos de sol.
+    const joined: Node = Fn(() => {
+      const uvn: Node = uv();
+      const c: Node = (tiles ? motionResolve(src, vel, tiles, distAt, post.shutter as Node, t.traa ? 15 : 11) : src.sample(uvn)).toVar();
+      const rgb: Node = c.rgb.toVar();
+      if (lens) {
+        const l: Node = lensAt(lens, uvn).toVar();
+        rgb.assign(mix(rgb, l.rgb, smoothstep(0.02, 0.6, l.a)));
+      }
+      if (vol) rgb.addAssign(vol.at(uvn, distAt(uvn).min(900)));
+      return vec4(rgb, 1);
+    })();
     if (t.bloom) {
-      const b: Node = bloom(hdr, 0.32, 0.55, 1.15);
+      const full: Node = rtt(joined, null, null, { type: THREE.HalfFloatType, depthBuffer: false } as any);
+      full.name = 'junta';
+      const b: Node = bloom(full, 0.32, 0.6, 1.0);
       b.strength = post.bloomStrength;
-      hdr = hdr.add(b);
-    }
+      hdr = full.add(b);
+    } else hdr = joined;
 
     // Del rango alto al de pantalla: curva de tono y sRGB.
     let ldr: Node = renderOutput(hdr);
@@ -281,6 +330,7 @@ export class Gfx {
   /** Dibuja un cuadro y ajusta la resolucion si el equipo no da. */
   render(frameMs: number): void {
     if (this.dynamicRes && !this.info.software) this.adapt(frameMs);
+    trackCamera(this.camera);
     if (this.pipeline) this.pipeline.render();
     else this.renderer.render(this.scene, this.camera);
   }
@@ -340,8 +390,10 @@ function grade(c: Node, post: PostControls, grain: boolean): Node {
   const vig = smoothstep(0.3, 0.95, d).mul((post.vignette as Node).add(fx.mul(0.4)));
   rgb = rgb.mul(float(1).sub(vig));
   if (grain) {
-    const n = fract(sin(dot(screenUV.add(fract(time)), vec2(12.9898, 78.233))).mul(43758.5453));
-    rgb = rgb.add(n.sub(0.5).mul(0.028));
+    // Grano fino, mas visible en los medios que en las luces.
+    const n: Node = interleavedGradientNoise(screenCoordinate.xy.add(fract(time.mul(7.13)).mul(311).floor().mul(5.588)));
+    const n2: Node = fract(sin(dot(screenUV.add(fract(time)), vec2(12.9898, 78.233))).mul(43758.5453));
+    rgb = rgb.add(n.add(n2).sub(1).mul(0.02).mul(float(1).sub(lum.mul(0.6))));
   }
   rgb = mix(rgb, vec3(1.0, 0.97, 0.9), (post.flash as Node).clamp(0, 1));
   return vec4(rgb, c.a);

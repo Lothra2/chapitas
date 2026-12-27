@@ -1,0 +1,251 @@
+"""Texture painting helpers for the characters: skin tone and variation, painted hair fade / stubble,
+inner mouth, roughness map and the procedural eye texture.  Everything is driven by a position map
+(3D position of the surface per texel, rasterised through the mesh UVs), so regions are smooth
+functions of the anatomy rather than hand-painted UV masks."""
+import numpy as np
+
+
+def raster(uv, loop_vert, polys, attrs, size):
+    """Gouraud-rasterise per-vertex attributes (nv,k) into UV space. uv: per-loop (n,2); polys: list of
+    (loop_start, loop_total). Returns (size,size,k) float32 and a coverage mask. Image row 0 = v 1."""
+    out = np.zeros((size, size, attrs.shape[1]), np.float32)
+    cov = np.zeros((size, size), bool)
+    px = np.empty_like(uv)
+    px[:, 0] = uv[:, 0] * size
+    px[:, 1] = (1.0 - uv[:, 1]) * size
+    attrs = attrs.astype(np.float32)
+    for ls, n in polys:
+        for k in range(1, n - 1):
+            ia, ib, ic = ls, ls + k, ls + k + 1
+            a, b, c = px[ia], px[ib], px[ic]
+            x0 = max(int(min(a[0], b[0], c[0])) - 1, 0); x1 = min(int(max(a[0], b[0], c[0])) + 1, size - 1)
+            y0 = max(int(min(a[1], b[1], c[1])) - 1, 0); y1 = min(int(max(a[1], b[1], c[1])) + 1, size - 1)
+            if x1 < x0 or y1 < y0:
+                continue
+            den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(den) < 1e-9:
+                continue
+            X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            w0 = ((b[1] - c[1]) * (X - c[0]) + (c[0] - b[0]) * (Y - c[1])) / den
+            w1 = ((c[1] - a[1]) * (X - c[0]) + (a[0] - c[0]) * (Y - c[1])) / den
+            w2 = 1.0 - w0 - w1
+            m = (w0 >= -0.05) & (w1 >= -0.05) & (w2 >= -0.05)
+            if not m.any():
+                continue
+            val = w0[..., None] * attrs[loop_vert[ia]] + w1[..., None] * attrs[loop_vert[ib]] + w2[..., None] * attrs[loop_vert[ic]]
+            out[y0:y1 + 1, x0:x1 + 1][m] = val[m]
+            cov[y0:y1 + 1, x0:x1 + 1][m] = True
+    return out, cov
+
+
+def sstep(x, lo, hi):
+    t = np.clip((x - lo) / (hi - lo), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def bleed(mask, cov, it=6):
+    """Extend mask values a few texels beyond the covered area (hides UV seams under filtering)."""
+    import cv2
+    m = np.where(cov, mask, 0).astype(np.float32)
+    c = cov.copy()
+    k = np.ones((3, 3), np.uint8)
+    for _ in range(it):
+        d = cv2.dilate(m, k)
+        cd = cv2.dilate(c.astype(np.uint8), k) > 0
+        m = np.where(c, m, d)
+        c = cd
+    return m
+
+
+def up(mask, size):
+    import cv2
+    return cv2.resize(mask.astype(np.float32), (size, size), interpolation=cv2.INTER_LINEAR)
+
+
+def srgb(c):
+    return np.array(c, np.float32) / 255.0
+
+
+def paint_skin(rgb, P, cov, A, info, spec):
+    """rgb: (S,S,3) source skin texture (sRGB 0..1).  P: position map (s,s,3) in Blender space (x left, -y front, z up),
+    A: attribute map (s,s,3) = lips, scalp, ears vertex-group weights.  info: landmarks.  Returns (rgb, roughness)."""
+    import cv2
+    S = rgb.shape[0]
+    paint = spec.get('paint', {})
+    x = np.abs(P[..., 0]); xs = P[..., 0]; y = P[..., 1]; z = P[..., 2]
+    eye = info['eye']; lip_top = info['lip_top']; lip_bot = info['lip_bot']; lip_w = info['lip_w']; lip_front = info['lip_front']
+    hc_y = eye[1] + 0.085
+    front = hc_y - y
+    head = cov & (z > eye[2] - 0.22)
+    lips = A[..., 0]; scalp = A[..., 1]; ears = A[..., 2]
+    rng = np.random.default_rng(11)
+
+    # ---- global tone: match the median skin colour to the target
+    cu = up(cov.astype(np.float32), S) > 0.5
+    med = np.median(rgb[cu & (up(lips, S) < 0.1)], axis=0)
+    target = srgb(spec['skin_rgb'])
+    out = rgb * (target / np.maximum(med, 1e-3))
+    # soften the painted contrast of the source a little towards the target (less "plastic orange")
+    out = out * 0.85 + target * 0.15
+
+    def apply(mask, fn):
+        nonlocal out
+        m = np.clip(up(bleed(mask, cov), S), 0, 1)[..., None]
+        out = out * (1 - m) + fn(out) * m
+
+    # ---- redder cheeks, nose, ears; knuckles/knees/elbows darker
+    cheek = np.exp(-(((x - 0.047) / 0.024) ** 2 + ((z - (eye[2] - 0.052)) / 0.022) ** 2)) * sstep(front, 0.03, 0.07) * head
+    nose = np.exp(-((x / 0.017) ** 2 + ((z - info['nose_z']) / 0.016) ** 2)) * sstep(front, 0.09, 0.115) * head
+    red = np.clip(cheek * 0.45 + nose * 0.45 + ears * 0.5, 0, 1)
+    apply(red, lambda c: c * np.array([1.07, 0.86, 0.84], np.float32))
+    dark = np.zeros_like(z)
+    for cx, cy_, cz, r in info['dark_blobs']:
+        dark += np.exp(-(((xs - cx) ** 2 + (y - cy_) ** 2 + (z - cz) ** 2) / r ** 2))
+        dark += np.exp(-(((xs + cx) ** 2 + (y - cy_) ** 2 + (z - cz) ** 2) / r ** 2))
+    apply(np.clip(dark, 0, 1) * cov, lambda c: c * np.array([0.84, 0.80, 0.78], np.float32))
+    # under-eye / eye socket a touch darker for depth
+    sock = np.exp(-(((x - eye[0]) / 0.022) ** 2 + ((z - (eye[2] - 0.004)) / 0.012) ** 2)) * sstep(front, 0.05, 0.08) * head
+    apply(sock * 0.5, lambda c: c * np.array([0.86, 0.80, 0.80], np.float32))
+
+    # ---- lips closer to the skin tone
+    lipcol = srgb(spec['lip_rgb']) if spec.get('lip_rgb') is not None else target * np.array([1.0, 0.80, 0.79], np.float32)
+    apply(sstep(lips, 0.2, 0.8) * 0.75, lambda c: c * 0.25 + lipcol * 0.75 * (c.mean(axis=2, keepdims=True) / max(float(target.mean()), 1e-3)) ** 0.5)
+
+    # ---- inner mouth: dark red (flag computed on the mesh: vertices inside the mouth cavity)
+    inner = (sstep(A[..., 3], 0.3, 0.7) if A.shape[2] > 3 else np.zeros_like(z)) * cov * (lips < 0.5)
+    apply(inner, lambda c: np.broadcast_to(np.array([0.36, 0.10, 0.09], np.float32), c.shape))
+
+    # ---- painted hair: scalp + lowered hairline with a broken edge; optional low fade
+    hair_col = np.array(paint.get('hair_color', (0.07, 0.06, 0.05)), np.float32)
+    amount = paint.get('scalp', 0.0)
+    if amount > 0:
+        hl = info['hairline_z'] - paint.get('hairline_drop', 0.015)
+        tp = paint.get('temples')          # (height of the recession, |x| of its centre, half width), metres
+        if tp:
+            hl = hl + tp[0] * np.exp(-((x - tp[1]) / tp[2]) ** 2)
+        band = sstep(z, hl - 0.014, hl + 0.010)
+        # the forehead band follows the temples: only where the surface faces up/forward above the brow
+        band = band * sstep(front, 0.0, 0.03) * sstep(z, eye[2] + 0.030, eye[2] + 0.044) * sstep(0.074 - x, 0.0, 0.012)
+        m = np.clip(np.maximum(sstep(scalp, 0.25, 0.75), band), 0, 1) * head
+        if tp:      # the recession also bites into the scalp group above the temples
+            m = m * (1 - sstep(front, 0.0, 0.03) * sstep(hl + 0.004 - z, 0.0, 0.012) * np.exp(-((x - tp[1]) / (tp[2] * 1.3)) ** 2))
+        if paint.get('fade', 0) > 0:
+            # low fade: thinner towards the ears and the nape
+            low = sstep(z, eye[2] - 0.045, eye[2] + 0.045)
+            m = m * (1 - paint['fade'] * (1 - low))
+        # the vertex mask has a sawtooth border (mesh triangles): round it off before breaking it up with noise
+        mb = bleed(m, cov, 14)
+        mb = np.where(cov, cv2.GaussianBlur(mb, (0, 0), 3.5), mb)
+        mu = up(bleed(mb, cov), S)
+        streak = rng.random((S, S // 8)).astype(np.float32)
+        streak = cv2.resize(streak, (S, S), interpolation=cv2.INTER_LINEAR)
+        fine = cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.7)
+        edge = sstep(mu + (streak - 0.5) * 0.35 + (fine - 0.5) * 0.25, 0.30, 0.62)
+        grain = 0.78 + 0.22 * sstep(fine, 0.35, 0.65)
+        mm = (edge * amount * grain)[..., None]
+        out = out * (1 - mm) + (hair_col * 0.85 + out * 0.15 * 0.5) * mm
+
+    # ---- beard: shadow + single hairs (dark, and a share of grey ones), densest on chin and upper lip
+    st = paint.get('stubble', 0.0)
+    if st > 0:
+        zone = paint.get('stubble_zones', {})      # relative density: lip, chin, jaw, cheek, neck
+        upper = lip_top + 0.014 + sstep(x, lip_w, lip_w + 0.05) * (0.036 + 0.02 * zone.get('cheek', 0.5))
+        low = lip_bot - 0.085 - 0.03 * zone.get('neck', 0.0)
+        m = sstep(upper - z, 0.0, 0.016) * sstep(z, low, low + 0.045) * sstep(front, 0.0, 0.03) * (1 - sstep(lips, 0.2, 0.6)) * head * (1 - inner)
+        if zone:
+            lipz = sstep(z, lip_top - 0.002, lip_top + 0.004) * sstep(lip_w + 0.012 - x, 0.0, 0.01)
+            chinz = sstep(lip_bot - 0.004 - z, 0.0, 0.012) * sstep(0.034 - x, 0.0, 0.02)
+            jawz = sstep(x, lip_w - 0.005, lip_w + 0.03)
+            dens = 0.75 + 0.0 * z
+            dens = dens * (1 - lipz) + zone.get('lip', 1.0) * lipz
+            dens = dens * (1 - chinz) + zone.get('chin', 1.0) * chinz
+            dens = dens * (1 - jawz) + zone.get('jaw', 0.8) * jawz
+            m = m * np.clip(dens, 0, 1.3)
+        mu = up(bleed(m, cov), S)
+        fine = cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.6)
+        mm = (mu * st * (0.75 + 0.25 * sstep(fine, 0.3, 0.7)))[..., None]
+        out = out * (1 - mm) + (out * 0.50 + hair_col * 0.22) * mm
+        hairs = paint.get('stubble_hairs', 0.0)
+        if hairs > 0:
+            d1 = sstep(cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.55), 0.60, 0.72)
+            mm = (np.clip(mu, 0, 1) * hairs * d1)[..., None]
+            out = out * (1 - mm) + hair_col * 1.1 * mm
+            grey = paint.get('stubble_grey', 0.0)
+            if grey > 0:
+                d2 = sstep(cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.55), 0.66 - 0.05 * grey, 0.76)
+                mm = (np.clip(mu, 0, 1) * min(1.0, hairs * 0.9) * grey * d2)[..., None]
+                out = out * (1 - mm) + np.array([0.74, 0.72, 0.69], np.float32) * mm
+    mo = paint.get('moustache', 0.0)
+    if mo > 0:
+        m = sstep(z, lip_top - 0.002, lip_top + 0.003) * sstep(lip_top + 0.017 - z, 0.0, 0.006) * sstep(lip_w + 0.012 - x, 0.0, 0.008) * sstep(front, 0.07, 0.09) * head * (1 - sstep(lips, 0.3, 0.7))
+        mu = up(bleed(m, cov), S)
+        fine = cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.6)
+        mm = (mu * mo * (0.8 + 0.2 * fine))[..., None]
+        out = out * (1 - mm) + (hair_col * 0.9 + out * 0.1) * mm
+
+    # ---- painted eyebrows: a band along the brow line measured on the eyebrow asset
+    br = paint.get('brows')
+    if br and info.get('brow'):
+        b = info['brow']
+        t = (x - b['x0']) / (b['x1'] - b['x0'])
+        tc = np.clip(t, 0, 1)
+        zl = np.polyval(b['poly'], np.clip(x, b['x0'], b['x1']))
+        z_in = np.polyval(b['poly'], b['x0']); z_out = np.polyval(b['poly'], b['x1'])
+        chord = z_in + (z_out - z_in) * tc
+        zc = chord + (zl - chord) * (1 - br.get('straight', 0.0)) + br.get('lift', 0.0) + br.get('tilt', 0.0) * (tc - 0.5)
+        h = br.get('thick', 0.006) * (1 - 0.62 * sstep(tc, 0.5, 1.0)) * (0.78 + 0.22 * sstep(tc, 0.0, 0.2))
+        m = sstep(h - np.abs(z - zc), -0.0012, 0.0012) * sstep(t, -0.05, 0.05) * sstep(1.05 - t, 0.0, 0.14) * sstep(front, 0.03, 0.06) * head
+        if 'ypoly' in b:       # only the brow ridge itself: the skin folded under it (upper lid) lies deeper
+            m = m * sstep(0.0045 - (y - np.polyval(b['ypoly'], np.clip(x, b['x0'], b['x1']))), 0.0, 0.002)
+        mb = bleed(m, cov, 6)
+        mu = up(mb, S)
+        strands = cv2.resize(rng.random((S // 3, S)).astype(np.float32), (S, S), interpolation=cv2.INTER_LINEAR)
+        fine = cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.6)
+        edge = sstep(mu + (strands - 0.5) * 0.45 + (fine - 0.5) * 0.3, 0.34, 0.66)
+        mm = (edge * br.get('density', 0.9) * (0.82 + 0.18 * fine))[..., None]
+        out = out * (1 - mm) + (hair_col * br.get('shade', 0.9) + out * 0.08) * mm
+
+    # ---- a mole (position measured on the reference: metres, signed x)
+    for mx, mz, mr in paint.get('moles', []):
+        m = np.exp(-(((xs - mx) ** 2 + (z - mz) ** 2) / mr ** 2) * 1.6) * sstep(front, 0.02, 0.05) * head
+        mm = np.clip(up(bleed(m, cov), S) * 1.5, 0, 0.85)[..., None]
+        out = out * (1 - mm) + np.array([0.20, 0.12, 0.09], np.float32) * mm
+
+    # ---- roughness: 0.62 base, shinier forehead / nose / cheekbones / lips
+    tz = np.exp(-((x / 0.05) ** 2 + ((z - (eye[2] + 0.04)) / 0.03) ** 2)) * sstep(front, 0.06, 0.1) * head
+    shiny = np.clip(tz + nose + cheek * 0.5 + sstep(lips, 0.3, 0.8), 0, 1)
+    rough = 0.63 - 0.18 * shiny
+    rough = np.where(cov, rough, 0.62)
+    return np.clip(out, 0, 1), bleed(rough, cov)
+
+
+def eye_texture(size, iris=(0.20, 0.115, 0.06)):
+    """Both eyeballs in the MakeHuman low-poly eye UV layout: off-white sclera, dark iris with limbal ring,
+    pupil and a baked wet highlight."""
+    v, u = np.mgrid[0:size, 0:size].astype(np.float32)
+    u = (u + 0.5) / size; v = 1.0 - (v + 0.5) / size
+    img = np.zeros((size, size, 3), np.float32)
+    img[:] = (0.80, 0.76, 0.73)
+    rng = np.random.default_rng(5)
+    for cu, cv_ in ((0.705, 0.705), (0.29, 0.29)):
+        du = u - cu; dv = v - cv_
+        r = np.sqrt(du * du + dv * dv)
+        ang = np.arctan2(dv, du)
+        m = r < 0.31
+        scl = np.array([0.945, 0.935, 0.915], np.float32) * (1 - 0.16 * sstep(r, 0.13, 0.27))[..., None]
+        scl[..., 1] *= (1 - 0.035 * sstep(r, 0.17, 0.28)); scl[..., 2] *= (1 - 0.05 * sstep(r, 0.17, 0.28))
+        R_I, R_P = 0.113, 0.043
+        fib = 0.5 + 0.5 * np.sin(ang * 37 + 3 * np.sin(ang * 5)) * np.sin(ang * 11 + 1.3)
+        t = np.clip(r / R_I, 0, 1)
+        ic = np.array(iris, np.float32)
+        col = ic * (0.75 + 0.75 * np.exp(-((t - 0.55) / 0.22) ** 2))[..., None] * (0.82 + 0.3 * fib)[..., None]
+        col = col * (1 - 0.72 * sstep(t, 0.80, 1.0))[..., None]                 # limbal ring
+        col = col * (1 - sstep(R_P * 1.12 - r, 0.0, R_P * 0.14))[..., None]     # pupil
+        a = sstep(R_I * 1.03 - r, 0.0, R_I * 0.07)[..., None]
+        eyec = scl * (1 - a) + col * a
+        # wet highlight (upper left of the pupil) + a faint lower reflection
+        h1 = np.exp(-(((du + 0.036) ** 2 + (dv - 0.045) ** 2) / 0.013 ** 2))
+        h2 = np.exp(-(((du - 0.030) ** 2 + (dv + 0.040) ** 2) / 0.020 ** 2)) * 0.22
+        eyec = eyec + (h1 + h2)[..., None] * (1.0 - eyec) * 0.95
+        img[m] = eyec[m]
+    return np.dstack([np.clip(img, 0, 1), np.ones((size, size), np.float32)])
