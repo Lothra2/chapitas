@@ -1,40 +1,35 @@
+import { readFileSync } from 'fs';
 import { describe, it, expect } from 'vitest';
 import { PlaySim, defaultFielders, Outcome } from '../src/sim/play';
-import { defaultStage, DT } from '../src/sim/field';
+import { DT, stageFromJson } from '../src/sim/field';
 import { newMatch, applyOutcome, batting, MatchState } from '../src/sim/rules';
 import { DIFFICULTY, cpuPitch, cpuSwing, Difficulty } from '../src/sim/ai';
 import { Rng } from '../src/sim/rng';
 import { planSwing, sweetSpeed } from '../src/sim/swing';
-import { PITCHES } from '../src/sim/pitches';
+import { planear } from '../src/sim/pitcheo';
+import { PITCH_BY_ID, strikeWindow } from '../src/sim/pitches';
 
-const stage = defaultStage();
+// La calle de verdad, la misma que se ve en el juego.
+const stage = stageFromJson(JSON.parse(readFileSync('public/assets/stage/lasminas/stage.json', 'utf8')));
+const BRAZOS = ['arriba', 'tres', 'bajo', 'lado'] as const;
+const BATES = ['jefe', 'chamo', 'goleo', 'gian'] as const;
 
 function playPitch(m: MatchState, d: Difficulty, rng: Rng, last?: string) {
   const call = cpuPitch(m, d, rng, last);
-  const sim = new PlaySim({ stage, call, fielders: defaultFielders(d.cpuFieldSkill), batR: d.cpuBatR, timingAssist: 0 });
+  const envio = planear(BRAZOS[m.inning % 4], PITCH_BY_ID[call.pitchId], call.seed);
+  const sim = new PlaySim({
+    stage, call, fielders: defaultFielders(d.cpuFieldSkill), batR: d.cpuBatR, timingAssist: 0,
+    tRelease: 0.2, release: envio.salida, estilo: BATES[m.order[batting(m)] % 4],
+  });
   const sw = cpuSwing(sim.launch, m, d, rng, sim.tRelease);
   if (sw) sim.queueSwing(sw);
   const o = sim.runToEnd();
   return { o, call, sim };
 }
 
-function playGame(seed: number, d: Difficulty, innings: 5 | 7 | 9 = 5) {
-  const rng = new Rng(seed);
-  const m = newMatch({ innings });
-  const tally: Record<string, number> = {};
-  let last: string | undefined;
-  let guard = 0;
-  const dist: number[] = [];
-  const ev: number[] = [];
-  while (!m.over && guard++ < 3000) {
-    const { o, call } = playPitch(m, d, rng, last);
-    last = call.pitchId;
-    const key = o.type === 'hit' ? `hit${o.bases}` : o.type;
-    tally[key] = (tally[key] ?? 0) + 1;
-    if (o.contact) { ev.push(o.contact.exitSpeed); if (o.type === 'hit' || o.type === 'jonron' || o.type.startsWith('out')) dist.push(o.metros ?? 0); }
-    applyOutcome(m, o);
-  }
-  return { m, tally, dist, ev, guard };
+function cuenta(tot: Record<string, number>, o: Outcome) {
+  const k = o.type === 'hit' ? `hit${o.bases}` : o.type;
+  tot[k] = (tot[k] ?? 0) + 1;
 }
 
 describe('swing', () => {
@@ -92,28 +87,84 @@ describe('jugada', () => {
 });
 
 describe('partido completo maquina contra maquina', () => {
+  // Rangos amplios: avisan si un cambio de fisica o de movimiento dana el juego.
+  const RANGO = { facil: [0.6, 5], normal: [2, 9], dificil: [2.5, 11] } as const;
   for (const id of ['facil', 'normal', 'dificil'] as const) {
-    it(`termina y da numeros de beisbol (${id})`, () => {
-      const total: Record<string, number> = {};
-      let runs = 0, games = 0, pitches = 0, hits = 0;
-      const dist: number[] = [];
-      const ev: number[] = [];
-      for (let g = 0; g < 14; g++) {
-        const r = playGame(1000 + g * 77, DIFFICULTY[id]);
-        expect(r.m.over).toBe(true);
-        games++;
-        runs += r.m.score[0] + r.m.score[1];
-        hits += r.m.hits[0] + r.m.hits[1];
-        pitches += r.m.pitches;
-        for (const k in r.tally) total[k] = (total[k] ?? 0) + r.tally[k];
-        dist.push(...r.dist); ev.push(...r.ev);
+    it(`da numeros de beisbol (${id})`, () => {
+      const d = DIFFICULTY[id];
+      const tot: Record<string, number> = {};
+      const J = 6;
+      let runs = 0, hits = 0, pitches = 0;
+      for (let g = 0; g < J; g++) {
+        const rng = new Rng(500 + g * 31);
+        const m = newMatch({ innings: 5 });
+        let last: string | undefined;
+        let guard = 0;
+        while (!m.over && guard++ < 2500) {
+          const { o, call } = playPitch(m, d, rng, last);
+          last = call.pitchId;
+          cuenta(tot, o);
+          applyOutcome(m, o);
+        }
+        expect(m.over).toBe(true);
+        runs += m.score[0] + m.score[1];
+        hits += m.hits[0] + m.hits[1];
+        pitches += m.pitches;
       }
-      const n = Object.values(total).reduce((a, b) => a + b, 0);
-      const pct = Object.entries(total).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${(100 * v / n).toFixed(1)}%`).join(', ');
-      dist.sort((a, b) => a - b); ev.sort((a, b) => a - b);
-      const q = (a: number[], f: number) => a.length ? a[Math.floor((a.length - 1) * f)].toFixed(0) : '-';
-      console.log(`[${id}] carreras/juego ${(runs / games).toFixed(1)} hits/juego ${(hits / games).toFixed(1)} pitcheos/juego ${(pitches / games).toFixed(0)}\n  ${pct}\n  metros p10/p50/p90/max ${q(dist, .1)}/${q(dist, .5)}/${q(dist, .9)}/${q(dist, 1)}  salida p50/p90 ${q(ev, .5)}/${q(ev, .9)} m/s`);
-    }, 120000);
+      const n = Object.values(tot).reduce((a, b) => a + b, 0);
+      console.log(`[${id}] por juego: carreras ${(runs / J).toFixed(1)} hits ${(hits / J).toFixed(1)} jonrones ${((tot.jonron ?? 0) / J).toFixed(1)} pitcheos ${(pitches / J).toFixed(0)}\n  ` +
+        Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${((100 * v) / n).toFixed(1)}%`).join(', '));
+      expect(runs / J).toBeGreaterThan(RANGO[id][0]);
+      expect(runs / J).toBeLessThan(RANGO[id][1]);
+      expect(tot.jonron ?? 0).toBeGreaterThan(0);
+    }, 60000);
+  }
+});
+
+describe('bateador humano simulado', () => {
+  // Pulso y ojo de una persona normal: ni regalado ni imposible.
+  const RANGO = { facil: [0.42, 0.72], normal: [0.24, 0.5], dificil: [0.12, 0.42] } as const;
+  const W = strikeWindow();
+  for (const id of ['facil', 'normal', 'dificil'] as const) {
+    it(`promedio de bateo creible (${id})`, () => {
+      const d = DIFFICULTY[id];
+      const rng = new Rng(9);
+      const tot: Record<string, number> = {};
+      let runs = 0, outs = 0, last: string | undefined;
+      const E = 20;
+      for (let e = 0; e < E; e++) {
+        const m = newMatch({ innings: 9 });
+        for (let i = 0; i < 90 && m.half === 0 && !m.over; i++) {
+          const call = cpuPitch(m, d, rng, last);
+          last = call.pitchId;
+          const envio = planear(BRAZOS[e % 4], PITCH_BY_ID[call.pitchId], call.seed);
+          const sim = new PlaySim({
+            stage, call, fielders: defaultFielders(d.cpuFieldSkill), batR: d.batR, timingAssist: d.timingAssist,
+            tRelease: 0.2, release: envio.salida,
+          });
+          const c = sim.launch.cross;
+          const fuera = Math.abs(c.x - W.cx) > W.hw + 0.03 || Math.abs(c.y - W.cy) > W.hh + 0.03;
+          if (rng.chance(fuera ? 0.36 : 0.8)) {
+            const power = rng.chance(0.4);
+            const y = c.y - 0.012;
+            const dx = rng.gauss() * 0.066 * (1 - d.aimAssist);
+            const dy = rng.gauss() * 0.055 * (1 - d.aimAssist);
+            const dt = rng.gauss() * 0.028 * (0.4 + 0.6 * d.slowmo);
+            sim.queueSwing({ tick: Math.max(1, sim.idealSwingTick(power) + Math.round(dt / DT)), aimX: c.x + dx, aimY: y + dy, power });
+          }
+          const o = sim.runToEnd();
+          cuenta(tot, o);
+          applyOutcome(m, o);
+        }
+        runs += m.score[0];
+        outs += 3;
+      }
+      const hits = (tot.hit1 ?? 0) + (tot.hit2 ?? 0) + (tot.hit3 ?? 0) + (tot.jonron ?? 0);
+      const avg = hits / (hits + outs);
+      console.log(`[${id}] promedio ${avg.toFixed(3)} carreras por inning ${(runs / E).toFixed(2)} jonrones por inning ${((tot.jonron ?? 0) / E).toFixed(2)}`);
+      expect(avg).toBeGreaterThan(RANGO[id][0]);
+      expect(avg).toBeLessThan(RANGO[id][1]);
+    }, 60000);
   }
 });
 

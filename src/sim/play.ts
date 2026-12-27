@@ -46,6 +46,8 @@ export interface Outcome {
   carro?: boolean;
   zapatos?: boolean;
   pared?: boolean;
+  /** Se quedo corta: no paso la primera raya. */
+  corta?: boolean;
   /** Metros desde el plato. */
   metros?: number;
   tick: number;
@@ -139,8 +141,12 @@ interface PathSample {
   touched: boolean;
 }
 
-const T_ROLIN_OUT = 1.75; // un rolin recogido en el cuadro antes de esto es out
+const T_ROLIN_OUT = 2.0; // un rolin recogido antes de esto y antes de la raya de doble es out
 const MAX_INPLAY = 9;
+/** El batazo perfecto se da un pelo antes del plato: ahi el palo la manda derecho. */
+export const ADELANTO = 0.008;
+/** Mas alla de esto ya esta detras de las casas. */
+const PERDIDA_X = FIELD.facadeX + 1.4;
 
 export class PlaySim {
   readonly cfg: PlayConfig;
@@ -152,6 +158,8 @@ export class PlaySim {
   chapa: Chapa;
   swing: SwingPlan | null = null;
   private queued: SwingInput | null = null;
+  /** El toque que arranco el swing: con el y con cfg se rehace la jugada identica. */
+  input: SwingInput | null = null;
   private whiffed = false;
   contact: Contact | null = null;
   outcome: Outcome | null = null;
@@ -215,7 +223,7 @@ export class PlaySim {
   /** Tick en que habria que arrancar un swing normal para llegar justo. */
   idealSwingTick(power = false): number {
     const T = power ? 0.17 : 0.15;
-    return Math.round((this.tRelease + this.launch.tToPlate - T) / DT);
+    return Math.round((this.tRelease + this.launch.tToPlate - ADELANTO - T) / DT);
   }
 
   /** Programa un swing (la IA o el otro jugador en linea). */
@@ -236,11 +244,12 @@ export class PlaySim {
     const t0 = input.tick * DT;
     const plan = planSwing(input, t0, this.cfg.batR, this.batterRoot, this.cfg.estilo);
     // Perdon de tiempo: el swing se estira o se apura un poco hacia el contacto ideal.
-    const ideal = this.tRelease + this.launch.tToPlate;
+    const ideal = this.tRelease + this.launch.tToPlate - ADELANTO;
     const err = ideal - (t0 + plan.T);
     const shift = clamp(err * this.cfg.timingAssist, -0.4 * plan.T, 0.45 * plan.T);
     plan.T += shift;
     this.swing = plan;
+    this.input = { ...input };
     this.queued = null;
     this.events.push({ tick: this.tick, type: 'swing' });
   }
@@ -426,8 +435,9 @@ export class PlaySim {
       const imp = stepWorld(c, h, this.cfg.stage, this.rngBounce, null);
       if (imp) this.onImpact(imp);
       if (this.outcome) continue;
-      // Jonron de aire: cruza la raya sin haber tocado nada.
-      if (wasAir && !this.touched && prevZ > FIELD.lines.jonron && c.p.z <= FIELD.lines.jonron && Math.abs(c.p.x) < FIELD.facadeX) {
+      // Jonron de aire: cruza la raya sin haber tocado nada, por la calle o por
+      // encima de los techos.
+      if (wasAir && !this.touched && prevZ > FIELD.lines.jonron && c.p.z <= FIELD.lines.jonron && isFair(c.p)) {
         this.finish('jonron', 4, { contact: this.contact!, where: { ...c.p } }, 2.6);
       }
       // Los zapatos del cable.
@@ -462,8 +472,9 @@ export class PlaySim {
       this.finish('foul', 0, { contact: this.contact!, where: imp.p }, 1.8);
       return;
     }
-    if (imp.roof) {
-      // Se embarco: detras de la raya de jonron la boto, antes es out.
+    if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > PERDIDA_X)) {
+      // Se embarco (en un techo o detras de las casas): despues de la raya de
+      // jonron la boto, antes es out.
       if (imp.p.z <= FIELD.lines.jonron) this.finish('jonron', 4, { contact: this.contact!, where: imp.p }, 2.4);
       else this.finish('out_techo', 0, { contact: this.contact!, where: imp.p }, 2.0);
       return;
@@ -537,7 +548,7 @@ export class PlaySim {
       return;
     }
     const tight = clamp01(runSpeed / f.speed);
-    const p = clamp(f.skill * (0.98 - 0.03 * Math.max(0, sp - 8)) - 0.28 * tight, 0.06, 0.97);
+    const p = clamp(f.skill * (1 - 0.018 * Math.max(0, sp - 8)) - 0.2 * tight, 0.08, 0.97);
     if (this.rngField.chance(p)) {
       c.mode = 'held';
       c.v = v3();
@@ -578,8 +589,13 @@ export class PlaySim {
       this.finish('foul', 0, { contact: this.contact!, where }, 1.2);
       return;
     }
-    const infield = where.z > FIELD.lines.hit;
-    if (infield && this.firstTouchGround && !this.wallTouched && since <= T_ROLIN_OUT) {
+    // Para ser hit tiene que pasar la primera raya. Y si es un rolin que alguien
+    // recoge rapido antes de la de doble, tambien es out.
+    if (where.z > FIELD.lines.hit) {
+      this.finish('out_rolin', 0, { contact: this.contact!, where, fielder: f.id, corta: since > 1.2 }, 1.5);
+      return;
+    }
+    if (where.z > FIELD.lines.doble && this.firstTouchGround && !this.wallTouched && since <= T_ROLIN_OUT) {
       this.finish('out_rolin', 0, { contact: this.contact!, where, fielder: f.id }, 1.5);
       return;
     }
@@ -591,6 +607,10 @@ export class PlaySim {
     const where = { ...c.p };
     if (this.firstTouchFair === false || !isFair(where)) {
       this.finish('foul', 0, { contact: this.contact!, where }, 1.0);
+      return;
+    }
+    if (where.z > FIELD.lines.hit) {
+      this.finish('out_rolin', 0, { contact: this.contact!, where, corta: true }, 1.2);
       return;
     }
     this.finish('hit', basesForZ(where.z), { contact: this.contact!, where, pared: this.wallTouched }, 1.2);

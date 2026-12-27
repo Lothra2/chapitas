@@ -50,7 +50,7 @@ export const FIELD = {
   /** Raiz del bateador derecho. Un palo de 1.15 m obliga a pararse lejos del plato,
    *  y un poco atras, para encontrar la chapa por delante del cuerpo. */
   batterRoot: v3(-1.055, 0, 0.5),
-  lines: { hit: -12, doble: -18, triple: -26, jonron: -34 },
+  lines: { hit: -12, doble: -20, triple: -28, jonron: -34 },
   streetHalf: 3.0,
   facadeX: 3.9,
   farZ: -58,

@@ -2,6 +2,7 @@
 // encima del lienzo. No guarda estado del juego: recibe datos y avisa toques.
 
 import { h, clear, tap, capSvg } from './dom';
+import { dibujo } from './recorrido';
 import type { Viewport } from '../core/viewport';
 import type { Settings, Tier } from '../core/settings';
 import type { MatchState } from '../sim/rules';
@@ -53,6 +54,7 @@ export class UI {
   private elTip!: HTMLElement;
   private elTiming!: HTMLElement;
   private timingTimer = 0;
+  private elRepe: HTMLElement | null = null;
   private elToast!: HTMLElement;
   private toastTimer = 0;
   private elDbg!: HTMLElement;
@@ -60,8 +62,11 @@ export class UI {
   private pad: HTMLElement | null = null;
   private padRingEl: HTMLElement | null = null;
   private padLabel: HTMLElement | null = null;
+  private cartas: HTMLElement | null = null;
   onPause: (() => void) | null = null;
   onAnyTap: (() => void) | null = null;
+  /** Que boton sono. */
+  onSound: ((name: string) => void) | null = null;
 
   constructor(root: HTMLElement, vp: Viewport) {
     this.root = root;
@@ -78,7 +83,15 @@ export class UI {
       const u = Math.min(s.h / 100, s.w / 178);
       vp.root.style.setProperty('--u', u.toFixed(3) + 'px');
     });
-    root.addEventListener('pointerdown', () => this.onAnyTap?.(), { capture: true });
+    root.addEventListener(
+      'pointerdown',
+      (e) => {
+        this.onAnyTap?.();
+        const b = (e.target as Element | null)?.closest?.('.btn, .opcion, .pausa');
+        if (b) this.onSound?.(b.classList.contains('opcion') ? 'ui_elegir' : b.classList.contains('sec') ? 'ui_atras' : 'ui_click');
+      },
+      { capture: true },
+    );
     // Nada de menu contextual ni zoom por gesto.
     root.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -548,6 +561,16 @@ export class UI {
     this.elTip.classList.add('on');
   }
 
+  /** Franjas y rotulo de la repeticion. */
+  repite(on: boolean): void {
+    this.elRepe?.remove();
+    this.elRepe = null;
+    this.lHud.classList.toggle('en-repe', on);
+    if (!on) return;
+    this.elRepe = h('div', { class: 'repe' }, h('i'), h('i'), h('b', null, 'Repetición'), h('small', null, 'toca para seguir'));
+    this.lTop.append(this.elRepe);
+  }
+
   timing(text: string, ms = 900): void {
     clearTimeout(this.timingTimer);
     this.elTiming.textContent = text;
@@ -631,8 +654,8 @@ export class UI {
       const el = h(
         'div',
         { class: 'carta' + (p.id === o.selected ? ' on' : '') + (p.cost > o.power ? ' no' : ''), role: 'button', style: { '--c': '#' + p.color.toString(16).padStart(6, '0') } as never },
-        h('div', null, h('b', null, p.name), h('p', null, p.blurb)),
-        h('div', { class: 'dato' }, h('span', null, Math.round(p.speed * 3.6) + ' km/h'), cost),
+        h('b', { class: p.name.length > 20 ? 'largo' : '' }, p.name),
+        h('div', { class: 'dato' }, h('span', { class: 'traza', html: dibujo(p, '#' + p.color.toString(16).padStart(6, '0')) }), h('span', { class: 'km' }, p.cost ? cost : '', String(Math.round(p.speed * 3.6)), p.cost ? '' : h('small', null, 'km/h'))),
       );
       el.style.setProperty('--c', '#' + p.color.toString(16).padStart(6, '0'));
       // Un toque sin arrastrar elige; arrastrar desplaza la fila.
@@ -704,15 +727,19 @@ export class UI {
     this.pad = pad;
     this.padRingEl = ring;
     this.padLabel = label;
+    this.cartas = cards;
     this.lCtl.append(zone, cards, pad);
     const on = els.get(o.selected);
-    if (on) requestAnimationFrame(() => on.scrollIntoView({ inline: 'center', block: 'nearest' }));
+    // Se centra a mano: scrollIntoView tambien arrastra a los contenedores de afuera.
+    if (on) requestAnimationFrame(() => (cards.scrollLeft = on.offsetLeft - (cards.clientWidth - on.offsetWidth) / 2));
   }
 
   /** Aro del boton de lanzar: 0..100 y un texto corto. */
   padState(p: number, text: string): void {
     if (this.padRingEl) this.padRingEl.style.setProperty('--p', p.toFixed(1));
     if (this.padLabel && this.padLabel.textContent !== text) this.padLabel.textContent = text;
+    // Ya escogiste: la mano se baja para que se vea el cuerpo lanzando.
+    this.cartas?.classList.toggle('fuera', text !== '');
   }
 
   // ----------------------------------------------------------------- bateo
@@ -731,6 +758,7 @@ export class UI {
     this.pad = null;
     this.padRingEl = null;
     this.padLabel = null;
+    this.cartas = null;
   }
 
   // ---------------------------------------------- dos en un mismo telefono
@@ -753,7 +781,7 @@ export class UI {
       }
     };
     for (const p of o.pitches) {
-      const el = h('div', { class: 'carta', role: 'button' }, h('b', null, p.name), h('div', { class: 'dato' }, h('span', null, Math.round(p.speed * 3.6) + ' km/h'), h('span', null, p.cost ? `${p.cost} chapas` : '')));
+      const el = h('div', { class: 'carta', role: 'button' }, h('b', { class: p.name.length > 20 ? 'largo' : '' }, p.name), h('div', { class: 'dato' }, h('span', { class: 'traza', html: dibujo(p, '#' + p.color.toString(16).padStart(6, '0')) }), h('span', { class: 'km' }, String(Math.round(p.speed * 3.6)), h('small', null, p.cost ? `${p.cost} chapas` : 'km/h'))));
       el.style.setProperty('--c', '#' + p.color.toString(16).padStart(6, '0'));
       tap(el, () => {
         sel = p.id;

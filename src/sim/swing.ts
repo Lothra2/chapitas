@@ -244,7 +244,8 @@ export function tryContact(plan: SwingPlan, c: Chapa, t: number, dt: number, rng
   c.n = nn;
   c.w = (rng.chance(0.5) ? 1 : -1) * lerp(40, 420, sail) * (0.7 + 0.6 * rng.next());
   const tumbleAxis = norm(cross(nn, vh));
-  c.tumble = mul(tumbleAxis, lerp(36, 0.8, Math.sqrt(sail)) * (0.6 + 0.8 * rng.next()));
+  // El giro aguanta el disco: solo un golpe sucio lo pone a dar vueltas.
+  c.tumble = mul(tumbleAxis, (0.5 + 38 * (1 - quality) ** 1.7) * (0.6 + 0.8 * rng.next()));
   c.kp = 0.2;
   c.p = addScaled(q, n, rTouch + 0.002);
   void dt;

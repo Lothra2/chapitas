@@ -117,6 +117,8 @@ export class Fx {
   /** Barrido del palo: pares (cerca de la mano, punta) de los ultimos instantes. */
   private sweep: { a: THREE.Vector3; b: THREE.Vector3; t: number }[] = [];
   private time = 0;
+  /** Cuanto se marca el barrido del palo. En camara lenta estorba. */
+  barrido = 1;
   /** Marca en el piso donde va a caer la chapa. */
   readonly marker: THREE.Mesh;
   private markerMat: THREE.MeshBasicNodeMaterial;
@@ -184,15 +186,15 @@ export class Fx {
 
   /** Chispazo del palo contra la chapa. */
   spark(at: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, quality: number): void {
-    const n = this.count(16 + quality * 46);
+    const n = this.count(6 + quality * 18);
     const d = Math.hypot(dir.x, dir.y, dir.z) || 1;
     for (let i = 0; i < n; i++) {
       const sp = 2.5 + Math.random() * 9 * (0.5 + quality);
       this.gpu.spawn({
         kind: Kind.Chispa, x: at.x, y: at.y, z: at.z,
         vx: (dir.x / d + (Math.random() - 0.5) * 1.5) * sp, vy: (dir.y / d + (Math.random() - 0.3) * 1.5) * sp, vz: (dir.z / d + (Math.random() - 0.5) * 1.5) * sp,
-        life: 0.16 + Math.random() * 0.42, size: 0.0035 + Math.random() * 0.004, drag: 3.2, grav: 7,
-        r: 1, g: 0.85, b: 0.6, a: 0.8 + quality * 0.7,
+        life: 0.1 + Math.random() * 0.24, size: 0.0018 + Math.random() * 0.0022, drag: 4.2, grav: 7,
+        r: 1, g: 0.85, b: 0.6, a: 0.5 + quality * 0.5,
       });
     }
     // Astillas del palo.
@@ -203,7 +205,7 @@ export class Fx {
         life: 0.8 + Math.random() * 0.5, size: 0.004 + Math.random() * 0.007, drag: 1.4, grav: 8, r: 0.62, g: 0.42, b: 0.2, a: 1, spin: 26,
       });
     }
-    this.gpu.spawn({ kind: Kind.Destello, x: at.x, y: at.y, z: at.z, life: 0.16, size: 0.14 + quality * 0.34, grow: 2, r: 1, g: 0.86, b: 0.6, a: 0.7 + quality * 0.8 });
+    this.gpu.spawn({ kind: Kind.Destello, x: at.x, y: at.y, z: at.z, life: 0.09, size: 0.05 + quality * 0.11, grow: 1.6, r: 1, g: 0.86, b: 0.6, a: 0.45 + quality * 0.45 });
   }
 
   /** Golpe contra la gavera o una pared: polvo fino del color de lo golpeado. */
@@ -242,6 +244,15 @@ export class Fx {
       t: this.time,
     });
     if (this.sweep.length > 40) this.sweep.shift();
+  }
+
+  /** Corte de escena: no queda nada en el aire de lo anterior. */
+  limpia(): void {
+    this.gpu.borra();
+    this.sweep.length = 0;
+    this.trail.length = 0;
+    this.trailOn = false;
+    this.setMarker(null);
   }
 
   trailStart(color: number): void {
@@ -311,8 +322,8 @@ export class Fx {
     for (let i = 1; i < this.sweep.length; i++) {
       const o = this.sweep[i - 1];
       const q = this.sweep[i];
-      const a0 = Math.pow(1 - (this.time - o.t) / 0.07, 2) * 0.16;
-      const a1 = Math.pow(1 - (this.time - q.t) / 0.07, 2) * 0.16;
+      const a0 = Math.pow(1 - (this.time - o.t) / 0.07, 2) * 0.16 * this.barrido;
+      const a1 = Math.pow(1 - (this.time - q.t) / 0.07, 2) * 0.16 * this.barrido;
       this.ribbon.strip(o.a, o.b, q.b, q.a, 0.95, 0.78, 0.5, Math.max(0, a0), Math.max(0, a1));
     }
     this.ribbon.end();

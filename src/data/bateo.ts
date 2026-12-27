@@ -2,8 +2,8 @@
 //
 // ESTE ARCHIVO TIENE SU PROPIA LICENCIA: CC BY-NC-SA 4.0 (no comercial).
 // https://creativecommons.org/licenses/by-nc-sa/4.0/
-// Datos adaptados de The OpenBiomechanics Project, de Driveline Baseball
-// (Wasserberger KW, Brady AC, Besky DM, Jones BR, Boddy KJ), openbiomechanics.org.
+// Datos adaptados de The OpenBiomechanics Project (OBP), de Driveline Baseball
+// Research and Development y Kyle Boddy, https://openbiomechanics.org.
 // Cambios: cuatro swings, filtrados, espejados a derecho cuando hacia falta,
 // escalados a un cuerpo comun y remuestreados. Sirven a un palo de escoba.
 // Se genera con tools/bateo/export.py. No editar a mano.

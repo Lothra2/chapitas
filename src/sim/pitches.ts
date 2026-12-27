@@ -54,7 +54,7 @@ export const PITCHES: PitchDef[] = [
   {
     id: 'goldo',
     name: 'El Goldo',
-    blurb: 'Gorda y lenta, flotando. Facil de tirar, facil de batear.',
+    blurb: 'Gorda y lenta, flotando. Fácil de tirar, fácil de batear.',
     delivery: 'lateral',
     speed: 14.5,
     bank: 4,
@@ -70,7 +70,7 @@ export const PITCHES: PitchDef[] = [
   {
     id: 'guajiro',
     name: 'Guajiro Salvaje',
-    blurb: 'A todo brazo y sin modales. Rapida y se abre al final.',
+    blurb: 'A todo brazo y sin modales. Rápida y se abre al final.',
     delivery: 'lateral',
     speed: 25.5,
     bank: -14,
@@ -229,8 +229,8 @@ export const PITCHES: PitchDef[] = [
     trick: 0.95,
   },
   {
-    id: 'pelicono',
-    name: 'El Pelícono de Nieto',
+    id: 'pelicano',
+    name: 'El Pelícano de Nieto',
     blurb: 'PODER. Planea alto, mira pa abajo y se clava.',
     delivery: 'lateral',
     speed: 16.5,

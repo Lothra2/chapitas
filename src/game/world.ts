@@ -285,6 +285,52 @@ export class World {
     this.pitcher?.pitch.remate(como, dur);
   }
 
+  /** Todos como estaban al empezar la jugada, para volver a pasarla. */
+  rebobina(envio: Envio, sim: PlaySim): void {
+    this.clearRattle();
+    const p = this.pitcher;
+    if (p) {
+      this.fstate.delete(p);
+      p.place(0, 0, FIELD.rubberZ, 0);
+      p.pitch.snap();
+      p.pitch.tirar(envio);
+      p.face.set('concentrado');
+      this.hold(p);
+    }
+    sim.fielders.forEach((f, i) => {
+      const a = f.isPitcher ? null : this.fielders[i - 1];
+      if (!a) return;
+      this.fstate.delete(a);
+      a.place(f.home.x, f.home.y, f.home.z, 0);
+      this.play(a, 'fielder_ready', { fade: 0, at: i * 0.7 });
+    });
+    const b = this.batter;
+    if (b) {
+      const br = FIELD.batterRoot;
+      b.place(br.x, br.y, br.z, Math.PI / 2);
+      this.plan = null;
+      this.rod.active = false;
+      this.stickMode = 'cuerpo';
+      this.nuevo = false;
+      this.play(b, 'idle_stand', { fade: 0 });
+      b.rig.on();
+      b.rig.snap('guardia');
+      b.face.set('concentrado');
+    }
+  }
+
+  /** Avanza solo los cuerpos, sin camara ni particulas: para llegar al instante que se quiere. */
+  calienta(dt: number): void {
+    if (this.batter) this.driveBatter(this.batter, dt);
+    if (this.pitcher) this.drivePitcher(this.pitcher, dt);
+    for (const a of [this.batter, this.pitcher, ...this.fielders]) {
+      if (!a) continue;
+      a.timeScale = 1;
+      a.update(dt, this.stage.probes);
+    }
+    this.attach(dt, dt);
+  }
+
   private drivePitcher(p: Actor, sdt: number): void {
     const P = p.pitch;
     P.step(sdt);

@@ -1268,5 +1268,15 @@
     "bytes": 44,
     "cost_usd": 0.00066,
     "ok": true
+  },
+  {
+    "key": "cf4bfa27e923051c1b9c",
+    "model": "s3-pro",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "take": 1,
+    "text": "[shouting, epic sports announcer] ¡El Pelícano de Nieto!",
+    "bytes": 58,
+    "cost_usd": 0.00087,
+    "ok": true
   }
 ]

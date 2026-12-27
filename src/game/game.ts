@@ -9,7 +9,7 @@ import { Settings, saveSettings } from '../core/settings';
 import { World, TeamDef, Control } from './world';
 import { UI, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
-import { SHOTS, closeUp, shot, Shot } from '../gfx/camera';
+import { SHOTS, closeUp, Shot } from '../gfx/camera';
 import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
 import { MatchState, newMatch, applyOutcome, batting, fielding, spendPower, inningLabel, RuleEvent } from '../sim/rules';
 import { PITCHES, PITCH_BY_ID, PitchCall, strikeWindow } from '../sim/pitches';
@@ -123,7 +123,17 @@ export class Game {
   private netSwing: SwingInput | null = null;
   private awaitingResult = false;
   private keys = new Set<string>();
+  // la repeticion
+  private ultima: { sim: PlaySim; envio: Envio } | null = null;
+  private repe: { tc: number; parte: 0 | 1 | 2; luego: () => void } | null = null;
+  // el sonido de la calle
+  private dicho = new Map<string, number>();
+  private charlaEn = 0;
+  private brava = false;
+  private calla = 0;
   private tmpV = new THREE.Vector3();
+  private tmpV2 = new THREE.Vector3();
+  private cabeza = new THREE.Vector3();
   private musicFlip = 0;
   debug = false;
 
@@ -138,7 +148,9 @@ export class Game {
     ui.onPause = () => this.pause();
     ui.onAnyTap = () => {
       audio.unlock();
+      if (this.repe && !this.paused) this.finRepe();
     };
+    ui.onSound = (n) => audio.sfx(n);
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     document.addEventListener('visibilitychange', () => {
@@ -203,13 +215,46 @@ export class Game {
   }
 
   /** Grito de uno de los del equipo: se lo pone en la boca a quien le toque. */
-  private shout(keys: string[], team: 0 | 1): void {
-    const ks = keys.filter((k) => this.audio.hasVoice(k));
-    if (!ks.length) return;
-    const k = ks[Math.floor(Math.random() * ks.length)];
+  private shout(keys: string[], team: 0 | 1, gain = 1): void {
+    const libres = keys.filter((k) => this.audio.hasVoice(k) && this.clock - (this.dicho.get(k) ?? -99) > 14);
+    // Lo que se acaba de gritar descansa: nadie repite el mismo chiste dos veces seguidas.
+    if (!libres.length) return;
+    const k = libres[Math.floor(Math.random() * libres.length)];
+    this.dicho.set(k, this.clock);
     const roster = this.teams[team].roster;
     const who = roster[Math.floor(Math.random() * roster.length)];
-    void this.audio.voice(k, { speaker: who.voice });
+    void this.audio.voice(k, { speaker: who.voice, gain });
+  }
+
+  /** Si el turno se alarga, la gente se impacienta y suelta lo suyo. */
+  private charla(): void {
+    if (this.phase !== 'apunta' && this.phase !== 'espera') return;
+    if (this.clock < this.charlaEn) return;
+    this.charlaEn = this.clock + 9 + Math.random() * 8;
+    const m = this.match;
+    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria'], this.batTeam, 0.8);
+    else if (m.strikes === 2) this.shout(['dale', 'tomate_otra', 'casi'], this.fldTeam, 0.8);
+    else this.shout(['batea', 'dale', 'fria'], this.batTeam, 0.8);
+  }
+
+  /** De que lado de la pantalla queda un punto del mundo. */
+  private lado(p: { x: number; y: number; z: number }): number {
+    const v = this.tmpV2.set(p.x, p.y, p.z).applyMatrix4(this.gfx.camera.matrixWorldInverse);
+    return v.x / Math.max(1.5, Math.hypot(v.x, v.z));
+  }
+
+  /** La musica del turno: abierta de dia a dia, brava cuando se juega el partido. */
+  private ponerMusica(): void {
+    const m = this.match;
+    const dif = Math.abs(m.score[0] - m.score[1]);
+    const llenas = m.bases[0] && m.bases[1] && m.bases[2];
+    this.brava = (m.inning >= m.cfg.innings && dif <= 2) || (llenas && m.outs === 2);
+    void this.audio.music(this.brava ? 'tension' : this.musicFlip % 2 ? 'duelo_b' : 'duelo_a', 1.6);
+  }
+
+  /** Palmas de la gente, desparejas como son de verdad. */
+  private palmas(n: number, desde = 0): void {
+    for (let i = 0; i < n; i++) this.audio.sfx('palma', { gain: 0.35 + Math.random() * 0.3, pan: Math.random() * 1.4 - 0.7, delay: desde + i * 0.13 + Math.random() * 0.16 });
   }
 
   // ------------------------------------------------------------------ menu
@@ -219,6 +264,7 @@ export class Game {
     this.mode = 'demo';
     this.clearTimers();
     this.sim = null;
+    this.cortaRepe();
     this.net?.close();
     this.net = null;
     this.ui.hudShow(false);
@@ -228,6 +274,7 @@ export class Game {
     this.audio.tension(0);
     void this.audio.music(this.audio.musicNames.includes('tema_menu') ? 'tema_menu' : 'duelo_a');
     void this.audio.ambience('amb_barrio_tarde');
+    void this.audio.radio(false);
     // De fondo, un partido de la maquina contra si misma.
     this.teams = teamsFor('demo', true);
     this.match = newMatch({ innings: 9 });
@@ -276,7 +323,11 @@ export class Game {
     Object.assign(this.settings, s);
     saveSettings(this.settings);
     this.audio.unlock();
-    this.audio.preload(['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento']);
+    this.audio.preload(
+      ['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga'],
+      ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo'],
+      ['sting_playball', 'sting_hit', 'sting_out', 'sting_ponche', 'sting_jonron'],
+    );
     this.mode = mode;
     this.net = opts.net ?? null;
     this.teams = teamsFor(mode, opts.localHome ?? true);
@@ -286,6 +337,7 @@ export class Game {
     this.rng = new Rng(this.seed);
     this.clearTimers();
     this.sim = null;
+    this.cortaRepe();
     this.sideKey = '';
     this.pitchNo = 0;
     this.plan = [];
@@ -298,13 +350,22 @@ export class Game {
     this.setSides();
     this.updateHud();
     this.audio.tension(0);
-    void this.audio.music('duelo_a');
+    this.musicFlip = 0;
+    this.dicho.clear();
+    void this.audio.radio(false);
+    void this.audio.music(null, 0.6);
+    // El redoble cae en 2.4 s: ahi entran el letrero, la voz y la camara.
     this.audio.sting('sting_playball');
-    this.ui.banner('¡Play ball!', { sub: `${this.teams[0].name} contra ${this.teams[1].name}`, ms: 2200 });
-    this.voice('play');
-    this.at(0.9, () => this.shout(['epa_chamo'], 1));
-    this.world.cam.go(this.shotForView(), 2.6);
-    this.at(2.7, () => this.nextPitch());
+    this.ui.callout(this.teams[0].name, 'contra ' + this.teams[1].name, 2100);
+    this.at(0.7, () => this.shout(['epa_chamo'], 1));
+    this.at(2.4, () => {
+      this.ui.banner('¡Play ball!', { size: 'grande', ms: 1500 });
+      this.voice('play', 'narrador');
+      this.world.cam.impact(0.3);
+    });
+    this.at(3.3, () => this.ponerMusica());
+    this.world.cam.go(this.shotForView(), 2.4);
+    this.at(3.7, () => this.nextPitch());
   }
 
   private pitcherIdx(team: 0 | 1): number {
@@ -360,6 +421,9 @@ export class Game {
     w.cam.setPush(0);
     this.gfx.post.focusFx.value = 0;
     this.audio.tension(0.25);
+    void this.audio.radio(false);
+    if (m.balls === 0 && m.strikes === 0 && this.pitchNo > 0) this.ponerMusica();
+    this.charlaEn = this.clock + 6 + Math.random() * 5;
     this.updateHud();
 
     const pc = this.teams[this.fldTeam].control;
@@ -503,7 +567,7 @@ export class Game {
     this.world.batterReady();
     this.world.cam.go(SHOTS.pitcher, 0.45);
     this.ui.tip(null);
-    this.audio.sfx('poder_carga', { gain: 0.5 });
+    if (def.cost > 0) this.audio.sfx('poder_carga', { gain: 0.7 });
     this.audio.tension(0.8);
   }
 
@@ -642,6 +706,7 @@ export class Game {
       estilo: estiloDe(this.teams[this.batTeam].roster[m.order[this.batTeam] % this.teams[this.batTeam].roster.length].char),
     });
     this.sim = sim;
+    this.ultima = { sim, envio };
     this.evIdx = 0;
     this.acc = 0;
     this.phase = 'vivo';
@@ -661,6 +726,8 @@ export class Game {
     w.hold(p);
     this.at(Math.max(0, tRelease - 1.5), () => w.batterReady());
     this.at(Math.max(0, tRelease - 0.3), () => p?.face.set('esfuerzo', 0.75, 'concentrado'));
+    const zas = this.audio.pico('lanzamiento');
+    this.at(Math.max(0, tRelease - zas), () => this.audio.sfx('lanzamiento', { gain: demo ? 0.3 : 1, pan: this.lado(release), offset: Math.max(0, zas - tRelease) }));
     this.ui.tip(null);
     this.ui.padState(0, '');
     if (!demo) {
@@ -672,8 +739,7 @@ export class Game {
       w.reticles.aim.visible = true;
       w.cam.go(SHOTS.pitcher, 0.4);
       this.ui.callout(def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 2000);
-      const who = this.teams[this.fldTeam].roster[this.pitcherIdx(this.fldTeam) % this.teams[this.fldTeam].roster.length];
-      void this.audio.voice('pitch_' + def.id, { speaker: who.voice });
+      this.voice('pitch_' + def.id, 'narrador');
     } else if (!demo) {
       w.cam.go(SHOTS.bateadorFoco, Math.max(0.5, tRelease));
     }
@@ -688,15 +754,17 @@ export class Game {
       case 'suelta': {
         w.letGo(e.p ?? sim.chapa.p);
         w.fx.trailStart(def.color);
-        this.audio.sfx('lanzamiento', { gain: g });
         if (def.cost > 0) this.audio.sfx('poder_' + def.power, { gain: g * 0.9 });
-        if (this.view === 'pitcher' && !demo) w.cam.go(shot(0.34, 1.6, -9.4, 0, 0.72, 1.2, 23, 10.5, 30, 0.7), sim.launch.tToPlate * 1.1);
+        if (this.view === 'pitcher' && !demo) w.cam.go(SHOTS.pitcherSuelta, sim.launch.tToPlate * 1.25);
         if (this.view === 'batter' && !demo) this.measurePx();
         break;
       }
       case 'swing': {
         const power = !!sim.swing?.power;
-        this.audio.sfx(power ? 'swing_fuerte' : 'swing', { gain: g });
+        // El silbido llega a lo mas fuerte cuando el palo cruza, no cuando arranca.
+        const son = power ? 'swing_fuerte' : 'swing';
+        const falta = (power ? 0.17 : 0.15) + (1 - this.simScale) * 0.058;
+        this.audio.sfx(son, { gain: g, delay: Math.max(0, falta - this.audio.pico(son)) });
         if (sim.swing) w.batterSwing(sim.swing, sim.time);
         break;
       }
@@ -714,7 +782,7 @@ export class Game {
       case 'contacto': {
         const c = e.contact!;
         const clean = c.quality > 0.62;
-        this.audio.sfx(clean ? 'hit_clean' : c.quality > 0.3 ? 'hit_weak' : 'hit_foul', { gain: g * (0.8 + c.quality * 0.4) });
+        this.audio.sfx(clean ? 'hit_clean' : c.quality > 0.3 ? 'hit_weak' : 'hit_foul', { gain: g * (0.8 + c.quality * 0.4), rate: 0.96 + c.quality * 0.08 });
         w.fx.spark(e.p!, { x: sim.chapa.v.x, y: sim.chapa.v.y, z: sim.chapa.v.z }, c.quality);
         w.fx.trailStart(clean ? 0xfff2c0 : 0xd8d2c4);
         if (!demo) {
@@ -740,7 +808,8 @@ export class Game {
         break;
       }
       case 'gavera': {
-        this.audio.sfx(e.adentro ? 'chapa_gavera' : 'chapa_gavera_borde', { gain: g });
+        this.audio.sfx(e.adentro ? 'chapa_gavera' : 'chapa_gavera_borde', { gain: g, pan: this.lado(e.p!) });
+        if (!e.adentro) this.calla = this.clock + 0.26;
         w.gavera.hit(e.adentro ? 0.9 : 0.6);
         w.fx.puff(e.p!, [0.95, 0.85, 0.6], e.adentro ? 1 : 0.6);
         w.fx.trailStop();
@@ -751,36 +820,41 @@ export class Game {
       case 'impacto': {
         const k = e.impact!;
         const loud = Math.min(1, 0.25 + k.speed / 18) * g;
-        const pan = Math.max(-1, Math.min(1, k.p.x / 4));
+        const pan = this.lado(k.p);
+        // Los golpes contra pared, carro y techo ya traen su rebote grabado.
         if (k.kind === 'piso' || k.kind === 'acera') {
-          this.audio.sfx('chapa_piso', { gain: loud, pan });
+          if (this.clock > this.calla) this.audio.sfx('chapa_piso', { gain: loud, pan });
           if (k.speed > 2) w.fx.dust(k.p, Math.min(1.2, k.speed / 9));
         } else if (k.kind === 'carro') {
-          this.audio.sfx(this.audio.has('chapa_carro') ? 'chapa_carro' : 'chapa_gavera_borde', { gain: loud, pan });
+          this.audio.sfx('chapa_carro', { gain: loud, pan });
+          this.calla = this.clock + 0.32;
           w.fx.puff(k.p, [1, 0.9, 0.7]);
         } else if (k.kind === 'techo') {
-          this.audio.sfx(this.audio.has('chapa_techo') ? 'chapa_techo' : 'chapa_gavera_borde', { gain: loud, pan, rate: 0.8 });
+          this.audio.sfx('chapa_techo', { gain: loud, pan });
+          this.calla = this.clock + 0.6;
         } else {
-          this.audio.sfx(this.audio.has('chapa_pared') ? 'chapa_pared' : 'chapa_piso', { gain: loud, pan, rate: 1.15 });
+          this.audio.sfx('chapa_pared', { gain: loud, pan });
+          this.calla = this.clock + 0.34;
           if (k.speed > 3) w.fx.puff(k.p, [0.85, 0.8, 0.74], 0.7);
         }
         break;
       }
       case 'atrapada':
-        this.audio.sfx(this.audio.has('atrapada') ? 'atrapada' : 'chapa_gavera_borde', { gain: g });
+        this.audio.sfx('atrapada', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         if (!demo) this.shout(['atrapada', 'mio'], this.fldTeam);
         break;
       case 'se_cayo':
         if (!demo) this.shout(['error', 'casi'], this.batTeam);
         break;
       case 'fildeada':
-        this.audio.sfx(this.audio.has('fildeada') ? 'fildeada' : 'chapa_piso', { gain: g * 0.6 });
+        this.audio.sfx('fildeada', { gain: g * 0.6, pan: this.lado(e.p ?? sim.chapa.p) });
         break;
       case 'alarma':
-        this.audio.sfx('alarma_carro', { gain: g });
+        this.audio.sfx('alarma_carro', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
+        this.at(4.1, () => this.audio.sfx('alarma_off', { gain: g }));
         break;
       case 'zapatos':
-        this.audio.sfx(this.audio.has('zapatos') ? 'zapatos' : 'chapa_gavera', { gain: g });
+        this.audio.sfx('zapatos', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         break;
       default:
         break;
@@ -892,7 +966,8 @@ export class Game {
           this.audio.sting('sting_ponche');
           pitcherDo('celebra', 'burla');
           batterDo('react_ponche_bat', 'pena', 'mano', o.type === 'strike_abanicado' ? 0.35 : 0.1);
-          this.at(0.8, () => this.shout(['tomate_otra', 'chupalo', 'burla_bate'], fld));
+          this.at(0.9, () => this.shout(['tomate_otra', 'chupalo', 'burla_bate'], fld));
+          this.at(1.5, () => this.palmas(5));
           fieldDo('cheer', 'sonrisa');
           benchDo('lament', 'pena');
           cutTo('pitcher', 0.55, 1.7);
@@ -944,9 +1019,11 @@ export class Game {
       case 'out_fly':
       case 'out_rolin':
       case 'out_techo': {
-        const sub = o.type === 'out_fly' ? 'atrapada de aire' : o.type === 'out_rolin' ? 'rolin recogido' : 'se embarcó en el techo';
+        const sub = o.type === 'out_fly' ? 'atrapada de aire' : o.type === 'out_rolin' ? (o.corta ? 'no pasó la raya' : 'rolin recogido') : 'se embarcó en el techo';
         this.ui.banner('¡Out!', { kind: goodFor(fld), sub, ms: 1500 });
-        this.voice(o.type === 'out_rolin' && this.audio.hasVoice('rolin') ? 'rolin' : 'out', 'narrador');
+        this.voice('out', 'narrador');
+        if (o.type === 'out_rolin' && !o.corta) this.at(0.75, () => this.shout(['rolin'], fld));
+        else if (o.type === 'out_techo') this.at(0.75, () => this.shout(['chupalo', 'burla_bate', 'casi'], fld));
         this.audio.sting('sting_out', 0.8);
         pitcherDo('celebra', 'sonrisa');
         batterDo('react_ponche_bat', 'rabia');
@@ -958,8 +1035,10 @@ export class Game {
         const word = o.bases === 1 ? '¡Hit!' : o.bases === 2 ? '¡Doble!' : '¡Triple!';
         const sub = o.carro ? '¡le dio al carro!' : o.metros ? `${Math.round(o.metros)} metros` : '';
         this.ui.banner(word, { kind: goodFor(bat), sub, ms: 1700 });
-        this.voice(o.bases === 1 ? 'hit' : o.bases === 2 ? 'doble' : 'triple', 'narrador');
-        if (o.carro) this.at(0.7, () => this.voice('carro'));
+        this.voice(o.bases === 1 ? (Math.random() < 0.35 ? 'quieto' : 'hit') : o.bases === 2 ? 'doble' : 'triple', 'narrador');
+        if (o.carro) this.at(0.6, () => this.voice('carro'));
+        else if (o.bases > 1) this.at(0.8, () => this.shout(['epa_chamo', 'batazo', 'chupalo'], bat));
+        this.palmas(3 + o.bases * 2, 0.5);
         this.audio.sting('sting_hit', 0.8);
         pitcherDo(o.bases > 1 ? 'lamenta' : 'rodillas', 'rabia', 'no');
         batterDo('react_hit_bat', 'sonrisa');
@@ -970,7 +1049,9 @@ export class Game {
       case 'jonron': {
         this.ui.banner('¡Jonrón!', { kind: goodFor(bat), size: 'grande', sub: o.zapatos ? '¡le dio a los zapatos del cable!' : o.metros ? `${Math.round(o.metros)} metros` : 'la botó', ms: 2600 });
         this.voice('jonron', 'narrador');
-        this.at(1.0, () => this.shout(['la_boto', 'chupalo', 'epa_chamo'], bat));
+        this.at(0.8, () => this.shout(['la_boto'], bat));
+        this.at(2.0, () => this.shout(['chupalo', 'epa_chamo', 'tomate_otra'], bat));
+        this.palmas(12, 0.9);
         this.audio.sting('sting_jonron');
         pitcherDo('lamenta', 'pena');
         batterDo('react_jonron', 'grito', 'lanza', 0.2);
@@ -992,8 +1073,10 @@ export class Game {
     }
     // El que bateaba ve despues que pitcheo era.
     if (wasView === 'batter' && this.mode !== 'demo') this.ui.callout('Era ' + def.name, Math.round(sim.launch.speed * 3.6) + ' km/h', 1900);
+    // Un jonron se vuelve a ver, siempre.
+    const cierre = (fn: () => void) => (o.type === 'jonron' ? () => this.repite(fn) : fn);
     if (has('fin')) {
-      this.at(hold + 0.3, () => this.finish());
+      this.at(hold + 0.3, cierre(() => this.finish()));
       return;
     }
     if (has('cambio')) {
@@ -1004,11 +1087,124 @@ export class Game {
         w.cam.stopTrack();
         w.cam.go(SHOTS.general, 0.9);
         this.musicFlip++;
-        void this.audio.music(this.musicFlip % 2 ? 'duelo_b' : 'duelo_a', 2);
+        // Entre innings se oye el carro con la changa puesta.
+        void this.audio.music(null, 0.9);
+        void this.audio.radio(true);
+        this.at(1.5, () => this.shout(['fria', 'tomate_otra', 'dale'], bat));
       });
-      hold += 2.0;
+      hold += 3.4;
     }
-    this.at(hold, () => this.nextPitch());
+    this.at(hold, cierre(() => this.nextPitch()));
+  }
+
+  // -------------------------------------------------------- la repeticion
+
+  /** La misma jugada, calculada otra vez con la misma semilla, lenta y desde otro lado. */
+  private repite(luego: () => void): void {
+    const u = this.ultima;
+    const w = this.world;
+    const rehacer = (): PlaySim => {
+      const s = new PlaySim(u!.sim.cfg);
+      if (u!.sim.input) s.queueSwing(u!.sim.input);
+      return s;
+    };
+    if (!u?.sim.contact || this.phase !== 'muestra') return luego();
+    const copia = rehacer();
+    while (!copia.contact && copia.phase !== 'listo') copia.step();
+    if (!copia.contact) return luego();
+    const tc = copia.time;
+    const sim = rehacer();
+    this.sim = sim;
+    this.evIdx = 0;
+    this.acc = 0;
+    this.hitStop = 0;
+    this.simScale = 0.35;
+    this.repe = { tc, parte: 0, luego };
+    w.fx.limpia();
+    w.fx.barrido = 0;
+    w.cam.stopTrack();
+    w.cam.setPush(0);
+    w.rebobina(u.envio, sim);
+    // Los cuerpos llegan al instante de arranque con su propio impulso, sin saltos.
+    const desde = tc - 0.46;
+    while (sim.time < desde - 0.9 && sim.phase !== 'listo') sim.step();
+    while (sim.time < desde && sim.phase !== 'listo') {
+      for (let i = 0; i < 4; i++) sim.step();
+      while (this.evIdx < sim.events.length) this.onRepeEvent(sim.events[this.evIdx++], true);
+      w.syncPlay(sim, 0, 4 * DT);
+      w.calienta(4 * DT);
+    }
+    w.cam.go(SHOTS.repeA, 0);
+    w.cam.go(SHOTS.repeA2, 2.6);
+    w.cam.enfoca = this.cabeza;
+    this.gfx.post.flash.value = 0.35;
+    this.ui.repite(true);
+    this.audio.tension(0.8);
+  }
+
+  private onRepeEvent(e: SimEvent, mudo = false): void {
+    const w = this.world;
+    const sim = this.sim!;
+    if (e.type === 'suelta') {
+      w.letGo(e.p ?? sim.chapa.p);
+      w.fx.trailStart(sim.launch.def.color);
+    } else if (e.type === 'swing') {
+      if (sim.swing) w.batterSwing(sim.swing, sim.time);
+      if (!mudo) this.audio.sfx('swing_fuerte', { rate: 0.4, gain: 0.8, delay: 0.25, wet: 0.5 });
+    } else if (e.type === 'contacto') {
+      w.fx.puff(e.p!, [0.95, 0.88, 0.74], 0.4);
+      w.fx.trailStart(0xfff2c0);
+      this.gfx.post.flash.value = 0.22;
+      w.cam.impact(0.5);
+      this.audio.sfx('hit_clean', { rate: 0.52, gain: 1, wet: 0.9 });
+    } else if (e.type === 'impacto' && e.impact!.speed > 3) w.fx.puff(e.impact!.p, [0.85, 0.8, 0.74], 0.7);
+  }
+
+  private stepRepe(dt: number): void {
+    const R = this.repe!;
+    const sim = this.sim!;
+    const w = this.world;
+    const t = sim.time - R.tc;
+    // Corre hasta que arranca el palo, casi se detiene en el golpe y suelta la chapa.
+    const v = R.parte === 0 ? (t < -0.17 ? 0.34 : t < 0.03 ? 0.13 : 0.24) : 0.6;
+    this.simScale += (v - this.simScale) * Math.min(1, dt * 9);
+    this.acc += dt * this.simScale;
+    while (this.acc >= DT) {
+      sim.step();
+      this.acc -= DT;
+    }
+    while (this.evIdx < sim.events.length) this.onRepeEvent(sim.events[this.evIdx++]);
+    w.syncPlay(sim, this.acc / DT, dt);
+    w.batter?.headPoint(this.cabeza);
+    if (R.parte === 0 && t > 0.14) {
+      R.parte = 1;
+      w.cam.go(SHOTS.repeB, 0);
+    } else if (R.parte === 1 && t > 0.3) {
+      R.parte = 2;
+      w.cam.track(w.chapa.pos, null, 27);
+    } else if (t > 1.7 || sim.phase === 'listo') this.finRepe();
+  }
+
+  /** Se fue al menu o empezo otro juego a mitad de la repeticion. */
+  private cortaRepe(): void {
+    if (!this.repe) return;
+    this.repe = null;
+    this.ui.repite(false);
+    this.world.fx.barrido = 1;
+    this.world.cam.stopTrack();
+  }
+
+  private finRepe(): void {
+    const R = this.repe;
+    if (!R) return;
+    this.repe = null;
+    this.sim = null;
+    this.simScale = 1;
+    this.world.cam.stopTrack();
+    this.world.fx.barrido = 1;
+    this.gfx.post.flash.value = 0.3;
+    this.ui.repite(false);
+    R.luego();
   }
 
   private finish(): void {
@@ -1024,8 +1220,12 @@ export class Game {
     if (m.winner === -1) msg = 'Empate';
     else if (my === -1) msg = `Ganaron ${this.teams[m.winner].name}`;
     else msg = m.winner === my ? '¡Ganaste!' : 'Perdiste, pana';
+    void this.audio.music(null, 0.5);
     this.audio.sting(my !== -1 && m.winner !== my && m.winner !== -1 ? 'sting_derrota' : 'sting_victoria');
     this.voice('fin', 'narrador');
+    this.palmas(14, 0.6);
+    this.at(1.6, () => this.shout(['epa_chamo', 'chupalo', 'tomate_otra'], m.winner === 0 ? 0 : 1));
+    this.at(6.5, () => this.phase === 'final' && void this.audio.radio(true));
     this.world.everyone().forEach((a) => {
       const team = this.teams[0].roster.includes(a.root.userData.player) ? 0 : 1;
       const won = m.winner === team;
@@ -1223,12 +1423,16 @@ export class Game {
         } else i++;
       }
       this.keyAim(dt);
+      this.charla();
       this.stepPitchHold(dt);
-      this.stepSim(dt);
+      if (this.repe) this.stepRepe(dt);
+      else this.stepSim(dt);
     }
     const post = this.gfx.post;
     post.flash.value = Math.max(0, post.flash.value - dtReal * 2.6);
     this.audio.update();
+    const grita = this.audio.speaker ? w.actorForVoice(this.audio.speaker) : null;
+    this.audio.lugar(grita ? this.lado(grita.root.position) : 0, this.lado(w.stage.landmarks.carro ?? { x: -2.15, y: 0.7, z: -17 }));
     w.update(dt, this.simScale, this.audio.level, this.audio.speaker);
     if (this.debug) {
       const s = this.sim;

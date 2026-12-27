@@ -959,18 +959,6 @@
     "effort_db": -2.4,
     "requests": 1
   },
-  "pitch_pelicono/0": {
-    "speaker": "narrador",
-    "file": "0658ebb3836fd43f3b1d.mp3",
-    "sent": "[shouting, epic sports announcer] ¡El Pelícono de Nieto!",
-    "take": 1,
-    "heard": "¡El pelicono de nieto!",
-    "sim": 1.0,
-    "asr": "small",
-    "f0_med": 312.8,
-    "effort_db": -4.4,
-    "requests": 1
-  },
   "pitch_mango/0": {
     "speaker": "narrador",
     "file": "0d473af5a993b5c5b0da.mp3",
@@ -1017,6 +1005,18 @@
     "asr": "small",
     "f0_med": 321.9,
     "effort_db": 1.1,
+    "requests": 1
+  },
+  "pitch_pelicano/0": {
+    "speaker": "narrador",
+    "file": "cf4bfa27e923051c1b9c.mp3",
+    "sent": "[shouting, epic sports announcer] ¡El Pelícano de Nieto!",
+    "take": 1,
+    "heard": "¡El pelícano de nieto!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 315.0,
+    "effort_db": -6.1,
     "requests": 1
   }
 }

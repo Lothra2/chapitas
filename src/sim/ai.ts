@@ -5,6 +5,7 @@ import { Rng } from './rng';
 import { PITCHES, PitchCall, PitchDef, Launch } from './pitches';
 import { MatchState, fielding } from './rules';
 import { SwingInput } from './swing';
+import { ADELANTO } from './play';
 import { DT, FIELD, gaveraLocal } from './field';
 import { clamp } from './vec';
 
@@ -40,9 +41,9 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   facil: {
     id: 'facil',
     label: 'Pana',
-    batR: 0.062,
-    timingAssist: 0.6,
-    aimAssist: 0.55,
+    batR: 0.046,
+    timingAssist: 0.42,
+    aimAssist: 0.42,
     slowmo: 0.5,
     pitchErr: 0.16,
     cpuPitchErr: 0.12,
@@ -52,43 +53,43 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     cpuEye: 0.45,
     cpuPower: 0.25,
     cpuBatR: 0.04,
-    cpuFieldSkill: 0.62,
+    cpuFieldSkill: 0.7,
     myFieldSkill: 0.95,
   },
   normal: {
     id: 'normal',
     label: 'Callejero',
-    batR: 0.045,
-    timingAssist: 0.38,
-    aimAssist: 0.28,
+    batR: 0.036,
+    timingAssist: 0.28,
+    aimAssist: 0.24,
     slowmo: 0.68,
     pitchErr: 0.22,
     cpuPitchErr: 0.14,
     cpuEffort: [0.3, 0.85],
-    cpuTimingErr: 0.022,
-    cpuAimErr: 0.06,
+    cpuTimingErr: 0.02,
+    cpuAimErr: 0.055,
     cpuEye: 0.65,
     cpuPower: 0.5,
     cpuBatR: 0.04,
-    cpuFieldSkill: 0.8,
+    cpuFieldSkill: 0.85,
     myFieldSkill: 0.85,
   },
   dificil: {
     id: 'dificil',
     label: 'Leyenda del barrio',
-    batR: 0.03,
-    timingAssist: 0.15,
-    aimAssist: 0.08,
+    batR: 0.027,
+    timingAssist: 0.1,
+    aimAssist: 0.06,
     slowmo: 0.88,
     pitchErr: 0.3,
     cpuPitchErr: 0.09,
     cpuEffort: [0.6, 1.0],
-    cpuTimingErr: 0.017,
-    cpuAimErr: 0.047,
+    cpuTimingErr: 0.0165,
+    cpuAimErr: 0.046,
     cpuEye: 0.82,
     cpuPower: 0.75,
-    cpuBatR: 0.042,
-    cpuFieldSkill: 0.93,
+    cpuBatR: 0.036,
+    cpuFieldSkill: 0.95,
     myFieldSkill: 0.75,
   },
 };
@@ -175,7 +176,7 @@ export function cpuSwing(
   const T = power ? 0.17 : 0.15;
   const tErr = rng.gauss() * d.cpuTimingErr * (1 + 0.9 * def.trick);
   const aErr = d.cpuAimErr * (1 + 0.8 * def.trick);
-  const t0 = tRelease + launch.tToPlate - T + tErr;
+  const t0 = tRelease + launch.tToPlate - ADELANTO - T + tErr;
   return {
     tick: Math.max(1, Math.round(t0 / DT)),
     // Apunta por debajo del centro para elevarla: a veces linea, a veces globo.

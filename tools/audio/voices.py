@@ -95,7 +95,7 @@ LINES = {
     "pitch_ponsigue": ("¡Ponsigué!", ["¡Ponsigué!"], ["ponsigue", "pon sigue"], [(NA, D_ANN)]),
     "pitch_flamenco": ("¡Reggaetón con Flamenco!", ["¡Reguetón con Flamenco!", "¡Reggaetón con Flamenco!"],
                        ["regueton con flamenco", "reggaeton con flamenco", "reggaeton con flamenco"], [(NA, D_ANN)]),
-    "pitch_pelicono": ("¡El Pelícono de Nieto!", ["¡El Pelícono de Nieto!"], ["el pelicono de nieto"], [(NA, D_ANN)]),
+    "pitch_pelicano": ("¡El Pelícano de Nieto!", ["¡El Pelícano de Nieto!"], ["el pelicano de nieto"], [(NA, D_ANN)]),
     "pitch_mango": ("¡Mango Bajito!", ["¡Mango Bajito!"], ["mango bajito"], [(NA, D_ANN)]),
     "pitch_camionetica": ("¡La Camionetica!", ["¡La Camionetica!"], ["la camionetica"], [(NA, D_ANN)]),
     "pitch_teleferico": ("¡El Teleférico!", ["¡El Teleférico!"], ["el teleferico"], [(NA, D_ANN)]),

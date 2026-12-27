@@ -76,7 +76,7 @@ const GESTO: Record<string, Gesto> = {
   mango: { ritmo: 0.95 },
   polinizame: { brazo: 24 },
   flamenco: { pausa: 0.42, zapateo: 2 },
-  pelicono: { ritmo: 0.92, brazo: 50, alza: 1.08 },
+  pelicano: { ritmo: 0.92, brazo: 50, alza: 1.08 },
   camionetica: { pausa: 0.34, ritmo: 1.1 },
   guarapita: { ritmo: 1.06 },
 };

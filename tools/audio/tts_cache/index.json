@@ -832,13 +832,6 @@
     "take": 1,
     "file": "bb919f94a92226145aaa.mp3"
   },
-  "0658ebb3836fd43f3b1d": {
-    "text": "[shouting, epic sports announcer] ¡El Pelícono de Nieto!",
-    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
-    "model": "s3-pro",
-    "take": 1,
-    "file": "0658ebb3836fd43f3b1d.mp3"
-  },
   "0d473af5a993b5c5b0da": {
     "text": "[shouting, epic sports announcer] ¡Mango Bajito!",
     "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
@@ -887,5 +880,12 @@
     "model": "s3-pro",
     "take": 2,
     "file": "30bbbf901822b6388eee.mp3"
+  },
+  "cf4bfa27e923051c1b9c": {
+    "text": "[shouting, epic sports announcer] ¡El Pelícano de Nieto!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "cf4bfa27e923051c1b9c.mp3"
   }
 }

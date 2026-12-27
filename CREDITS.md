@@ -15,8 +15,8 @@ https://github.com/drivelineresearch/openbiomechanics).
   montículo, se remuestrearon y se reflejaron los zurdos. Los datos originales no están en este repositorio.
 - Si algún día este juego se vende, esos dos archivos hay que reemplazarlos o licenciarlos aparte.
 
-Cita: Wasserberger KW, Brady AC, Besky DM, Jones BR, Boddy KJ. *The OpenBiomechanics Project: The open
-source initiative for anonymized, elite-level athletic motion capture data.* 2022.
+Cita, tal como la piden sus autores: Driveline Baseball Research and Development y Kyle Boddy.
+*The OpenBiomechanics Project (OBP)*. Conjunto de datos. https://openbiomechanics.org
 
 ## Lo demás
 

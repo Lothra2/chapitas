@@ -276,7 +276,8 @@ function stepGround(c: Chapa, dt: number, stage: StageGeom, rng: Rng): Impact | 
     c.onEdge = false;
     c.n = v3(0, 1, 0);
   }
-  const mu = c.onEdge ? 0.2 : 0.5;
+  // Acostada raspa y se va trabando con los dientes. De canto rola.
+  const mu = c.onEdge ? 0.3 : 0.95;
   const dec = mu * GRAVITY * dt;
   const k = Math.max(0, sp - dec) / sp;
   c.v.x *= k;

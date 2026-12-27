@@ -1152,22 +1152,22 @@
       "text": "¡Mango Bajito!",
       "event": "pitch_mango"
     },
-    "pitch_pelicono": {
-      "file": "voz_pitch_pelicono_narrador_1.mp3",
-      "duration": 1.863,
+    "pitch_pelicano": {
+      "file": "voz_pitch_pelicano_narrador_1.mp3",
+      "duration": 1.598,
       "gain": 1.0,
       "variants": [
-        "voz_pitch_pelicono_narrador_1.mp3"
+        "voz_pitch_pelicano_narrador_1.mp3"
       ],
       "durations": [
-        1.863
+        1.598
       ],
       "speakers": [
         "narrador"
       ],
       "speaker": "narrador",
-      "text": "¡El Pelícono de Nieto!",
-      "event": "pitch_pelicono"
+      "text": "¡El Pelícano de Nieto!",
+      "event": "pitch_pelicano"
     },
     "pitch_polequeria": {
       "file": "voz_pitch_polequeria_narrador_1.mp3",

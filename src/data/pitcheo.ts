@@ -2,8 +2,8 @@
 //
 // ESTE ARCHIVO TIENE SU PROPIA LICENCIA: CC BY-NC-SA 4.0 (no comercial).
 // https://creativecommons.org/licenses/by-nc-sa/4.0/
-// Datos adaptados de The OpenBiomechanics Project, de Driveline Baseball
-// (Wasserberger KW, Brady AC, Besky DM, Jones BR, Boddy KJ), openbiomechanics.org.
+// Datos adaptados de The OpenBiomechanics Project (OBP), de Driveline Baseball
+// Research and Development y Kyle Boddy, https://openbiomechanics.org.
 // Cambios: varias tomas de cuatro pitchers, filtradas, bajadas del monticulo al
 // piso plano, escaladas a un cuerpo comun y remuestreadas. Sirven a una chapa.
 // Se genera con tools/pitcheo/export.py. No editar a mano.

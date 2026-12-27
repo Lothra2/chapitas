@@ -4,6 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import type { Gfx } from './renderer';
+import { cutCamera } from './motion';
 
 export interface Shot {
   pos: THREE.Vector3;
@@ -23,14 +24,22 @@ export function shot(px: number, py: number, pz: number, lx: number, ly: number,
 }
 
 export const SHOTS = {
-  /** Detras del pitcher, por encima del hombro derecho. */
-  pitcher: shot(0.62, 1.78, -12.6, -0.05, 0.62, 1.0, 29, 13, 40, 0.7),
+  /** Detras y por encima del pitcher: se le ve el cuerpo entero en el impulso y la
+   *  gavera queda siempre libre, por encima de su cabeza. */
+  pitcher: shot(0.7, 2.6, -16.6, 0.02, -0.72, 1.0, 24.5, 10, 60, 0.22),
+  /** Al soltarla: el lente se cierra sobre la gavera mientras el pitcher cae. */
+  pitcherSuelta: shot(0.55, 2.7, -14.6, 0.0, 0.42, 1.2, 16.5, 14, 60, 0.25),
   /** Apuntando: lente largo hacia la gavera, el hombro del pitcher fuera de foco. */
-  apuntar: shot(0.36, 1.66, -11.9, 0.0, 0.74, 1.25, 12.5, 13.2, 9, 1.6),
+  apuntar: shot(0.36, 1.66, -11.9, 0.0, 0.3, 1.25, 13.4, 13.2, 9, 1.6),
   /** Detras del bateador y de la gavera: lente largo que agranda la zona. */
   bateador: shot(0.1, 1.55, 4.35, -0.12, 0.94, -10, 23.5, 13.5, 58, 0.55),
   /** Lo mismo, cerrado, cuando el pitcher arranca. */
   bateadorFoco: shot(0.08, 1.5, 4.15, -0.12, 0.92, -10, 21.5, 13.5, 50, 0.6),
+  /** Repeticion: de frente al bateador, a la altura del palo... */
+  repeA: shot(2.3, 0.92, -1.95, -0.3, 0.96, -0.05, 29, 3.6, 3.4, 1.0),
+  repeA2: shot(2.2, 1.12, -0.85, -0.26, 0.96, -0.1, 28, 3.1, 3.4, 1.0),
+  /** ...y desde la calle, bajita, con la chapa pasando por encima. */
+  repeB: shot(1.95, 0.55, -16.8, -0.25, 1.75, 0, 20, 17, 60, 0.4),
   /** Menu: la calle entera desde arriba del plato. */
   menu: shot(1.9, 2.3, 6.2, -0.4, 1.3, -14, 34, 16, 60, 0.6),
   /** Vista general alta para cambios de inning. */
@@ -58,6 +67,8 @@ export class CameraDirector {
   private push = 0;
   private pushGoal = 0;
   shake = 1;
+  /** Autofoco: el lente enfoca este punto, este donde este. */
+  enfoca: THREE.Vector3 | null = null;
 
   constructor(private gfx: Gfx) {
     this.from = cloneShot(SHOTS.menu);
@@ -69,11 +80,15 @@ export class CameraDirector {
   go(s: Shot, dur = 0.9): void {
     this.follow = null;
     this.followPos = null;
+    this.enfoca = null;
     this.from = cloneShot(this.cur);
     this.to = cloneShot(s);
     this.dur = Math.max(0.0001, dur);
     this.t = dur <= 0 ? 1 : 0;
-    if (dur <= 0) this.cur = cloneShot(s);
+    if (dur <= 0) {
+      this.cur = cloneShot(s);
+      cutCamera();
+    }
   }
 
   /** Sigue un punto que se mueve (la chapa bateada). */
@@ -162,6 +177,7 @@ export class CameraDirector {
       cam.updateProjectionMatrix();
     }
     const post = this.gfx.post;
+    if (this.enfoca && !this.follow) this.cur.focus = cam.position.distanceTo(this.enfoca);
     post.focus.value = this.cur.focus ?? 12;
     post.focusRange.value = this.cur.range ?? 30;
     post.bokeh.value = this.cur.bokeh ?? 0.8;

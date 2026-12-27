@@ -1,0 +1,21 @@
+{
+ "category": "voices",
+ "key": "pitch_pelicano",
+ "entry": {
+  "file": "voz_pitch_pelicano_narrador_1.mp3",
+  "duration": 1.598,
+  "gain": 1.0,
+  "variants": [
+   "voz_pitch_pelicano_narrador_1.mp3"
+  ],
+  "durations": [
+   1.598
+  ],
+  "speakers": [
+   "narrador"
+  ],
+  "speaker": "narrador",
+  "text": "¡El Pelícano de Nieto!",
+  "event": "pitch_pelicano"
+ }
+}

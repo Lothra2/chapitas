@@ -164,7 +164,7 @@ export class Particles {
     mesh.name = 'particulas';
     this.group.add(mesh);
     this.group.name = 'particulas_gpu';
-    if (amount >= 0.5) this.buildMotes(Math.round(1500 * amount));
+    if (amount >= 0.5) this.buildMotes(Math.round(760 * amount));
     this.buildLeaves(Math.round(26 * Math.min(1, amount + 0.2)));
   }
 
@@ -287,7 +287,7 @@ export class Particles {
       const tw: Node = sin(T.mul(s.w.mul(2.2).add(0.8)).add(s.x.mul(80))).mul(0.4).add(0.6);
       // Las que pasan pegadas al lente salen grandes y tenues, fuera de foco.
       const near: Node = smoothstep(2.6, 0.5, d);
-      fade.assign(tw.mul(smoothstep(0.35, 0.9, d)).mul(smoothstep(14, 7, d)).mul(mix(float(0.75), float(0.05), near)).mul(smoothstep(0.0, 0.12, p.y)));
+      fade.assign(tw.mul(smoothstep(0.35, 0.9, d)).mul(smoothstep(14, 7, d)).mul(mix(float(0.5), float(0.03), near)).mul(smoothstep(0.0, 0.12, p.y)));
       const size: Node = float(0.0022).add(s.w.mul(0.0032)).mul(d.mul(0.16).add(1)).add(near.mul(0.005));
       return p.add(camRight().mul(positionGeometry.x.mul(size))).add(camUp().mul(positionGeometry.y.mul(size)));
     })();
@@ -305,7 +305,7 @@ export class Particles {
       const ph: Node = air.phaseM(mu).mul(2.4).add(0.12);
       const r: Node = length(q);
       const a: Node = smoothstep(1, 0.2, r).mul(fade);
-      return vec4(air.sunE.mul(ph).mul(lit).mul(a).mul(0.75), 0);
+      return vec4(min(air.sunE.mul(ph).mul(lit).mul(0.42), vec3(0.42)).mul(a), 0);
     })();
     const mesh = new THREE.Mesh(geo, m);
     mesh.frustumCulled = false;
@@ -378,6 +378,11 @@ export class Particles {
     (this.E.array as Float32Array).set([o.kind, Math.random(), o.spin ?? 0, 0], i * 4);
     if (this.dirtyFrom < 0) this.dirtyFrom = i;
     this.dirtyTo = i;
+  }
+
+  /** Corte de escena: adelanta el reloj mas de lo que vive cualquier particula. */
+  borra(): void {
+    this.now.value += 20;
   }
 
   update(dt: number, wallDt: number): void {
