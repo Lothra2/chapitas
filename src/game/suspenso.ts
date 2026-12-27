@@ -265,21 +265,24 @@ export class Suspenso {
       this.frena(quieto ? 1 : 0);
       return v;
     }
+    // Una escena y la camara que cruza la calle pueden ir juntas: se frena una sola vez por cuadro.
+    let k = -1;
     if (this.escena) {
       const t = sim.time - this.lanza;
       let en = false;
-      for (const k of this.tramos)
-        if (t >= k.a && t < k.b) {
-          v = Math.min(v, k.v);
+      for (const x of this.tramos)
+        if (t >= x.a && t < x.b) {
+          v = Math.min(v, x.v);
           en = true;
         }
-      this.frena(en ? (this.escena === 'chapa' ? 0.75 : this.escena === 'batazo' ? 0.55 : 1) : 0);
+      k = en ? (this.escena === 'chapa' ? 0.75 : this.escena === 'batazo' ? 0.55 : 1) : 0;
     }
     if (this.modo === 'cruza') {
       const lento = sim.chapa.p.z < -29 && !this.quieta && (!sim.outcome || (sim.tick - sim.outcome.tick) * DT < 0.16);
       v = Math.min(v, lento ? 0.32 : 0.85);
-      this.frena(lento ? 0.7 : 0);
+      k = Math.max(k, lento ? 0.7 : 0);
     }
+    if (k >= 0) this.frena(k);
     return v;
   }
 

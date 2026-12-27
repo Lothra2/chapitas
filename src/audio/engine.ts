@@ -343,7 +343,15 @@ export class AudioEngine {
     comp.ratio.value = 3;
     comp.attack.value = 0.004;
     comp.release.value = 0.18;
-    this.master.connect(comp).connect(ctx.destination);
+    // Con el jonron suena todo a la vez: el ultimo tope evita que la corneta truene.
+    const tope = ctx.createDynamicsCompressor();
+    tope.threshold.value = -3;
+    tope.knee.value = 0;
+    tope.ratio.value = 20;
+    tope.attack.value = 0.001;
+    tope.release.value = 0.08;
+    // El navegador le devuelve por su cuenta casi 2 dB a lo que comprime.
+    this.master.connect(comp).connect(tope).connect(gain(0.82)).connect(ctx.destination);
 
     this.musicBus = gain();
     this.musicDuck = gain();
