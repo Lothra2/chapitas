@@ -891,6 +891,98 @@ export function gripGoal(h: Hand, P: THREE.Vector3, D: THREE.Vector3, palm: THRE
   h.diag.open = open / DEG;
 }
 
+/** Una mano contada desde su antebrazo: cuanto gira sobre el y cuanto se dobla. */
+export interface Muneca {
+  giro: number;
+  dobla: THREE.Quaternion;
+}
+
+export const muneca = (): Muneca => ({ giro: 0, dobla: Q() });
+
+/** Lee como esta puesta una mano sobre su antebrazo. */
+export function mideMuneca(h: Hand, S: THREE.Vector3, g: ArmGoal, pole: THREE.Vector3, scale: number, out: Muneca): Muneca {
+  const E = V();
+  elbowAt(h, S, g.w, pole, scale, E);
+  return leeMuneca(h, S, E, g, out);
+}
+
+/** Lo mismo con el codo ya puesto. */
+export function leeMuneca(h: Hand, S: THREE.Vector3, E: THREE.Vector3, g: ArmGoal, out: Muneca): Muneca {
+  const u = V();
+  const n = Q();
+  reposo(h, S, E, g.w, u, n).invert();
+  u.applyQuaternion(n);
+  const r = n.multiply(g.q);
+  const t = 2 * Math.atan2(r.x * u.x + r.y * u.y + r.z * u.z, r.w);
+  out.giro = Math.atan2(Math.sin(t), Math.cos(t));
+  out.dobla.setFromAxisAngle(u, -out.giro).multiply(r);
+  return out;
+}
+
+/** La mano puesta asi en el antebrazo que llega a `W`. */
+export function ponMuneca(h: Hand, S: THREE.Vector3, W: THREE.Vector3, pole: THREE.Vector3, scale: number, m: Muneca, out: THREE.Quaternion): THREE.Quaternion {
+  const E = V();
+  const u = V();
+  const n = Q();
+  elbowAt(h, S, W, pole, scale, E);
+  reposo(h, S, E, W, u, n);
+  u.applyQuaternion(out.copy(n).invert());
+  return out.setFromAxisAngle(u, m.giro).multiply(m.dobla).premultiply(n);
+}
+
+/**
+ * De una mano a otra girando el antebrazo, que es como lo hace una persona. Mezclando los
+ * giros en el mundo, el lado corto cambiaba a medio camino y la mano daba un latigazo.
+ */
+export function mezclaMuneca(a: Muneca, b: Muneca, k: number, out: Muneca): Muneca {
+  out.giro = a.giro + (b.giro - a.giro) * k;
+  out.dobla.slerpQuaternions(a.dobla, b.dobla, k);
+  return out;
+}
+
+/**
+ * Una mano gira rapido pero no aparece girada. Si lo que se le pide cambia de lado de un
+ * cuadro al otro, va para alla por el camino de una muneca: pasando por el centro.
+ */
+export class FrenoMano {
+  private antes = muneca();
+  private va = muneca();
+  private hay = false;
+  private paso = Infinity;
+
+  olvida(): void {
+    this.hay = false;
+  }
+
+  /** Empieza el cuadro: de aqui en adelante, y las veces que se resuelva, no gira mas de `paso`. */
+  cuadro(paso: number): void {
+    this.antes.giro = this.va.giro;
+    this.antes.dobla.copy(this.va.dobla);
+    this.paso = this.hay ? paso : Infinity;
+  }
+
+  /** Lo que se puede de lo que se le pide. Cambia `m`. Devuelve si hubo que frenarla. */
+  lleva(m: Muneca): boolean {
+    let freno = false;
+    if (this.paso < Infinity) {
+      const falta = m.giro - this.antes.giro;
+      const t = this.antes.dobla.angleTo(m.dobla);
+      if (Math.abs(falta) > this.paso) {
+        m.giro = this.antes.giro + Math.sign(falta) * this.paso;
+        freno = true;
+      }
+      if (t > this.paso) {
+        m.dobla.slerp(this.antes.dobla, 1 - this.paso / t);
+        freno = true;
+      }
+    }
+    this.va.giro = m.giro;
+    this.va.dobla.copy(m.dobla);
+    this.hay = true;
+    return freno;
+  }
+}
+
 /** Donde va la mano cuando no agarra nada: muneca, dedos y palma dados. */
 export function freeGoal(h: Hand, wrist: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3, out: ArmGoal): void {
   out.w.copy(wrist);
@@ -908,16 +1000,21 @@ function setFrame(bone: THREE.Bone, inv: THREE.Matrix4, dir: THREE.Vector3, hing
   bone.updateWorldMatrix(false, true);
 }
 
-/** Cuanto gira la mano sobre el antebrazo desde su descanso, con el codo en `E`. Deja en `u` el eje del antebrazo. */
-export function giroMano(h: Hand, S: THREE.Vector3, E: THREE.Vector3, g: ArmGoal, u: THREE.Vector3): number {
-  const dir = g.w.clone().sub(S).normalize();
-  const out = E.clone().sub(S);
-  out.addScaledVector(dir, -out.dot(dir));
-  const n = out.lengthSq() > 1e-8 ? V().crossVectors(out.normalize(), dir) : V(-1, 0, 0);
-  u.copy(g.w).sub(E).normalize();
+/** La mano sin girar nada sobre el antebrazo, con el codo en `E` y la muneca en `W`. Deja en `u` el eje del antebrazo. */
+export function reposo(h: Hand, S: THREE.Vector3, E: THREE.Vector3, W: THREE.Vector3, u: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  const dir = W.clone().sub(S).normalize();
+  const o = E.clone().sub(S);
+  o.addScaledVector(dir, -o.dot(dir));
+  const n = o.lengthSq() > 1e-8 ? V().crossVectors(o.normalize(), dir) : V(-1, 0, 0);
+  u.copy(W).sub(E).normalize();
   n.addScaledVector(u, -n.dot(u)).normalize();
   m1.makeBasis(u, n, V().crossVectors(u, n)).multiply(h.foreInv);
-  const delta = g.q.clone().multiply(q1.setFromRotationMatrix(m1).multiply(h.rest).invert());
+  return out.setFromRotationMatrix(m1).multiply(h.rest);
+}
+
+/** Cuanto gira la mano sobre el antebrazo desde su descanso, con el codo en `E`. Deja en `u` el eje del antebrazo. */
+export function giroMano(h: Hand, S: THREE.Vector3, E: THREE.Vector3, g: ArmGoal, u: THREE.Vector3): number {
+  const delta = g.q.clone().multiply(reposo(h, S, E, g.w, u, q1).invert());
   const tw = 2 * Math.atan2(delta.x * u.x + delta.y * u.y + delta.z * u.z, delta.w);
   return Math.atan2(Math.sin(tw), Math.cos(tw));
 }
@@ -941,7 +1038,9 @@ export function moveArm(h: Hand, g: ArmGoal, pole: THREE.Vector3, w: number, sca
   const delta = g.q.clone().multiply(neutral.invert());
   const tw = 2 * Math.atan2(delta.x * u.x + delta.y * u.y + delta.z * u.z, delta.w);
   const twist = Math.atan2(Math.sin(tw), Math.cos(tw));
-  q1.setFromAxisAngle(u, clamp(twist, -1.9, 1.9) * 0.58 * w);
+  // Si alguna vez llega a la media vuelta, el antebrazo se devuelve antes: cambiar de lado
+  // de un cuadro a otro es un latigazo.
+  q1.setFromAxisAngle(u, Math.sign(twist) * Math.min(1.9, Math.abs(twist), ((Math.PI - Math.abs(twist)) * 1.9) / 0.5) * 0.58 * w);
   h.fore.parent!.getWorldQuaternion(q2);
   q3.copy(q2).invert().multiply(q1).multiply(q2);
   h.fore.quaternion.premultiply(q3);

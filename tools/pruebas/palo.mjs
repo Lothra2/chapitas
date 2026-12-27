@@ -5,6 +5,8 @@
 // guardia: en cuantos cuadros el eje del palo corta el cuerpo, y cuanto cambia de
 // velocidad cada mano y la punta de un cuadro al otro. Un cuerpo real no puede
 // cambiar de velocidad de golpe, asi que un salto grande es una pose mal pegada.
+// Tambien mira los antebrazos: cuanto gira cada hueso de un cuadro al otro, y en cuantos
+// cuadros la mano queda torcida sobre el antebrazo mas de lo que da una persona.
 //
 //   node tools/pruebas/palo.mjs                     los cuatro, todas las jugadas
 //   node tools/pruebas/palo.mjs goleo,gian hit      algunos, algunas
@@ -27,7 +29,7 @@ try {
 const JUGADAS = ['falla', 'hit', 'out', 'jonron', 'toma', 'pelotazo'];
 const [quienes = 'yo,chamo,goleo,gian', jugadas = JUGADAS.join(',')] = process.argv.slice(2);
 /** Lo que se perdona: que el palo apriete la ropa al recostarse (menos de su propio radio), y lo que acelera una mano de verdad. */
-const TOPE = { mete: 1.1, mano: 9, punta: 20 };
+const TOPE = { mete: 1.1, mano: 9, punta: 20, giro: 0.55, torcida: 0.06 };
 const SITIOS = process.env.VARIAS ? [[0, 0.7], [-0.2, 1.05], [0.24, 0.36], [0.22, 1.05], [-0.2, 0.36]] : [[0, 0.7]];
 
 let servidor = null;
@@ -57,6 +59,7 @@ await pagina.evaluate(async () => {
   g.frame = () => {};
   const S = await import('/src/sim/swing.ts');
   const B = await import('/src/sim/bateo.ts');
+  const A = await import('/src/gfx/grip.ts');
   const V = w.palo.knob.constructor;
   const LARGO = 1.15;
   /** Despues de las dos manos: alli el palo si toca al que lo agarra. */
@@ -108,6 +111,10 @@ await pagina.evaluate(async () => {
         const plan = S.planSwing({ tick: 0, aimX: x, aimY: y, power: false }, E.t, 0.02, undefined, B.estiloDe(bt.root.userData.player?.char));
         w.jugada = { contact: caso !== 'falla' ? {} : null, fielders: [], chapa: { mode: 'held' }, phase: 'en_juego' };
         w.batterSwing(plan, E.t);
+      }
+      if (cruza(llega) && w.jugada?.contact) {
+        w.chapa.pos.set(-3, 9, -22);
+        w.batterMira();
       }
       if (cruza(reacciona)) {
         if (caso === 'falla' || caso === 'toma') bt.rig.rest(0.95);
@@ -208,7 +215,31 @@ await pagina.evaluate(async () => {
     const Z = piel(bt);
     const E = prepara(caso, x, y, semilla);
     const DT = 1 / 60;
-    const R = { cuadros: 0, malos: 0, peor: 0, cuando: 0, saltos: { mano: [0, 0], punta: [0, 0] } };
+    const R = { cuadros: 0, malos: 0, peor: 0, cuando: 0, saltos: { mano: [0, 0], punta: [0, 0], giro: [0, 0] }, torcida: 0, libres: 0, tuerce: [0, 0] };
+    const giros = {};
+    const q = bt.root.quaternion.clone();
+    const [S0, E0, W0, u0] = [new V(), new V(), new V(), new V()];
+    const brazos = () => {
+      R.libres++;
+      let mal = 0;
+      for (const [l, n] of [['L', 'Left'], ['R', 'Right']]) {
+        for (const k of ['ForeArm', 'Hand']) {
+          const b = bt.bones[n + k].quaternion;
+          if (giros[n + k]) {
+            const x = giros[n + k].angleTo(b);
+            if (x > R.saltos.giro[0]) R.saltos.giro = [+x.toFixed(2), +(E.t - E.llega).toFixed(2)];
+          }
+          (giros[n + k] ??= b.clone()).copy(b);
+        }
+        bt.bones[n + 'Arm'].getWorldPosition(S0);
+        bt.bones[n + 'ForeArm'].getWorldPosition(E0);
+        bt.bones[n + 'Hand'].getWorldPosition(W0);
+        const t = A.giroMano(bt.hands[l], S0, E0, { w: W0, q: bt.bones[n + 'Hand'].getWorldQuaternion(q) }, u0);
+        if (Math.abs(t) > Math.abs(R.tuerce[0])) R.tuerce = [+t.toFixed(2), +(E.t - E.llega).toFixed(2)];
+        if (Math.abs(t) > 2.1) mal = 1;
+      }
+      R.torcida += mal;
+    };
     const antes = {};
     const p = new V();
     const mira = (n, grupo) => {
@@ -228,9 +259,10 @@ await pagina.evaluate(async () => {
       E.paso();
       if (E.t < 0.8) continue;
       // En el swing manda la captura, y alli si se acelera con toda la fuerza.
-      if (E.swing || habia !== E.swing) for (const k in antes) delete antes[k];
+      if (E.swing || habia !== E.swing) for (const o of [antes, giros]) for (const k in o) delete o[k];
       habia = E.swing;
       if (!E.swing) {
+        brazos();
         for (const h of ['LeftHand', 'RightHand']) {
           bt.bones[h].getWorldPosition(p);
           mira(h, 'mano');
@@ -263,10 +295,11 @@ for (const q of quienes.split(',')) {
       const r = await pagina.evaluate(([c, x, y, s]) => window.juega(c, x, y, s), [c, x, y, 5 + i * 4]);
       cuadros += r.cuadros;
       malos += r.malos;
-      const [mano, punta] = [r.saltos.mano, r.saltos.punta];
-      const bien = r.peor <= TOPE.mete && mano[0] <= TOPE.mano && punta[0] <= TOPE.punta;
+      const { mano, punta, giro } = r.saltos;
+      const torcida = r.torcida / Math.max(1, r.libres);
+      const bien = r.peor <= TOPE.mete && mano[0] <= TOPE.mano && punta[0] <= TOPE.punta && giro[0] <= TOPE.giro && torcida <= TOPE.torcida;
       if (!bien) mal++;
-      console.log(`${bien ? ' ok ' : ' MAL'} ${q} ${c}${i ? ` (${x}, ${y})` : ''}: ${r.malos} de ${r.cuadros} cuadros${r.malos ? `, hasta ${r.peor} cm en ${r.cuando} s` : ''}. Saltos: mano ${mano[0]} m/s en ${mano[1]}, punta ${punta[0]} en ${punta[1]}`);
+      console.log(`${bien ? ' ok ' : ' MAL'} ${q} ${c}${i ? ` (${x}, ${y})` : ''}: ${r.malos} de ${r.cuadros} cuadros${r.malos ? `, hasta ${r.peor} cm en ${r.cuando} s` : ''}. Saltos: mano ${mano[0]} m/s en ${mano[1]}, punta ${punta[0]} en ${punta[1]}, giro ${giro[0]} en ${giro[1]}. Muneca torcida ${(torcida * 100).toFixed(0)}% (${r.tuerce[0]} en ${r.tuerce[1]})`);
     }
 }
 console.log(mal ? `\n${mal} jugadas MAL` : `\nTodo bien: ${malos} de ${cuadros} cuadros con el palo dentro de alguien`);

@@ -105,7 +105,7 @@ export class World {
   /** Quien manda en el palo: la postura de bateo, una sola mano o la gravedad. */
   private stickMode: 'cuerpo' | 'mano' | 'suelto' = 'cuerpo';
   /** Lo que va a hacer el bateador apenas termine su swing. */
-  private pendiente: (() => void) | null = null;
+  private pendiente: { va: () => void; cuando: () => boolean } | null = null;
   private rod = new Rod(PALO_LEN, PALO_R);
   private soltado = false;
   private plan: SwingPlan | null = null;
@@ -615,9 +615,36 @@ export class World {
         });
     };
     // Nadie se pone a reclamar con el swing a medio terminar.
-    if (this.stickMode === 'cuerpo' && !b.rig.parado) this.pendiente = va;
-    else va();
+    if (this.stickMode === 'cuerpo' && !b.rig.parado) this.pendiente = { va, cuando: () => b.rig.parado };
+    else {
+      this.pendiente = null;
+      va();
+    }
     return true;
+  }
+
+  /**
+   * Le dio. Termina el swing y se queda de pie viendo para donde va la chapa, con el palo
+   * abajo en la izquierda, volteado hacia la calle hasta donde haga falta.
+   */
+  batterMira(): void {
+    const b = this.batter;
+    if (!b || !tieneGesto('mira_batazo')) return;
+    const va = (): void => {
+      const r = b.root.rotation.y;
+      const p = this.chapa.pos;
+      const pecho = b.rig.rumbo;
+      let ver = Math.atan2(p.x - b.root.position.x, p.z - b.root.position.z) - r;
+      ver = Math.atan2(Math.sin(ver), Math.cos(ver));
+      // El cuello pone lo suyo: el cuerpo gira nada mas lo que falta, y nunca de espaldas al plato.
+      const rumbo = Math.min(1.45, Math.max(0.2, ver - Math.min(0.55, Math.max(-0.55, ver - pecho))));
+      b.tomar();
+      b.gente.pide('mira_batazo', { cruce: 0.75, aqui: true, rumbo });
+      this.plan = null;
+      this.stickMode = 'mano';
+      b.cargaPalo();
+    };
+    this.pendiente = { va, cuando: () => b.rig.salio || b.rig.parado };
   }
 
   /** Quien tiene la chapa y en cual mano. Al soltarla los dedos se abren. */
@@ -647,9 +674,10 @@ export class World {
 
   private driveBatter(b: Actor, sdt: number): void {
     const rig = b.rig;
-    if (this.pendiente && rig.parado) {
-      this.pendiente();
+    if (this.pendiente && rig.goal > 0 && this.pendiente.cuando()) {
+      const { va } = this.pendiente;
       this.pendiente = null;
+      va();
     }
     let sw: { pose: ReturnType<typeof batPose>; tau: number; phi: number } | null = null;
     const plan = this.plan;

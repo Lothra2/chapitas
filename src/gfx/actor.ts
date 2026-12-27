@@ -9,7 +9,7 @@ import { loadGLB } from './props';
 import { ProbeLight, ProbeGrid, StageLight, applyDynamicLighting } from './lighting';
 import { vistePiel } from './piel';
 import { bota } from './memoria';
-import { ArmGoal, Hand, HandPose, abreCodo, elbowAt, freeGoal, gripGoal, measureHand, moveArm, poseFingers, setSlope, sigueCodo } from './grip';
+import { ArmGoal, FrenoMano, Hand, HandPose, Muneca, abreCodo, elbowAt, freeGoal, giroMano, gripGoal, leeMuneca, measureHand, mezclaMuneca, mideMuneca, moveArm, muneca, ponMuneca, poseFingers, reposo, setSlope, sigueCodo } from './grip';
 import { BatterRig } from './batter';
 import { Contorno, Zona, perfiles } from './contorno';
 import { Cuidado, Pecho, afloja } from './anatomia';
@@ -28,6 +28,8 @@ const PROPIO = new Set<Zona>(['brazoL']);
 const MANOS = 0.115;
 /** Aire entre el palo y la ropa. */
 const AIRE = 0.003;
+/** Lo mas rapido que da vuelta o dobla una mano fuera de un swing o un lanzamiento, en radianes por segundo. */
+const GIRO_MANO = 16;
 
 /** Aire que se le deja al palo segun el que iba a tener: nunca cero, y nunca de golpe. */
 const COLCHON = 0.028;
@@ -46,14 +48,13 @@ interface UnaMano {
   gira: THREE.Vector3;
   /** Del pomo a la mano. */
   agarre: number;
-  /** Por que lado de la muneca sale el palo, medido desde el pulgar arriba. */
+  /** Cuanto tiene girado el antebrazo, desde la mano en reposo con el pulgar arriba. */
   lado: number;
-  /** Giro que traia la mano al soltar la otra: se va solo. */
+  /** Hacia donde miraba la palma al soltar la otra mano, y el giro que hay que perder desde ahi. */
+  palma: THREE.Vector3;
   rueda: number;
-  /** Hacia donde miraba la palma en el cuadro anterior. */
-  mira: THREE.Vector3;
-  /** Hacia donde cierra el codo, sin los saltos que da cuando el brazo se estira. */
-  arriba: THREE.Vector3;
+  /** Lo que el hombro le ayuda al antebrazo cuando ya no gira mas: sube o baja el codo. */
+  hombro: number;
   /** Donde iba la mano y a que velocidad: el palo se queda atras. */
   antes: THREE.Vector3;
   vel: THREE.Vector3;
@@ -66,7 +67,7 @@ interface UnaMano {
   /** Ya lo solto: hace cuanto. El brazo vuelve a lo que diga la captura. */
   cola: number;
   rel: THREE.Vector3;
-  q: THREE.Quaternion;
+  sale: Muneca;
 }
 
 export type Entrega = (knob: THREE.Vector3, dir: THREE.Vector3, v: THREE.Vector3, w: THREE.Vector3) => void;
@@ -453,11 +454,15 @@ export class Actor {
   private readonly pecho: { L: Pecho; R: Pecho };
   /** La derecha venia agarrada del palo en el cuadro anterior. */
   private junta = true;
+  /** Para pasar una mano del palo al aire y al reves. */
+  private readonly munA = muneca();
+  private readonly munB = muneca();
+  private readonly frenos = { bate: new FrenoMano(), pitch: { L: new FrenoMano(), R: new FrenoMano() }, gente: { L: new FrenoMano(), R: new FrenoMano() } };
   /** Lo que se tuvo que apartar el palo en el cuadro anterior. */
   private desvio = new THREE.Quaternion();
   private readonly una: UnaMano = {
-    on: false, d: new THREE.Vector3(0, -1, 0), gira: new THREE.Vector3(), agarre: 0.07, lado: 0, rueda: 0, mira: new THREE.Vector3(), arriba: new THREE.Vector3(0, 1, 0), antes: new THREE.Vector3(), vel: new THREE.Vector3(),
-    fresco: true, cuelga: 0, cuelgaV: 0, tira: null, cola: -1, rel: new THREE.Vector3(), q: new THREE.Quaternion(),
+    on: false, d: new THREE.Vector3(0, -1, 0), gira: new THREE.Vector3(), agarre: 0.07, lado: 0, palma: new THREE.Vector3(), rueda: 0, hombro: 0, antes: new THREE.Vector3(), vel: new THREE.Vector3(),
+    fresco: true, cuelga: 0, cuelgaV: 0, tira: null, cola: -1, rel: new THREE.Vector3(), sale: muneca(),
   };
   private breath = Math.random() * 6;
   private scaleHips = 1;
@@ -710,17 +715,22 @@ export class Actor {
 
   /** La de arriba suelta y el palo se queda en la izquierda, desde donde este. */
   cargaPalo(): void {
-    this.releaseBat('L');
     const U = this.una;
+    // Ya lo lleva ahi: que siga como va.
+    if (U.on && U.cola < 0 && !U.tira) return;
+    this.releaseBat('L');
     const h = this.hands.L;
     if (!h) return;
     U.on = true;
     U.fresco = true;
     U.d.copy(this.batDir).normalize();
     U.gira.set(0, 0, 0);
-    U.mira.set(0, 0, 0);
     U.agarre = MANOS - ((h.toIndex + (this.hands.R?.toPinky ?? h.toPinky)) * this.root.scale.x) / 2;
-    U.cuelga = U.cuelgaV = 0;
+    U.cuelga = U.cuelgaV = U.hombro = 0;
+    // Como tiene la mano en este momento, antes de que el cuerpo empiece con lo otro.
+    const q = h.hand.getWorldQuaternion(new THREE.Quaternion());
+    U.palma.copy(h.p).applyQuaternion(q);
+    U.lado = giroMano(h, h.arm.getWorldPosition(new THREE.Vector3()), h.fore.getWorldPosition(new THREE.Vector3()), { w: h.hand.getWorldPosition(new THREE.Vector3()), q }, new THREE.Vector3());
   }
 
   /**
@@ -738,7 +748,23 @@ export class Actor {
     this.rig.recibe(this.hands, { knob: this.batKnob, dir: this.batDir, vel: this.una.vel, gira: this.una.gira }, dur, how, this.gente);
     this.gente.idle();
     this.una.on = false;
+    if (this.hands.R) this.deLosHuesos(this.hands.R, this.cuida.bate, this.frenos.bate);
+    this.junta = false;
+    if (this.hands.L) this.palmas.L.va.copy(this.hands.L.p).applyQuaternion(this.hands.L.hand.getWorldQuaternion(_q4));
+    this.palmas.L.hay = true;
     this.batIK = this.batIKGoal = 1;
+  }
+
+  /**
+   * Otro oficio toma el brazo tal como esta: la postura ya viene acomodada, asi que lo que
+   * haya que apartarlo entra de a poco, y la mano sale girada como la tenia.
+   */
+  private deLosHuesos(h: Hand, cuida: Cuidado, freno: FrenoMano): void {
+    cuida.olvida();
+    const at = (b: THREE.Bone): THREE.Vector3 => b.getWorldPosition(new THREE.Vector3());
+    freno.olvida();
+    freno.cuadro(Infinity);
+    freno.lleva(leeMuneca(h, at(h.arm), at(h.fore), { w: at(h.hand), q: h.hand.getWorldQuaternion(new THREE.Quaternion()) }, this.munA));
   }
 
   /** Los cerro la celebracion, no algo que tengan adentro. */
@@ -894,7 +920,7 @@ export class Actor {
     for (const r of [this.rig, this.pitch, this.gente]) {
       if (r.w <= 0.001) continue;
       const g = this.gazeOut.clone().applyQuaternion(this.root.getWorldQuaternion(_q1).invert());
-      r.apply(g);
+      r.apply(g, sdt);
       this.root.updateMatrixWorld(true);
     }
 
@@ -963,11 +989,46 @@ export class Actor {
     bone.updateWorldMatrix(false, true);
   }
 
+  /** Hacia donde mira cada palma sobre el palo, ahora y en el cuadro anterior. */
+  private readonly palmas = { L: { va: new THREE.Vector3(), antes: new THREE.Vector3(), hay: false }, R: { va: new THREE.Vector3(), antes: new THREE.Vector3(), hay: false }, tope: Infinity };
+
+  /**
+   * La palma que pide la postura, vista a lo largo del palo. Cuando el palo pasa casi en
+   * linea con ella no hay un lado bueno y el agarre daba la vuelta de un cuadro al otro:
+   * fuera del swing gira con calma, y mientras menos claro este el lado, menos se mueve.
+   */
+  private palmaEn(side: 'L' | 'R', out: THREE.Vector3): THREE.Vector3 {
+    const D = this.batDir;
+    const p = this.palmas[side];
+    this.rig.palm(side, out);
+    out.addScaledVector(D, -out.dot(D));
+    const claro = out.length();
+    if (p.hay && this.palmas.tope < 50) {
+      const o = new THREE.Vector3().copy(p.antes).addScaledVector(D, -p.antes.dot(D));
+      if (o.lengthSq() > 1e-3) {
+        o.normalize();
+        if (claro < 1e-3) out.copy(o);
+        out.normalize();
+        const paso = this.palmas.tope * Math.min(1, Math.max(0.12, claro / 0.5));
+        const x = Math.atan2(new THREE.Vector3().crossVectors(o, out).dot(D), o.dot(out));
+        if (Math.abs(x) > paso) out.copy(o).applyAxisAngle(D, Math.sign(x) * paso);
+      }
+    }
+    if (out.lengthSq() > 1e-6) {
+      p.va.copy(out.normalize());
+      p.hay = true;
+    }
+    return out;
+  }
+
   private solveBat(dt: number): void {
     const w = this.batIK;
     const L = this.hands.L;
     const R = this.hands.R;
     if (!L || !R) return;
+    for (const s of ['L', 'R'] as const) this.palmas[s].antes.copy(this.palmas[s].va);
+    if (this.rig.two < 0.02) this.palmas.R.hay = false;
+    this.palmas.tope = this.rig.corte || this.rig.suelto ? Infinity : dt * 20;
     const scale = this.root.scale.x;
     // Los dos punos pegados, centrados donde la simulacion pone las manos.
     const span = (L.toIndex + R.toPinky) * scale;
@@ -1036,7 +1097,7 @@ export class Actor {
     const P = _v3.copy(this.batKnob).addScaledVector(this.batDir, c - span / 2);
     this.rig.elbow('L', pole);
     sigueCodo(L, P, pole);
-    gripGoal(L, P, this.batDir, this.rig.palm('L', palm), pole, scale, this.goalA);
+    gripGoal(L, P, this.batDir, this.palmaEn('L', palm), pole, scale, this.goalA);
     moveArm(L, this.goalA, pole, w, scale);
     const two = this.rig.two;
     const wrist = new THREE.Vector3();
@@ -1047,6 +1108,9 @@ export class Actor {
     }
     this.rig.elbow('R', pole);
     P.copy(this.batKnob).addScaledVector(this.batDir, c + span / 2);
+    // Cada mano se mide con su propio codo: el del que agarra y el del que anda suelto.
+    const agarra = new THREE.Vector3().copy(pole);
+    const suelto = new THREE.Vector3().copy(pole);
     if (two < 0.999) {
       // Solto: la mano sigue sola por donde iba la del profesional, sin meterse en este cuerpo.
       freeGoal(R, wrist, fingers, palm, this.goalB);
@@ -1054,25 +1118,32 @@ export class Actor {
         this.miraPecho();
         this.contorno.mira(TRONCO);
       }
-      const suyo = _v5.copy(pole);
-      this.cuida.bate.acomoda(R, this.goalB, suyo, this.pecho.R, scale, dt, dt > 0 && (this.rig.corte || this.junta), 0.5);
-      pole.lerp(suyo, 1 - two).normalize();
+      this.cuida.bate.acomoda(R, this.goalB, suelto, this.pecho.R, scale, dt, dt > 0 && (this.rig.corte || this.junta), 0.5);
+      afloja(R, this.goalB, suelto, scale);
+      pole.lerp(suelto, 1 - two).normalize();
     }
     if (dt > 0) this.junta = two >= 0.999;
     sigueCodo(R, new THREE.Vector3().copy(P).lerp(this.goalB.w, two < 0.999 ? 1 - two : 0), pole);
     const g = this.goalA;
-    if (two > 0.001) {
-      gripGoal(R, P, this.batDir, this.rig.palm('R', palm), pole, scale, g);
-    }
-    if (two < 0.999) {
-      afloja(R, this.goalB, pole, scale);
+    const S = R.arm.getWorldPosition(new THREE.Vector3());
+    const freno = this.frenos.bate;
+    if (dt > 0) freno.cuadro(dt * GIRO_MANO);
+    if (two >= 0.999) {
+      // Agarrada no hay nada que frenar: solo se anota como va, por si suelta.
+      gripGoal(R, P, this.batDir, this.palmaEn('R', palm), pole, scale, g);
+      freno.olvida();
+      freno.cuadro(Infinity);
+      freno.lleva(mideMuneca(R, S, g, pole, scale, this.munA));
+    } else {
+      let m = mideMuneca(R, S, this.goalB, suelto, scale, this.munB);
+      g.w.copy(this.goalB.w);
       if (two > 0.001) {
+        gripGoal(R, P, this.batDir, this.palmaEn('R', palm), agarra, scale, g);
+        m = mezclaMuneca(mideMuneca(R, S, g, agarra, scale, this.munA), m, 1 - two, this.munA);
         g.w.lerp(this.goalB.w, 1 - two);
-        g.q.slerp(this.goalB.q, 1 - two);
-      } else {
-        g.w.copy(this.goalB.w);
-        g.q.copy(this.goalB.q);
       }
+      freno.lleva(m);
+      ponMuneca(R, S, g.w, pole, scale, m, g.q);
     }
     moveArm(R, g, pole, w, scale);
   }
@@ -1103,12 +1174,18 @@ export class Actor {
       // Ya lo solto: el brazo termina el gesto y vuelve a lo suyo.
       U.cola += dt;
       const k = rampa(U.cola / 0.5);
-      freeGoal(h, W, dedos, palma, this.goalB);
+      // Ya el brazo esta puesto donde le toca sin palo: para alla va.
+      h.hand.getWorldPosition(this.goalB.w);
+      h.hand.getWorldQuaternion(this.goalB.q);
+      codo.copy(h.codo.v).applyQuaternion(h.arm.parent!.getWorldQuaternion(_q4));
+      mideMuneca(h, S, this.goalB, codo, scale, this.munB);
       const g = this.goalA;
       g.w.copy(S).add(U.rel).addScaledVector(U.vel, 0.09 * (1 - Math.exp(-U.cola / 0.09)));
       if (g.w.distanceTo(S) > L * 0.985) g.w.sub(S).setLength(L * 0.985).add(S);
       g.w.lerp(this.goalB.w, k);
-      g.q.copy(U.q).slerp(this.goalB.q, k);
+      sigueCodo(h, g.w, codo);
+      mezclaMuneca(U.sale, this.munB, k, this.munA);
+      ponMuneca(h, S, g.w, codo, scale, this.munA, g.q);
       moveArm(h, g, codo, 1, scale);
       if (k >= 1) U.on = false;
       return;
@@ -1127,6 +1204,7 @@ export class Actor {
       W.lerp(abajo, U.cuelga);
     }
     codo.lerp(_v5.copy(fr).multiplyScalar(-0.8).addScaledVector(af, 0.4), U.cuelga).normalize();
+    if (Math.abs(U.hombro) > 0.002) codo.applyAxisAngle(_v5.copy(W).sub(S).normalize(), U.hombro);
     sigueCodo(h, W, codo);
 
     // Hacia donde quiere apuntar: abajo y al frente con el brazo caido, al cielo con el brazo arriba.
@@ -1153,22 +1231,16 @@ export class Actor {
 
     // El antebrazo manda en lo que puede hacer el palo: la muneca lo abre entre unos
     // topes y el antebrazo lo gira otro tanto, pero nunca queda en linea con el brazo.
+    // Todo se mide desde la mano en reposo: `arriba` es para donde le queda el pulgar.
     const a = new THREE.Vector3();
     const arriba = new THREE.Vector3();
     const alado = new THREE.Vector3();
+    const quieta = new THREE.Quaternion();
     const marco = (): void => {
       elbowAt(h, S, W, codo, scale, _v5);
-      a.copy(W).sub(_v5).normalize();
-      arriba.copy(codo).addScaledVector(a, -codo.dot(a)).negate();
-      if (arriba.lengthSq() < 1e-4) arriba.copy(fr).addScaledVector(a, -fr.dot(a));
-      arriba.normalize();
-      if (!U.fresco) {
-        const v = _v6.copy(U.arriba).addScaledVector(a, -U.arriba.dot(a)).normalize();
-        const x = v.angleTo(arriba);
-        const paso = dt * 7;
-        if (x > paso) arriba.copy(v).applyAxisAngle(a, Math.sign(_v7.crossVectors(v, arriba).dot(a) || 1) * paso);
-      }
-      U.arriba.copy(arriba);
+      reposo(h, S, _v5, W, a, quieta);
+      arriba.copy(h.a).negate().applyQuaternion(quieta);
+      arriba.addScaledVector(a, -arriba.dot(a)).normalize();
       alado.crossVectors(a, arriba);
     };
     marco();
@@ -1206,19 +1278,48 @@ export class Actor {
     const libre = new THREE.Vector3().copy(U.d);
     // Los topes de la muneca. Si se pasa vuelve con prisa pero sin golpe, y nunca queda
     // en linea con el antebrazo, que ahi la mano no sabria para que lado voltear.
-    const abre = a.angleTo(U.d);
-    let lado = Math.atan2(U.d.dot(alado), U.d.dot(arriba));
-    if (!U.fresco) lado = U.lado + Math.atan2(Math.sin(lado - U.lado), Math.cos(lado - U.lado));
-    const hacia = (x: number, min: number, max: number, paso: number): number => x + Math.min(paso, Math.max(-paso, Math.min(max, Math.max(min, x)) - x));
-    U.lado = hacia(lado, -1.9, 1.9, dt * 7);
-    pone(U.d, Math.max(U.fresco ? 0 : 0.45, hacia(abre, 0.65, 1.95, dt * 6)), U.lado).normalize();
-    if (Math.abs(U.lado) > Math.PI) U.lado -= Math.sign(U.lado) * Math.PI * 2;
+    {
+      // Visto a lo largo del antebrazo: cuanto abre el palo y para que lado. De donde este
+      // va derecho al sitio mas cercano que da una muneca, aunque pase alineado con el.
+      const abre = a.angleTo(U.d);
+      const sale = Math.atan2(U.d.dot(alado), U.d.dot(arriba));
+      const x = abre * Math.cos(sale);
+      const y = abre * Math.sin(sale);
+      const lado = Math.min(1.5, Math.max(-1.5, sale));
+      const r = Math.min(1.95, Math.max(0.65, Math.abs(sale) > 1.5 ? abre * Math.cos(Math.min(Math.PI / 2, Math.abs(sale) - 1.5)) : abre));
+      const dx = r * Math.cos(lado) - x;
+      const dy = r * Math.sin(lado) - y;
+      const falta = Math.hypot(dx, dy);
+      const k = falta > 1e-6 ? Math.min(1, (dt * (6 + 5 * falta)) / falta) : 0;
+      pone(U.d, Math.hypot(x + dx * k, y + dy * k), Math.atan2(y + dy * k, x + dx * k)).normalize();
+    }
+    /** El antebrazo gira hasta que el pulgar queda del lado del palo, sin pasarse de lo que da. */
+    const gira = (d: THREE.Vector3): number => {
+      const abre = a.angleTo(d);
+      const x = Math.min(1.7, Math.max(-1.7, Math.atan2(d.dot(alado), d.dot(arriba))));
+      return U.lado + (x - U.lado) * rampa((Math.sin(abre) - 0.2) / 0.35);
+    };
+    const queria = gira(U.d);
+    U.lado += Math.min(dt * 11, Math.max(-dt * 11, queria - U.lado));
 
     const largo = PALO_LEN - U.agarre;
     const P = new THREE.Vector3();
     const g = this.goalA;
     const mira = new THREE.Vector3();
-    /** El puno derecho con el antebrazo, y un poco de lo que hacia la mano en la captura. */
+    const gq = new THREE.Quaternion();
+    /**
+     * Hacia donde mira la palma con el puno derecho: la mano en reposo, girada con el
+     * antebrazo hasta el lado por donde sale el palo, y de ahi inclinada hasta el. Y un
+     * poco de lo que hacia en la captura.
+     */
+    const derecho = (): void => {
+      gq.setFromAxisAngle(a, U.lado).multiply(quieta);
+      _v5.copy(h.a).negate().applyQuaternion(gq);
+      mira.copy(h.p).applyQuaternion(gq).applyQuaternion(_q4.setFromUnitVectors(_v5, U.d));
+      mira.addScaledVector(U.d, -mira.dot(U.d)).normalize();
+      mira.addScaledVector(_v5.copy(palma).addScaledVector(U.d, -palma.dot(U.d)), 0.3 * (1 - U.cuelga)).normalize();
+    };
+    /** El puno en el palo. */
     const poner = (): void => {
       // La punta no entra al piso.
       const sube = Math.min(0.97, (this.root.position.y + PALO_R + 0.002 - P.y) / largo);
@@ -1226,16 +1327,8 @@ export class Actor {
         const k = Math.sqrt(Math.max(0, 1 - sube * sube) / Math.max(1e-6, U.d.x * U.d.x + U.d.z * U.d.z));
         U.d.set(U.d.x * k, sube, U.d.z * k).normalize();
       }
-      mira.crossVectors(a, U.d).normalize().addScaledVector(_v5.copy(palma).addScaledVector(U.d, -palma.dot(U.d)), 0.3 * (1 - U.cuelga)).normalize();
+      derecho();
       if (Math.abs(U.rueda) > 0.002) mira.applyAxisAngle(U.d, U.rueda);
-      if (U.mira.lengthSq() > 0) {
-        // Con el palo casi en linea con el antebrazo, el derecho del puno cambia de lado de
-        // golpe. La mano no: da la vuelta alrededor del palo a la prisa de una muneca.
-        const v = _v5.copy(U.mira).addScaledVector(U.d, -U.mira.dot(U.d)).normalize();
-        const x = Math.atan2(_v8.crossVectors(v, mira).dot(U.d), v.dot(mira));
-        const max = dt * 9;
-        if (Math.abs(x) > max) mira.copy(v).applyAxisAngle(U.d, Math.sign(x) * max);
-      }
       gripGoal(h, P, U.d, mira, codo, scale, g);
     };
     /** El sitio del palo que deja la muneca en W. */
@@ -1248,9 +1341,18 @@ export class Actor {
     };
     if (U.fresco) {
       // Lo que tenia girada la mano cuando solto la otra.
-      const real = _v7.copy(h.p).applyQuaternion(h.hand.getWorldQuaternion(_q4));
-      mira.crossVectors(a, U.d).normalize().addScaledVector(_v5.copy(palma).addScaledVector(U.d, -palma.dot(U.d)), 0.3).normalize();
+      const real = _v7.copy(U.palma);
+      real.addScaledVector(U.d, -real.dot(U.d)).normalize();
+      derecho();
       U.rueda = Math.atan2(_v5.crossVectors(mira, real).dot(U.d), mira.dot(real));
+      // El agarre le pone algo de su parte a la mano: se busca el giro que la deja como estaba.
+      P.copy(this.batKnob).addScaledVector(U.d, U.agarre);
+      for (let i = 0; i < 4; i++) {
+        poner();
+        _v6.copy(h.p).applyQuaternion(g.q);
+        _v6.addScaledVector(U.d, -_v6.dot(U.d)).normalize();
+        U.rueda += 0.8 * Math.atan2(_v5.crossVectors(_v6, real).dot(U.d), _v6.dot(real));
+      }
       U.fresco = false;
     }
     U.rueda *= Math.exp(-dt * 7);
@@ -1261,6 +1363,7 @@ export class Actor {
     this.contorno.despeja(P, U.d, { ...tramo, radio: tramo.radio + suelto }, dt);
     W.add(_v5.copy(P).sub(P0));
     if (W.distanceTo(S) > L * 0.985) W.sub(S).setLength(L * 0.985).add(S);
+    marco();
     enMano();
     moveArm(h, g, codo, 1, scale);
     // Con el brazo ya puesto, que tampoco se le meta a el.
@@ -1272,10 +1375,15 @@ export class Actor {
       this.contorno.despeja(P, U.d, { ...propio, radio: propio.radio + toca }, dt);
       if (P.distanceTo(P0) > 0.0005 || U.d.angleTo(libre) > 0.002) {
         W.add(_v5.copy(P).sub(P0));
+        marco();
         enMano();
         moveArm(h, g, codo, 1, scale);
       }
     }
+    // Hasta donde no llega el antebrazo llega el hombro.
+    const pide = gira(U.d) + U.hombro;
+    const ayuda = Math.min(1.35, Math.max(-1.35, pide - Math.min(1.15, Math.max(-1.15, pide))));
+    U.hombro += Math.min(dt * 6, Math.max(-dt * 6, (ayuda - U.hombro) * (1 - Math.exp(-dt * 14))));
     // Lo que lo freno la ropa se lo quita al giro.
     const topo = _v5.crossVectors(libre, U.d);
     if (topo.lengthSq() > 1e-8 && dt > 1e-5) {
@@ -1283,7 +1391,6 @@ export class Actor {
       const contra = U.gira.dot(topo);
       if (contra < 0) U.gira.addScaledVector(topo, -contra);
     }
-    U.mira.copy(mira);
     this.batDir.copy(U.d);
     this.batKnob.copy(P).addScaledVector(U.d, -U.agarre);
 
@@ -1300,7 +1407,7 @@ export class Actor {
       U.tira = null;
       U.cola = 0;
       U.rel.copy(g.w).sub(S);
-      U.q.copy(g.q);
+      mideMuneca(h, S, g, codo, scale, U.sale);
       U.vel.clampLength(0, 3);
       this.setHand('L', 'soft', 30);
     }
@@ -1323,7 +1430,7 @@ export class Actor {
         if (k < 0.02) continue;
         P.copy(this.batKnob).addScaledVector(this.batDir, side === 'L' ? c - span / 2 : c + span / 2);
         this.rig.elbow(side, pole);
-        gripGoal(h, P, this.batDir, this.rig.palm(side, palm), pole, scale, this.goalB);
+        gripGoal(h, P, this.batDir, this.palmaEn(side, palm), pole, scale, this.goalB);
         h.arm.getWorldPosition(S);
         const d = P.copy(this.goalB.w).sub(S);
         const D = d.length();
@@ -1340,6 +1447,8 @@ export class Actor {
   private solveManos(r: CuerpoLibre, dt: number): void {
     const scale = this.root.scale.x;
     const suyo = r === this.pitch ? this.cuida.pitch : this.cuida.gente;
+    const frenos = r === this.pitch ? this.frenos.pitch : this.frenos.gente;
+    const tira = r === this.pitch && this.pitch.state === 'envio';
     this.miraPecho();
     this.contorno.mira(TRONCO);
     for (const side of ['L', 'R'] as const) {
@@ -1350,9 +1459,14 @@ export class Actor {
       r.mano(side, _v2, _v3);
       freeGoal(h, _v1, _v2, _v3, this.goalA);
       r.elbow(side, _v4);
-      suyo[side].acomoda(h, this.goalA, _v4, this.pecho[side], scale, dt, r.corte, r === this.pitch && this.pitch.state === 'envio' ? 1 : 0);
+      suyo[side].acomoda(h, this.goalA, _v4, this.pecho[side], scale, dt, r.corte, tira ? 1 : 0);
       sigueCodo(h, this.goalA.w, _v4);
       afloja(h, this.goalA, _v4, scale);
+      const freno = frenos[side];
+      if (r.corte) freno.olvida();
+      freno.cuadro(dt * (tira ? 60 : GIRO_MANO));
+      h.arm.getWorldPosition(_v5);
+      if (freno.lleva(mideMuneca(h, _v5, this.goalA, _v4, scale, this.munA))) ponMuneca(h, _v5, this.goalA.w, _v4, scale, this.munA, this.goalA.q);
       moveArm(h, this.goalA, _v4, r.w, scale);
     }
   }
@@ -1381,8 +1495,10 @@ export class Actor {
     const g = this.gente;
     if (g.goal > 0) return;
     const de = this.rig.w > 0.05 ? this.rig : this.pitch.w > 0.05 ? this.pitch : null;
-    if (de) g.empieza(this.hands, de);
-    else g.planta('idle_stand');
+    if (de) {
+      g.empieza(this.hands, de);
+      for (const s of ['L', 'R'] as const) if (this.hands[s]) this.deLosHuesos(this.hands[s]!, this.cuida.gente[s], this.frenos.gente[s]);
+    } else g.planta('idle_stand');
     this.rig.idle();
     this.pitch.idle();
     this.batIK = this.batIKGoal = 0;
@@ -1392,6 +1508,7 @@ export class Actor {
   aLanzar(): void {
     if (this.gente.w < 0.05) return;
     this.pitch.copiar(this.hands, this.gente);
+    for (const s of ['L', 'R'] as const) if (this.hands[s]) this.deLosHuesos(this.hands[s]!, this.cuida.pitch[s], this.frenos.pitch[s]);
     this.pitch.retomar();
     this.gente.idle();
   }

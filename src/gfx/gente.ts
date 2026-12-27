@@ -9,7 +9,7 @@
 
 import * as THREE from 'three/webgpu';
 import { CH, CANALES_LIBRE, Tabla, abrir, leer, mezclar } from '../sim/captura';
-import { arco, Cuerpo, CuerpoLibre, Q, RigBones, Tronco, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
+import { arco, Cuerpo, CuerpoLibre, Q, RigBones, Tronco, UP, V, clamp, put3, put4, q4, smooth, v3 } from './cuerpo';
 
 interface Toma {
   T: Tabla;
@@ -85,10 +85,11 @@ const GESTOS: Record<string, string[]> = {
   react_ponche_bat: ['reclama_a', 'triste_a', 'reclama_b'],
   react_hit_bat: ['feliz_a', 'feliz_c'],
   react_jonron: ['feliz_b', 'baila_a', 'feliz_a'],
+  mira_batazo: ['para_a', 'para_b'],
 };
 
 /** Las que se encadenan solas, sin que nadie las pida. */
-const RONDA = new Set(['idle_stand', 'sit_idle', 'drink', 'fielder_ready']);
+const RONDA = new Set(['idle_stand', 'sit_idle', 'drink', 'fielder_ready', 'mira_batazo']);
 
 /** Cuanto mira a donde pasa la jugada mientras hace cada cosa. */
 const ATENCION: Record<string, number> = { para: 0.6, sienta: 0.7, toma: 0.25, listo: 0.95, reclama: 0.75, burla: 0.8, hombros: 0.8 };
@@ -123,6 +124,15 @@ export interface Alcance {
   ritmo: number;
 }
 
+/** La misma pose mirando para otro lado: gira sobre el centro de la toma. */
+function girar(p: Float64Array, ang: number): void {
+  const q = Q().setFromAxisAngle(UP, ang);
+  for (const c of [CH.hip, CH.mid, CH.pieL, CH.pieR, CH.rodL, CH.rodR, CH.codL, CH.codR, CH.munL, CH.munR]) put3(p, c, v3(p, c).applyQuaternion(q));
+  for (const c of [CH.pel, CH.tor, CH.cab, CH.manL, CH.manR]) put4(p, c, q.clone().multiply(q4(p, c)));
+  p[CH.girL] += ang;
+  p[CH.girR] += ang;
+}
+
 export class GenteRig extends CuerpoLibre {
   modo: 'toma' | 'corre' = 'toma';
   nombre = '';
@@ -140,6 +150,10 @@ export class GenteRig extends CuerpoLibre {
   private primero: 'L' | 'R' = 'L';
   /** Donde hace la toma respecto a la raiz: el que quedo un paso mas alla no tiene que devolverse. */
   private lugar = V();
+  /** Y hacia donde: 0 es de frente a donde mira la raiz. */
+  private rumbo = 0;
+  /** No le quita los ojos a la chapa. */
+  private viendo = false;
   // --- la raiz, que la mueve otro
   private rx = 0;
   private rz = 0;
@@ -203,20 +217,21 @@ export class GenteRig extends CuerpoLibre {
    * Hace algo. Lo que es de esperar se repite variando; lo demas se hace una vez y
    * despues vuelve a lo que estaba (o a lo que diga `luego`).
    */
-  pide(gesto: string, o: { cruce?: number; luego?: () => void; toma?: string; desde?: number; vel?: number; aqui?: boolean } = {}): boolean {
+  pide(gesto: string, o: { cruce?: number; luego?: () => void; toma?: string; desde?: number; vel?: number; aqui?: boolean; rumbo?: number } = {}): boolean {
     const lista = GESTOS[gesto];
     if (!lista || !TOMAS.size) return false;
     if (gesto === 'clap') this.aplaude(1.8 + Math.random() * 1.4);
     else this.palmas.t = 0;
     const libre = lista.filter((n) => n !== this.nombre);
     const n = o.toma ?? libre[Math.floor(Math.random() * libre.length)] ?? lista[0];
+    this.viendo = gesto === 'mira_batazo';
     if (RONDA.has(gesto)) {
       if (this.ronda === gesto && this.modo === 'toma' && GESTOS[gesto].includes(this.nombre)) return true;
       this.ronda = gesto;
       this.sentado = gesto === 'sit_idle';
       this.luego = null;
     } else this.luego = o.luego ?? null;
-    this.poner(n, o.cruce ?? 0.5, o.desde ?? 0, o.vel ?? 1, o.aqui);
+    this.poner(n, o.cruce ?? 0.5, o.desde ?? 0, o.vel ?? 1, o.aqui, o.rumbo);
     return true;
   }
 
@@ -240,6 +255,8 @@ export class GenteRig extends CuerpoLibre {
     this.medidas = this.toma.c;
     this.vel1 = vel ?? 0.92 + Math.random() * 0.16;
     this.lugar.set(0, 0, 0);
+    this.rumbo = 0;
+    this.viendo = false;
     // Lo que se repite entra por cualquier parte; un gesto se ve desde el principio.
     this.t = desde ?? Math.random() * this.toma.T.t1 * (RONDA.has(gesto) ? 0.8 : 0.12);
     leer(this.toma.T, this.t, this.cur);
@@ -383,6 +400,8 @@ export class GenteRig extends CuerpoLibre {
     this.sentado = false;
     this.k = 1;
     this.lugar.set(0, 0, 0);
+    this.rumbo = 0;
+    this.viendo = false;
     this.inclina.set(0, 0, 0);
     this.vx = this.vz = 0;
     this.alcance.w = this.alcance.meta = 0;
@@ -444,7 +463,7 @@ export class GenteRig extends CuerpoLibre {
     this.guardia += ((this.nombre.startsWith('listo') ? 1 : 0) - this.guardia) * (1 - Math.exp(-dt * 5));
     this.arrima += ((ARRIMA.has(this.nombre.split('_')[0]) ? 1 : 0) - this.arrima) * (1 - Math.exp(-dt * 6));
     // Con la musica solo se mueve el que esta tranquilo.
-    const suelto = this.modo === 'toma' && this.brinco.t < 0 && this.palmas.w < 0.1 ? (LLEVA[this.nombre.split('_')[0]] ?? 0) : 0;
+    const suelto = this.modo === 'toma' && this.brinco.t < 0 && this.palmas.w < 0.1 && !this.viendo ? (LLEVA[this.nombre.split('_')[0]] ?? 0) : 0;
     this.lleva += clamp(this.ritmo.invita * suelto - this.lleva, -dt * 1.6, dt * 0.7);
     if (this.brinco.t >= 0) {
       this.brinco.t += dt;
@@ -461,7 +480,7 @@ export class GenteRig extends CuerpoLibre {
 
   private mira(): void {
     const n = this.nombre.split('_')[0];
-    this.atencion = this.modo === 'corre' ? 0.9 : (ATENCION[n] ?? 0.18);
+    this.atencion = this.modo === 'corre' ? 0.9 : this.viendo ? 0.97 : (ATENCION[n] ?? 0.18);
   }
 
   private go(dur: number, pasos: boolean): void {
@@ -474,6 +493,7 @@ export class GenteRig extends CuerpoLibre {
   /** Lleva la toma a donde la esta haciendo. */
   private ubica(p: Float64Array): void {
     const l = this.lugar;
+    if (this.rumbo) girar(p, this.rumbo);
     if (l.x === 0 && l.z === 0) return;
     for (const c of [CH.hip, CH.mid, CH.pieL, CH.pieR]) {
       p[c] += l.x;
@@ -481,7 +501,7 @@ export class GenteRig extends CuerpoLibre {
     }
   }
 
-  private poner(n: string, cruce: number, desde: number, vel: number, aqui?: boolean): void {
+  private poner(n: string, cruce: number, desde: number, vel: number, aqui?: boolean, rumbo?: number): void {
     const T = TOMAS.get(n);
     if (!T) return;
     const venia = this.modo;
@@ -492,9 +512,14 @@ export class GenteRig extends CuerpoLibre {
     this.vel1 = vel * (0.94 + Math.random() * 0.12);
     // Si hay que mudar los pies, que le de tiempo de dar los pasos.
     leer(T.T, desde, this.to);
+    // Lo de esperar sigue como estaba parado. Cualquier otra cosa va de frente.
+    if (rumbo !== undefined) this.rumbo = rumbo;
+    else if (!RONDA.has(this.ronda ?? '')) this.rumbo = 0;
     if (aqui) {
+      if (this.rumbo) girar(this.to, this.rumbo);
       const medio = (p: Float64Array, c: number): number => (p[CH.pieL + c] + p[CH.pieR + c]) / 2;
       this.lugar.set(medio(this.cur, 0) - medio(this.to, 0), 0, medio(this.cur, 2) - medio(this.to, 2)).clampLength(0, 0.5);
+      leer(T.T, desde, this.to);
     } else if (aqui === undefined && !RONDA.has(this.ronda ?? '')) this.lugar.set(0, 0, 0);
     this.ubica(this.to);
     const lejos = Math.max(
@@ -527,7 +552,7 @@ export class GenteRig extends CuerpoLibre {
     const slide = this.inercia();
     const src = this.vista;
     for (let c = 0; c < src.length; c++) src[c] = this.from[c] + this.fromVel[c] * slide;
-    mezclar(src, to, smooth(k), this.cur);
+    mezclar(src, to, smooth(k), this.cur, this.lados);
     this.enArco(src, to, smooth(k));
   }
 

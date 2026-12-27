@@ -45,15 +45,29 @@ const _e = V();
 const _pole = V();
 const _r = V();
 
+const _j = V();
+const _y = V();
+
+/** Va hasta `meta` con peso y sin pasarse: resorte con el freno justo. */
+function muelle(x: THREE.Vector3, v: THREE.Vector3, meta: THREE.Vector3, k: number, dt: number): void {
+  const e = Math.exp(-k * dt);
+  _y.copy(x).sub(meta);
+  _j.copy(v).addScaledVector(_y, k);
+  v.addScaledVector(_j, -k * dt).multiplyScalar(e);
+  x.copy(meta).addScaledVector(_y.addScaledVector(_j, dt), e);
+}
+
 /** El cuidado de un brazo libre. Guarda lo que tuvo que correr la mano y para donde. */
 export class Cuidado {
-  /** Lo que se aparto la muneca, en el marco del pecho. */
+  /** Lo que se aparto la muneca, en el marco del pecho, y a que prisa va. */
   private corre = V();
+  private correV = V();
   /** Por donde salio la ultima vez que toco el cuerpo, en el marco del pecho. */
   private sale = V();
   private hace = 9;
   /** Cuanto se abrio el codo de lo que pedia la captura. */
   private giro = 0;
+  private giroV = 0;
   /** Lo mas metido que quedo, en metros. Para revisar. */
   hondo = 0;
 
@@ -61,7 +75,8 @@ export class Cuidado {
 
   olvida(): void {
     this.corre.set(0, 0, 0);
-    this.giro = 0;
+    this.correV.set(0, 0, 0);
+    this.giro = this.giroV = 0;
     this.hace = 9;
   }
 
@@ -187,14 +202,21 @@ export class Cuidado {
     const quiere = this.al(_e.copy(W).sub(W0), P, _u);
     if (corte) {
       this.corre.copy(quiere);
+      this.correV.set(0, 0, 0);
       this.giro = giro;
-    } else {
+      this.giroV = 0;
+    } else if (dt > 1e-5) {
+      // Con peso: arranca, llega y se queda, sin un tiron de un cuadro al otro.
       const crece = quiere.length() > this.corre.length();
-      this.corre.lerp(quiere, 1 - Math.exp(-dt * (crece ? 42 + 60 * rapido : 8)));
-      const paso = dt * (16 + 34 * rapido);
-      let falta = giro - this.giro;
-      falta = Math.atan2(Math.sin(falta), Math.cos(falta));
-      this.giro += clamp(falta, -paso, paso) * (libre ? 0.6 : 1);
+      muelle(this.corre, this.correV, quiere, crece ? 34 + 50 * rapido : 9, dt);
+      const falta = giro - this.giro;
+      const k = libre ? 13 : 22 + 30 * rapido;
+      const e = Math.exp(-k * dt);
+      const x0 = -Math.atan2(Math.sin(falta), Math.cos(falta));
+      const j = this.giroV + k * x0;
+      const x1 = (x0 + j * dt) * e;
+      this.giroV = (this.giroV - k * j * dt) * e;
+      this.giro += clamp(x1 - x0, -dt * (18 + 32 * rapido), dt * (18 + 32 * rapido));
     }
     if (this.corre.lengthSq() < 1e-7 && Math.abs(this.giro) < 1e-3) {
       g.w.copy(W0);

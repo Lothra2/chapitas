@@ -171,6 +171,8 @@ export abstract class Cuerpo {
   protected cur: Float64Array;
   /** De donde sale una transicion, con que velocidad venia todo y hace cuanto. */
   protected from: Float64Array;
+  /** Por que lado va girando cada parte en la transicion de ahora. */
+  protected lados = new Int8Array(CANALES_LIBRE);
   protected fromVel: Float64Array;
   protected vel: Float64Array;
   protected sinceFrom = 0;
@@ -185,6 +187,8 @@ export abstract class Cuerpo {
   protected corrido = V();
   /** Cabeceo con la musica, en radianes hacia abajo. */
   protected cabeceo = 0;
+  /** Hacia donde dobla cada rodilla, girando sobre la pierna desde el frente de la cadera. */
+  private rodilla = { L: 0, R: 0, hay: false };
 
   /** Hay que crearlo con el esqueleto en reposo y la raiz en el origen. */
   constructor(protected r: RigBones, canales: number) {
@@ -246,6 +250,7 @@ export abstract class Cuerpo {
   protected heredaMirada(o: Cuerpo): void {
     this.aten = o.aten;
     this.agacha = o.agacha;
+    this.rodilla = { ...o.rodilla };
     // Se lee de los huesos ya corridos: de aqui en adelante la cuenta empieza en cero.
     this.corrido.set(0, 0, 0);
   }
@@ -272,6 +277,7 @@ export abstract class Cuerpo {
   /** Guarda desde donde sale una transicion y con que velocidad venia todo. */
   protected mark(): void {
     this.from.set(this.cur);
+    this.lados.fill(0);
     this.sinceFrom = 0;
     for (let c = 0; c < this.cur.length; c++) this.fromVel[c] = clamp(this.vel[c], -3, 3);
     for (const k of [CH.pieL, CH.girL, CH.pieR, CH.girR]) for (let i = 0; i < 3; i++) this.fromVel[k + i] = 0;
@@ -301,7 +307,7 @@ export abstract class Cuerpo {
     const src = this.srcBuf;
     for (let c = 0; c < src.length; c++) src[c] = f[c] + this.fromVel[c] * slide;
     normalizar(src);
-    mezclar(src, to, smooth(t), this.cur);
+    mezclar(src, to, smooth(t), this.cur, this.lados);
     this.enArco(src, to, smooth(t));
     const feetU = [smooth(t / 0.58), smooth((t - 0.42) / 0.58)];
     const L: [number, number] = [CH.pieL, CH.girL];
@@ -469,7 +475,7 @@ export abstract class Cuerpo {
   }
 
   /** Escribe los huesos del cuerpo (todo menos brazos y manos). */
-  apply(lookDir: THREE.Vector3 | null): void {
+  apply(lookDir: THREE.Vector3 | null, dt: number): void {
     if (!this.legs || this.w <= 0.001) return;
     const b = this.r.bones;
     const w = this.w;
@@ -505,8 +511,10 @@ export abstract class Cuerpo {
       put('Neck', neckQ, prev);
       put('Head', look.multiply(this.restQ['Head']), neckQ);
     }
-    this.leg(this.legs.L, hipP, hipQ, pelvis, p, CH.pieL, CH.girL, CH.rodL, w);
-    this.leg(this.legs.R, hipP, hipQ, pelvis, p, CH.pieR, CH.girR, CH.rodR, w);
+    const paso = this.corte || !this.rodilla.hay ? Infinity : dt * 15;
+    this.rodilla.hay = true;
+    this.leg('L', hipP, hipQ, pelvis, p, CH.pieL, CH.girL, CH.rodL, w, paso);
+    this.leg('R', hipP, hipQ, pelvis, p, CH.pieR, CH.girR, CH.rodR, w, paso);
   }
 
   /**
@@ -542,7 +550,8 @@ export abstract class Cuerpo {
     return ladeo === e.z ? look : Q().setFromEuler(e.set(e.x, e.y, ladeo)).premultiply(chest);
   }
 
-  private leg(L: LegRig, hipP: THREE.Vector3, hipQ: THREE.Quaternion, pelvis: THREE.Quaternion, p: Float64Array, a: number, g: number, k: number, w: number): void {
+  private leg(lado: 'L' | 'R', hipP: THREE.Vector3, hipQ: THREE.Quaternion, pelvis: THREE.Quaternion, p: Float64Array, a: number, g: number, k: number, w: number, paso: number): void {
+    const L = this.legs![lado];
     const b = this.r.bones;
     const { ankle, q: footRot, yaw } = this.foot(L, p, a, g);
     const H = L.hip.clone().applyQuaternion(hipQ).add(hipP);
@@ -553,14 +562,21 @@ export abstract class Cuerpo {
     const toe = V(0, 0, 1).applyQuaternion(yaw);
     const straight = smooth((d / (L.l1 + L.l2) - 0.95) / 0.05);
     const pole = v3(p, k).lerp(toe, straight * 0.7);
-    pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    pole.addScaledVector(dir, -pole.dot(dir));
+    const claro = pole.length();
     // Una cadera gira hasta donde gira. Con la pierna casi estirada la captura no sabe para
     // donde doblaba la rodilla, y sin este tope el muslo daba la vuelta completa.
     const gira = Q().setFromUnitVectors(V(0, -1, 0).applyQuaternion(pelvis), dir);
     const al = V(0, 0, 1).applyQuaternion(pelvis).applyQuaternion(gira);
-    const t0 = Math.atan2(V().crossVectors(al, pole).dot(dir), al.dot(pole));
-    const t1 = pliega(t0, 72 * DEG);
-    if (t1 !== t0) pole.applyAxisAngle(dir, t1 - t0);
+    let t = pliega(Math.atan2(V().crossVectors(al, pole).dot(dir), al.dot(pole)), 72 * DEG);
+    // Y gira con peso: mientras menos se sabe para donde doblaba, menos se le hace caso.
+    if (paso < Infinity) {
+      const antes = this.rodilla[lado];
+      const tope = paso * smooth(claro / 0.3) * (1 - 0.6 * straight);
+      t = antes + clamp(t - antes, -tope, tope);
+    }
+    this.rodilla[lado] = t;
+    pole.copy(al).applyAxisAngle(dir, t);
     const x = (L.l1 * L.l1 - L.l2 * L.l2 + d * d) / (2 * d);
     const h = Math.sqrt(Math.max(0, L.l1 * L.l1 - x * x));
     const K = H.clone().addScaledVector(dir, x).addScaledVector(pole, h);

@@ -148,10 +148,21 @@ export function normalizar(x: Float64Array, from = 0, to = x.length): void {
   }
 }
 
-/** Mezcla dos poses completas cuidando que los giros vayan por el lado corto. */
-export function mezclar(a: Float64Array, b: Float64Array, u: number, out: Float64Array): Float64Array {
+/**
+ * Mezcla dos poses completas cuidando que los giros vayan por el lado corto. Entre dos que
+ * se siguen moviendo, el lado corto puede cambiar a medio camino, y ahi la mano daria un
+ * latigazo: con `lado` (en ceros al arrancar) cada giro termina por donde empezo.
+ */
+export function mezclar(a: Float64Array, b: Float64Array, u: number, out: Float64Array, lado?: Int8Array): Float64Array {
   const N = out.length;
-  for (const q of QUATS) flip[q] = a[q] * b[q] + a[q + 1] * b[q + 1] + a[q + 2] * b[q + 2] + a[q + 3] * b[q + 3] < 0 ? 1 : 0;
+  for (const q of QUATS) {
+    const d = a[q] * b[q] + a[q + 1] * b[q + 1] + a[q + 2] * b[q + 2] + a[q + 3] * b[q + 3];
+    if (!lado) flip[q] = d < 0 ? 1 : 0;
+    else {
+      if (!lado[q] || d * lado[q] < -0.75) lado[q] = d < 0 ? -1 : 1;
+      flip[q] = lado[q] < 0 ? 1 : 0;
+    }
+  }
   for (let c = 0; c < N; c++) if (!isQuat[c]) out[c] = a[c] + (b[c] - a[c]) * u;
   for (const q of QUATS) {
     const s = flip[q] ? -1 : 1;

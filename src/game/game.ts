@@ -1148,6 +1148,7 @@ export class Game {
         }
         w.pitcher?.lookAt(w.chapa.pos, 1);
         w.batter?.lookAt(w.chapa.pos, 1);
+        w.batterMira();
         for (const a of w.bench) a.lookAt(w.chapa.pos, 0.9);
         break;
       }
@@ -1671,6 +1672,7 @@ export class Game {
       w.fx.trailStart(0xfff2c0);
       this.gfx.post.flash.value = 0.22;
       w.cam.impact(0.5);
+      w.batterMira();
       this.audio.sfx('hit_clean', { rate: 0.52, gain: 1, wet: 0.9 });
     } else if (e.type === 'impacto' && e.impact!.speed > 3) w.fx.puff(e.impact!.p, [0.85, 0.8, 0.74], 0.7);
     else if (e.type === 'premio') {

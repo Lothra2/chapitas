@@ -468,7 +468,7 @@ export class BatterRig extends Cuerpo {
       if (this.armed) {
         for (let c = 0; c < CANALES; c++) p[c] += this.from[c] * k0;
         normalizar(p);
-      } else mezclar(this.from, p, 1 - k0, p); // lo agarraron a medio armar
+      } else mezclar(this.from, p, 1 - k0, p, this.lados); // lo agarraron a medio armar
     }
     this.cur.set(p);
     this.knob.set(swing.pose.knob.x, swing.pose.knob.y, swing.pose.knob.z);
@@ -530,9 +530,21 @@ export class BatterRig extends Cuerpo {
     if (this.t < 1) {
       this.cruzar(to, this.t, this.primero);
       this.rodea(this.from, to, u);
+      this.delante(smooth(this.t / 0.22) * smooth((1 - this.t) / 0.22));
     } else this.cur.set(to);
     this.stickRef.copy(v3(this.cur, CH.pal));
     this.stickWorld(this.cur, this.knob, this.dir);
+  }
+
+  /** De un lado al otro las manos pasan por delante del pecho y de la cara, no pegadas al hombro. */
+  private delante(k: number): void {
+    const tor = q4(this.cur, CH.tor);
+    const mid = v3(this.cur, CH.mid);
+    const v = v3(this.cur, CH.pal).sub(mid).applyQuaternion(tor.clone().invert());
+    const cerca = 1 - smooth((Math.abs(v.y - 0.04) - 0.2) / 0.22);
+    const falta = 0.27 - v.z;
+    v.z += 0.5 * (falta + Math.hypot(falta, 0.05)) * cerca * k;
+    put3(this.cur, CH.pal, v.applyQuaternion(tor).add(mid));
   }
 
   /** El palo no va por lo mas corto, que es a traves del cuerpo: sube y baja por delante. */
@@ -810,6 +822,17 @@ export class BatterRig extends Cuerpo {
   /** Ya termino el swing y esta de pie: puede ponerse a hacer otra cosa. */
   get parado(): boolean {
     return this.state !== 'swing' && (this.state !== 'recoge' || this.rT > 1.52);
+  }
+
+  /** Ya solto todo lo que traia el swing y todavia no vuelve a agarrar el palo: puede pararse a ver. */
+  get salio(): boolean {
+    return this.state === 'recoge' && this.rT > 1.08;
+  }
+
+  /** Hacia donde tiene el pecho, girando desde el frente de la raiz. */
+  get rumbo(): number {
+    const f = V(0, 0, 1).applyQuaternion(q4(this.cur, CH.tor));
+    return Math.atan2(f.x, f.z);
   }
 
   /** El swing todavia va con su impulso: los codos van a la velocidad de la captura. */
