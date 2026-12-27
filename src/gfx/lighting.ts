@@ -61,6 +61,8 @@ export interface StageLight {
   /** Mapas de luz por indice de atlas. */
   lightmaps: THREE.Texture[];
   lmScale: number; // PI * Lmax
+  /** Radiancia que vale 1 en el mapa. */
+  lmMax: number;
 }
 
 function toNodeMaterial(src: THREE.Material): THREE.MeshStandardNodeMaterial {
@@ -98,7 +100,8 @@ export function staticMaterial(src: THREE.Material, lmIndex: number | null, L: S
     mat.lightMapNode = lm.mul(L.lmScale);
     if (L.env) {
       // Oclusion especular barata: donde no llega el cielo no se refleja el cielo.
-      const occ = luminance(lm).mul(3.2).clamp(0.06, 1.0);
+      // Un piso a cielo abierto recibe cerca de 0.155: eso vale reflejo completo.
+      const occ = luminance(lm).mul(L.lmMax / 0.15).clamp(0.06, 1.0);
       mat.setupEnvironment = () => new SpecEnvNode(L.env!, occ, L.envIntensity);
     }
   }

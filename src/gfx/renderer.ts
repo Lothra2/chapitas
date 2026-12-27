@@ -120,6 +120,8 @@ export interface PostControls {
   /** Cuanto rango queda nitido alrededor del foco, metros. */
   focusRange: { value: number };
   bokeh: { value: number };
+  /** Cuanto se desenfoca lo que queda detras del foco, 0..1. */
+  farBlur: { value: number };
   vignette: { value: number };
   /** 0..1: efecto de concentracion del bateador. */
   focusFx: { value: number };
@@ -142,6 +144,7 @@ export class Gfx {
     focus: uniform(10) as any,
     focusRange: uniform(6) as any,
     bokeh: uniform(1.2) as any,
+    farBlur: uniform(1) as any,
     vignette: uniform(0.32) as any,
     focusFx: uniform(0) as any,
     saturation: uniform(1.06) as any,
@@ -296,7 +299,7 @@ export class Gfx {
     const distAt = (uvn: Node): Node => length(getViewPosition(uvn, depth.sample(uvn).r, projInv));
 
     const vol = this.air && this.sun && t.volSteps > 0 ? sunVolume(depth, camera, this.sun, this.air, { steps: t.volSteps, scale: t.volScale }) : null;
-    const lens = t.dof ? lensBlur(src, distAt, { focus: post.focus, range: post.focusRange, bokeh: post.bokeh }, t.traa ? 40 : 26) : null;
+    const lens = t.dof ? lensBlur(src, distAt, { focus: post.focus, range: post.focusRange, bokeh: post.bokeh, far: post.farBlur }, t.traa ? 40 : 26) : null;
     const tiles = t.motion && vel ? motionTiles(vel, 24) : null;
 
     // Una sola pasada a resolucion completa junta movimiento, lente y rayos de sol.

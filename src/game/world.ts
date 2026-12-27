@@ -10,6 +10,7 @@ import { ProbeLight } from '../gfx/lighting';
 import { CameraDirector } from '../gfx/camera';
 import { Fx } from '../gfx/fx';
 import { Rod } from '../gfx/rod';
+import { Detalle } from '../gfx/detail';
 import { DT, FIELD, PALO_LEN, PALO_R, makeBox } from '../sim/field';
 import { batPose, swingOver, swingTau } from '../sim/swing';
 import { estiloDe } from '../sim/bateo';
@@ -81,6 +82,9 @@ export class World {
   chapa!: ChapaView;
   palo!: PaloView;
   reticles!: Reticles;
+  vida!: Detalle;
+  /** Pasa una pareja de guacamayas: el juego le pone el grito. */
+  alPasarGuacamayas: (() => void) | null = null;
   private assets = new Map<string, CharAsset>();
   private actors = new Map<string, Actor>();
   pitcher: Actor | null = null;
@@ -150,6 +154,8 @@ export class World {
     gfx.scene.add(w.gavera.group, w.chapa.group, w.palo.group, chalk, w.reticles.group, w.fx.group);
     w.reticles.group.visible = false;
     w.chapa.visible = false;
+    w.vida = new Detalle(stage, gfx.tier, w.propProbe, () => w.alPasarGuacamayas?.());
+    gfx.scene.add(w.vida.group);
     // La base de la torre tambien para la chapa en la simulacion.
     const gz = FIELD.gavera.c.z + 0.14;
     stage.geom.boxes.push(makeBox([0, FIELD.gaveraBaseH / 2, gz], [0.5, FIELD.gaveraBaseH, 0.34], 0, 'prop', 'gavera_base'));
@@ -626,6 +632,7 @@ export class World {
     }
     this.attach(sdt, dt);
     this.gavera.update(dt);
+    this.vida.update(dt);
     this.cam.update(dt);
     this.fx.update(sdt, dt, this.gfx.camera);
   }

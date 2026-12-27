@@ -38,6 +38,7 @@ HAZE = dict(
     high=dict(beta=7.5e-5, H=1100.0, h0=0.0),        # large scale haze, cooler airlight
     low=dict(beta=2.6e-4, H=95.0, h0=VALLEY_H),      # dust and smoke lying in the valley, golden airlight
 )
+NEAR_HAZE = dict(beta=1.1e-4, dmax=600.0)            # smoke hanging in the ravine between the lookout and the hill across
 
 # ----------------------------------------------------------------------------------------------------------------------
 # noise
@@ -189,8 +190,8 @@ def layers():
     L = {}
     # ---- the hill across the ravine ("el cerro de enfrente"): high on the left of the pitcher's window, its shoulder
     #      drops away to the right and opens the view of the valley
-    e2 = ctrl([(-180, 2.0), (-150, 3.0), (-120, 4.5), (-100, 5.2), (-70, 5.8), (-45, 4.6), (-30, 4.3), (-22, 4.0), (-15, 3.3), (-11.5, 2.8), (-7, 1.7),
-               (-3.5, 0.0), (-1, -1.8), (1.5, -3.5), (4, -4.9), (7, -6.4), (12, -9.5), (18, -14.0), (26, -19.0)])
+    e2 = ctrl([(-180, 2.0), (-150, 3.0), (-120, 4.5), (-100, 5.2), (-70, 5.8), (-45, 4.6), (-30, 4.3), (-22, 4.0), (-15, 3.2), (-11.5, 2.5), (-7, 1.0),
+               (-4.5, -0.4), (-2, -2.0), (0.5, -3.5), (3, -4.8), (6, -6.2), (12, -9.5), (18, -14.0), (26, -19.0)])
     r2 = ctrl([(-180, 300), (-120, 380), (-70, 430), (-30, 500), (0, 540), (26, 500)])
     L["cerro"] = Layer(lambda a: e2(a) + 0.20 * fbm1(a / 6.0, 3, 4) + 0.07 * fbm1(a / 0.9, 4, 3), r2, lambda a: r2(a) - 215.0, lambda a: RAVINE_H + 0 * a,
                        prof=0.92, namp=5.0, nfreq=(0.12, 2.2), seed=5)
@@ -199,8 +200,8 @@ def layers():
                         lambda a: CAMB[2] + 106.0 * np.tan(np.radians(np.minimum(plane_el(a), 8.0))) - 1.2, prof=1.0, namp=1.5, nfreq=(0.3, 3.0), seed=9)
     # ---- hills on the far side of the valley, at the foot of the big ridge
     e3 = ctrl([(-180, 1.2), (-120, 1.5), (-60, 1.35), (-30, 1.15), (-15, 0.95), (-4, 0.8), (4, 1.0), (12, 1.45), (22, 1.7), (40, 1.8), (90, 2.0), (180, 1.2)])
-    r3 = lambda a: 5600.0 + 900.0 * fbm1(a / 25.0, 21, 3)
-    L["colinas"] = Layer(lambda a: e3(a) + 0.26 * fbm1(a / 5.0, 22, 5) + 0.06 * fbm1(a / 0.5, 23, 3), r3, lambda a: r3(a) - 1500.0, lambda a: VALLEY_H - 3 + 0 * a,
+    r3 = lambda a: 6400.0 + 900.0 * fbm1(a / 25.0, 21, 3)
+    L["colinas"] = Layer(lambda a: e3(a) + 0.26 * fbm1(a / 5.0, 22, 5) + 0.06 * fbm1(a / 0.5, 23, 3), r3, lambda a: r3(a) - 1300.0, lambda a: VALLEY_H - 3 + 0 * a,
                          prof=0.8, namp=40.0, nfreq=(0.25, 2.0), seed=24)
     # ---- foothill spurs of the ridge
     e4 = ctrl([(-180, 1.2), (-60, 1.3), (-30, 1.7), (-11, 2.1), (0, 2.7), (8, 3.4), (20, 3.7), (40, 3.8), (70, 3.5), (100, 2.5), (140, 1.4), (180, 1.2)])
@@ -211,7 +212,7 @@ def layers():
     e5 = ctrl([(-180, 1.3), (-140, 1.4), (-100, 1.5), (-60, 1.9), (-40, 2.3), (-22, 2.9), (-11.5, 3.5), (-5, 4.3), (-1, 5.0), (1.5, 5.5), (3.5, 5.2), (5.5, 4.9),
                (9, 6.2), (13, 5.8), (18, 6.4), (25, 6.0), (40, 5.5), (70, 4.5), (100, 3.0), (140, 1.5), (180, 1.3)])
     r5 = lambda a: 12200.0 + 500.0 * fbm1(a / 30.0, 41, 2)
-    L["serrania"] = Layer(lambda a: e5(a) + 0.14 * fbm1(a / 3.2, 42, 5, gain=0.55) + 0.035 * fbm1(a / 0.3, 43, 3), r5, lambda a: r5(a) - 3400.0, lambda a: VALLEY_H + 120 + 0 * a,
+    L["serrania"] = Layer(lambda a: e5(a) + 0.16 * fbm1(a / 3.2, 42, 5, gain=0.55) + 0.22 * (0.5 - np.abs(fbm1(a / 2.1, 45, 4))) + 0.035 * fbm1(a / 0.3, 43, 3), r5, lambda a: r5(a) - 3400.0, lambda a: VALLEY_H + 120 + 0 * a,
                           prof=1.25, namp=220.0, nfreq=(0.25, 1.4), seed=44)
     return L
 
@@ -244,7 +245,7 @@ def boxes(c, a, f, ha, hf, z0, z1):
     return W, top
 
 
-def face_windows(rng, p0, e, nrm, L, zb, hs, glass, lit, pwin=0.78, plit=0.05):
+def face_windows(rng, p0, e, nrm, L, zb, hs, glass, lit, pwin=0.78, plit=0.04):
     """Dark window / door quads on a wall face (p0 origin, e unit direction, nrm outward unit normal, L length)."""
     n = len(p0)
     nw = np.clip((L / 2.5).astype(int), 1, 3)
@@ -264,7 +265,7 @@ def face_windows(rng, p0, e, nrm, L, zb, hs, glass, lit, pwin=0.78, plit=0.05):
         on = rng.random(len(i)) < plit
         glass.quads(Q[~on], np.array([0.02, 0.02, 0.022]))
         if on.any():
-            lit.quads(Q[on], np.array([1.0, 0.56, 0.22])[None, :] * rng.uniform(1.2, 2.6, int(on.sum()))[:, None])
+            lit.quads(Q[on], np.array([1.0, 0.56, 0.22])[None, :] * rng.uniform(1.0, 2.2, int(on.sum()))[:, None])
 
 
 def make_houses(rng, P0, f, tanS, S, wide=(4.6, 8.4), deep=(4.6, 7.4), pst=(0.27, 0.45, 0.22, 0.06)):
@@ -279,8 +280,8 @@ def make_houses(rng, P0, f, tanS, S, wide=(4.6, 8.4), deep=(4.6, 7.4), pst=(0.27
     zf = P0[:, 2] + 0.25
     zfound = P0[:, 2] - 0.5 * d * tanS - 1.0
     kind = rng.random(n)
-    col0 = np.where((kind < 0.58)[:, None], WALLS_BLOCK * rng.uniform(0.78, 1.18, (n, 1)) * np.array([1.0, 1.0, 1.0]) + rng.uniform(-0.02, 0.02, (n, 3)),
-                    np.where((kind < 0.70)[:, None], WALLS_CEM * rng.uniform(0.8, 1.15, (n, 1)), PAINT[rng.integers(0, len(PAINT), n)] * rng.uniform(0.62, 0.9, (n, 1))))
+    col0 = np.where((kind < 0.52)[:, None], WALLS_BLOCK * rng.uniform(0.78, 1.18, (n, 1)) * np.array([1.0, 1.0, 1.0]) + rng.uniform(-0.02, 0.02, (n, 3)),
+                    np.where((kind < 0.64)[:, None], WALLS_CEM * rng.uniform(0.8, 1.15, (n, 1)), PAINT[rng.integers(0, len(PAINT), n)] * rng.uniform(0.62, 0.9, (n, 1))))
     col = col0.copy()
     c = P0[:, :2].copy()
     zinc = rng.random(n) < 0.66
@@ -325,7 +326,7 @@ def make_houses(rng, P0, f, tanS, S, wide=(4.6, 8.4), deep=(4.6, 7.4), pst=(0.27
                 Q = np.stack([np.concatenate([cq - aq + fq, zF[:, None]], 1), np.concatenate([cq + aq + fq, zF[:, None]], 1),
                               np.concatenate([cq + aq - fq, zB[:, None]], 1), np.concatenate([cq - aq - fq, zB[:, None]], 1)], 1)
                 rust = rng.random(len(q)) < 0.32
-                zc = np.where(rust[:, None], np.array([0.30, 0.15, 0.085]) * rng.uniform(0.7, 1.2, (len(q), 1)), np.array([0.50, 0.51, 0.52]) * rng.uniform(0.55, 1.0, (len(q), 1)))
+                zc = np.where(rust[:, None], np.array([0.30, 0.15, 0.085]) * rng.uniform(0.7, 1.2, (len(q), 1)), np.array([0.42, 0.43, 0.44]) * rng.uniform(0.5, 1.0, (len(q), 1)))
                 S["zinc"].quads(Q[~rust], zc[~rust]); S["wall"].quads(Q[rust], zc[rust])
         # windows: front face and both sides
         zb = zf[i] + s * hs[i]
@@ -554,8 +555,8 @@ def _mat(name, kind):
         nt.links.new(mm.outputs[0], dk.inputs[0]); nt.links.new(col, dk.inputs[6]); dk.inputs[7].default_value = (0.32, 0.34, 0.38, 1)
         col = dk.outputs[2]
     nt.links.new(col, b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = dict(wall=0.9, ground=1.0, city=0.8, zinc=0.40, glass=0.12, tree=0.7)[kind]
-    b.inputs["Metallic"].default_value = 0.92 if kind == "zinc" else 0.0
+    b.inputs["Roughness"].default_value = dict(wall=0.9, ground=1.0, city=0.8, zinc=0.52, glass=0.12, tree=0.7)[kind]
+    b.inputs["Metallic"].default_value = 0.85 if kind == "zinc" else 0.0
     if kind == "tree":
         tr = nt.nodes.new("ShaderNodeBsdfTranslucent")
         tm = nt.nodes.new("ShaderNodeMix"); tm.data_type = "RGBA"; tm.blend_type = "MULTIPLY"; tm.inputs[0].default_value = 1.0
@@ -634,14 +635,12 @@ def render(scale=1.0, samples=40, which=("hero", "wide")):
 # haze composite
 # ----------------------------------------------------------------------------------------------------------------------
 def _exr(path):
-    os.environ["OPENCV_IO_ENABLE_OPENEXR"] = "1"
-    im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
-    assert im is not None, path
-    return np.ascontiguousarray(im[:, :, [2, 1, 0, 3]]).astype(np.float32)
+    import bl
+    return bl.read_image(path)
 
 
 def sky_sampler():
-    sky = np.load(os.path.join(WORK, "sky_full.npy"))
+    sky = np.ascontiguousarray(np.load(os.path.join(WORK, "sky_full.npy")).astype(np.float32))
     hs, ws, _ = sky.shape
 
     def at(az, el):
@@ -691,6 +690,7 @@ def composite(scale=1.0):
             k = np.clip(dh / hz["H"], -12.0, 60.0)
             f = np.where(np.abs(k) < 1e-3, 1.0 - 0.5 * k, (1.0 - np.exp(-k)) / np.where(np.abs(k) < 1e-3, 1.0, k))
             tau[name] = hz["beta"] * math.exp(-(CAMB[2] - hz["h0"]) / hz["H"]) * f * d
+        tau["low"] = tau["low"] + NEAR_HAZE["beta"] * np.minimum(d, NEAR_HAZE["dmax"])
         tt = tau["high"] + tau["low"]
         T = np.exp(-tt)
         Al, Ah = airlight(az, sky_at)                                                   # (W, 3)

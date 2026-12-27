@@ -215,3 +215,69 @@ def refine(name, rigobj, skel_path, skins, covers, iters=8, margin=0.003, max_pu
         if moved < 1e-5:
             break
     return report
+
+
+# --------------------------------------------------------------------------------------
+# poses of the game itself (procedural batter and pitcher), captured on the lab page as skinning matrices
+# --------------------------------------------------------------------------------------
+_C = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1]], float)      # Blender (x,y,z) -> glTF (x,z,-y)
+
+
+def lab_to_local(rigobj, skin_mats):
+    """{label: {bone: 16 floats, column-major, glTF space}} -> {label: {'q': {bone: (w,x,y,z)}, 'hips': (x,y,z)}}:
+    pose-bone rotations relative to rest (the same for every character that shares the rest pose) and the
+    translation of the hips in units of the rest hips height."""
+    from mathutils import Matrix
+    bones = rigobj.data.bones
+    rest = {b.name: np.array(b.matrix_local) for b in bones}
+    hh = float(bones['Hips'].head_local.z)
+    out = {}
+    for lab, mats in skin_mats.items():
+        P = {}
+        for b in bones:
+            m = mats.get(b.name)
+            if m is None:
+                continue
+            S = np.array(m, float).reshape(4, 4).T
+            P[b.name] = np.linalg.inv(_C) @ S @ _C @ rest[b.name]
+        q = {}; hips = (0.0, 0.0, 0.0)
+        for b in bones:
+            if b.name not in P:
+                continue
+            if b.parent is not None and b.parent.name in P:
+                basis = np.linalg.inv(np.linalg.inv(rest[b.parent.name]) @ rest[b.name]) @ (np.linalg.inv(P[b.parent.name]) @ P[b.name])
+            else:
+                basis = np.linalg.inv(rest[b.name]) @ P[b.name]
+            mq = Matrix(basis.tolist()).to_quaternion()
+            q[b.name] = [round(v, 5) for v in mq]
+            if b.name == 'Hips':
+                hips = [round(float(v) / hh, 5) for v in basis[:3, 3]]
+        out[lab] = {'q': q, 'hips': hips}
+    return out
+
+
+def set_local_pose(rigobj, pose):
+    hh = float(rigobj.data.bones['Hips'].head_local.z)
+    for pb in rigobj.pose.bones:
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = pose['q'].get(pb.name, (1, 0, 0, 0))
+        pb.location = Vector(pose['hips']) * hh if pb.name == 'Hips' else Vector((0, 0, 0))
+    bpy.context.view_layer.update()
+
+
+def crumple(obj, max_pairs=200000):
+    """Number of pairs of faces of the mesh that cut each other in the current pose (faces that share a vertex
+    do not count), and the vertices involved."""
+    co, _ = deformed(obj)
+    polys = [tuple(p.vertices) for p in obj.data.polygons]
+    tree = BVHTree.FromPolygons([tuple(v) for v in co], polys, epsilon=0.0)
+    pairs = tree.overlap(tree)
+    bad = set(); n = 0
+    for a, b in pairs:
+        if a >= b:
+            continue
+        if set(polys[a]) & set(polys[b]):
+            continue
+        n += 1
+        bad.update(polys[a]); bad.update(polys[b])
+    return n, np.array(sorted(bad), int)

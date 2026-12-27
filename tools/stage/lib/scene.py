@@ -10,6 +10,10 @@ def make(mb, lmuv=None, sky=None, sun_color=None, with_sun=True, with_sky=True, 
     sc = bl.reset()
     bl.cycles(sc, samples=samples)
     obs = bl.objects_from_builder(mb, lmuv)
+    for key, ob in obs.items():
+        if key[0] == "backdrop":
+            # an unlit matte far away: it never shades the stage, but its glow is part of the light arriving from the valley
+            ob.visible_shadow = False
     skyj = {}
     p = os.path.join(WORK, "sky.json")
     if os.path.exists(p):

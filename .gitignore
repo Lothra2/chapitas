@@ -25,3 +25,4 @@ shots/
 
 # Personaje con la cara del dueño: solo va en la version privada, nunca al repo publico
 public/assets/chars/yo.glb
+tools/chars/lab_poses.json

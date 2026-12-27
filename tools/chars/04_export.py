@@ -345,10 +345,13 @@ def export_anims():
     return clips
 
 
-def write_anims_json(char_info):
-    clips = [C.load_json(f) for f in sorted(glob.glob(os.path.join(C.WORK, 'clips', '[!_]*.json')))]
+def write_anims_json(char_info, clips_exported=True):
     path = os.path.join(C.OUT, 'anims.json')
     prev = C.load_json(path) if os.path.exists(path) else {}
+    if clips_exported:
+        clips = [C.load_json(f) for f in sorted(glob.glob(os.path.join(C.WORK, 'clips', '[!_]*.json')))]
+    else:
+        clips = prev.get('clips', [])          # anims.glb was not rewritten: its clip list stays as published
     chars = {k: v for k, v in prev.get('characters', {}).items() if k in CHARS}
     for k, v in (char_info or {}).items():
         if v:
@@ -427,9 +430,10 @@ def main():
     if 'chars' in what:
         for n in names:
             info[n] = export_character(n)
-    if 'anims' in what and glob.glob(os.path.join(C.WORK, 'clips', '[!_]*.json')):
+    anims = 'anims' in what and bool(glob.glob(os.path.join(C.WORK, 'clips', '[!_]*.json')))
+    if anims:
         export_anims()
-    write_anims_json(info)
+    write_anims_json(info, clips_exported=anims)
     write_credits()
 
 

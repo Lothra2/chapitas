@@ -132,20 +132,21 @@ def select_frames(rows, n=18, min_w=250, min_sharp=180):
 # the head model: render in a given pose, detect, ray casts
 # --------------------------------------------------------------------------------------
 class Head:
-    def __init__(self, name):
+    def __init__(self, name, final=False):
         import bpy
         from mathutils.bvhtree import BVHTree
         import chapi_render as RR
         self.bpy = bpy; self.BVHTree = BVHTree; self.RR = RR
-        bpy.ops.wm.open_mainfile(filepath=os.path.join(LIKE, name + '_base.blend'))
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(C.WORK, 'chars', name + '.blend') if final else os.path.join(LIKE, name + '_base.blend'))
         rig = bpy.data.objects[name]
         self.eyes = np.array([rig.data.bones['LeftEye'].head_local, rig.data.bones['RightEye'].head_local], float)
         self.mid = self.eyes.mean(0)
         self.center = self.mid + np.array([0.0, 0.02, -0.03])
         self.sc = RR.setup_scene(res=(RES, RES), samples=12, ground=False)
         hair = bpy.data.objects.get('hair')
-        if hair is not None:
+        if hair is not None and not final:
             hair.hide_render = True
+        self.mid_fit = self.mid
         self.objs = [bpy.data.objects[n] for n in ('head', 'body')]
         self.base = [self.get_co(o) for o in self.objs]
         self.warp = None
@@ -182,14 +183,15 @@ class Head:
         B = B0 @ Rh.T
         return B, self.center - D_CAM * B[:, 2]
 
-    def render(self, Rh, path):
+    def render(self, Rh, path, res=RES):
         from mathutils import Matrix
         B, pos = self.camera(Rh)
         M = np.eye(4); M[:3, 0] = B[:, 0]; M[:3, 1] = -B[:, 1]; M[:3, 2] = -B[:, 2]; M[:3, 3] = pos
         cam = self.sc.camera
         cam.matrix_world = Matrix(M.tolist())
         cam.data.sensor_fit = 'VERTICAL'
-        cam.data.angle = 2 * math.atan((RES / 2) / FOCAL)
+        cam.data.angle = 2 * math.atan((res / 2) / FOCAL)
+        self.sc.render.resolution_x = self.sc.render.resolution_y = res
         cam.data.clip_start = 0.1; cam.data.clip_end = 20
         self.RR.render(path)
         import cv2
@@ -351,17 +353,48 @@ def check_sheet(head, det, frames, path, n=4):
 # measurements in the reference images (numbers only)
 # --------------------------------------------------------------------------------------
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
+VIDEO_OF_TAG = {'a': '2753', 'b': '2754', 'c': '2755', 'd': '2756'}       # crop tag -> reference video of stage 01
+_IMG = {}
+
+
+def ref_image(fr):
+    """RGB image under the landmarks of a reference frame.  The crops that come with the landmarks have
+    clipped highlights, so the same rectangle is cut from the stage-01 frame (filmic curve, nothing clipped);
+    the crop itself is only used to find the rectangle."""
+    import cv2
+    if fr['key'] in _IMG:
+        return _IMG[fr['key']]
+    crop = cv2.imread(fr['path'] + '.png')
+    out = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+    p = os.path.join(C.WORK, 'frames', VIDEO_OF_TAG.get(fr['tag'], '-'), 'f_%04d.jpg' % fr['f'])
+    if os.path.exists(p):
+        full = cv2.imread(p)
+        k = 4
+        a = cv2.resize(cv2.cvtColor(full, cv2.COLOR_BGR2GRAY), None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA)
+        b = cv2.resize(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY), None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA)
+        if b.shape[0] <= a.shape[0] and b.shape[1] <= a.shape[1]:
+            _, score, _, loc = cv2.minMaxLoc(cv2.matchTemplate(a, b, cv2.TM_CCOEFF_NORMED))
+            x0, y0 = loc[0] * k, loc[1] * k
+            h, w = crop.shape[:2]
+            g = cv2.cvtColor(full, cv2.COLOR_BGR2GRAY)
+            cy, cx = h // 2, w // 2
+            t = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)[cy - 120:cy + 120, cx - 120:cx + 120]
+            ya, xa = max(0, y0 + cy - 120 - 2 * k), max(0, x0 + cx - 120 - 2 * k)
+            win = g[ya:ya + 240 + 4 * k, xa:xa + 240 + 4 * k]
+            if score > 0.5 and win.shape[0] >= 240 and win.shape[1] >= 240:
+                _, sc2, _, l2 = cv2.minMaxLoc(cv2.matchTemplate(win, t, cv2.TM_CCOEFF_NORMED))
+                x0 = xa + l2[0] - (cx - 120); y0 = ya + l2[1] - (cy - 120)
+                if x0 >= 0 and y0 >= 0 and y0 + h <= full.shape[0] and x0 + w <= full.shape[1]:
+                    out = cv2.cvtColor(full[y0:y0 + h, x0:x0 + w], cv2.COLOR_BGR2RGB)
+    _IMG[fr['key']] = out
+    return out
 
 
 def scene_linear(rgb8):
-    """Relative scene-linear RGB of a reference crop: inverse of the sRGB curve and of the highlight
-    compression lum * (1 + lum/4) / (1 + lum) that was applied when the crops were made."""
+    """Linear light of a reference image (inverse of the display curve; the filmic shoulder of the tone
+    mapping stays in, it leaves the ratios between the channels of a pixel untouched)."""
     s = rgb8.astype(np.float32) / 255.0
-    v = np.where(s <= 0.04045, s / 12.92, ((s + 0.055) / 1.055) ** 2.4)
-    lv = (v @ LUMA) / 1.15
-    lum = 2.0 * (-(1.0 - lv) + np.sqrt((1.0 - lv) ** 2 + lv))
-    t = np.where(lum > 1e-6, lv / np.maximum(lum, 1e-6), 1.0)
-    return v / (1.15 * np.maximum(t, 1e-3))[..., None]
+    return np.where(s <= 0.04045, s / 12.92, ((s + 0.055) / 1.055) ** 2.4)
 
 
 def to_srgb(lin):
@@ -427,23 +460,24 @@ def measure_colours(frames, zones):
     import cv2
     acc = {}
     for fr in frames:
-        img = cv2.cvtColor(cv2.imread(fr['path'] + '.png'), cv2.COLOR_BGR2RGB)
+        img = ref_image(fr)
         L = fr['L']
         c, ex, up, iod = face_axes(L)
         lin = scene_linear(img)
         valid = img.max(axis=2) < 250
-        skin = disc_median(lin, valid, L[zones['clean'], :2], 0.035 * iod)
+        skin = disc_median(lin, valid, L[zones['clean'] + zones['forehead'], :2], 0.035 * iod)
         if skin is None:
             continue
+        acc.setdefault('skin_abs', []).append(skin)
         h, w = img.shape[:2]
         # the T-shirt: grey pixels under the chin (white balance reference)
         yy, xx = np.mgrid[0:h, 0:w]
         dn = -((xx - c[0]) * up[0] + (yy - c[1]) * up[1]) / iod
         sat = (img.max(2).astype(np.float32) - img.min(2)) / np.maximum(img.max(2), 1)
-        mshirt = (dn > 1.75) & (sat < 0.10) & (img.mean(2) > 110) & valid
+        mshirt = (dn > 1.75) & (sat < 0.12) & (img.mean(2) > 90) & valid
         if mshirt.sum() > 400:
             acc.setdefault('shirt', []).append(np.median(lin[mshirt], axis=0) / skin)
-        for k in ('lip', 'chin', 'jaw', 'cheek', 'forehead'):
+        for k in ('lip', 'chin', 'jaw', 'cheek', 'forehead', 'clean'):
             col = disc_median(lin, valid, L[zones[k], :2], 0.032 * iod)
             if col is not None:
                 acc.setdefault(k, []).append(col / skin)
@@ -500,7 +534,7 @@ def measure_hairline(head, frames):
     for fr in frames:
         if fr.get('M') is None:
             continue
-        img = cv2.cvtColor(cv2.imread(fr['path'] + '.png'), cv2.COLOR_BGR2RGB)
+        img = ref_image(fr)
         lum = (scene_linear(img) @ LUMA).astype(np.float32)
         L = fr['L']
         c, ex, up, iod = face_axes(L)
@@ -525,14 +559,15 @@ def measure_hairline(head, frames):
 
 
 def measure_brows(head, frames):
-    """Brow band per station: (|x|, centre height above the eyes, thickness), head-local metres."""
-    import cv2
+    """Brow hair per station along the brow: (side, station, |x|, height of the upper edge, vertical extent or
+    nan, darkness), head-local metres.  The skin above the brow is lit, so the upper edge is the reliable one;
+    under the brow the lid lies in shadow, and the lower edge only counts where lit skin shows between the two."""
     from scipy.ndimage import gaussian_filter1d
     rows = []
     for fr in frames:
         if fr.get('M') is None:
             continue
-        img = cv2.cvtColor(cv2.imread(fr['path'] + '.png'), cv2.COLOR_BGR2RGB)
+        img = ref_image(fr)
         lum = (scene_linear(img) @ LUMA).astype(np.float32)
         L = fr['L']
         c, ex, up, iod = face_axes(L)
@@ -541,30 +576,30 @@ def measure_brows(head, frames):
             along = (mid[0] - mid[-1]); along /= np.linalg.norm(along)       # toward the outer end
             length = float(np.linalg.norm(mid[0] - mid[-1]))
             for t in np.linspace(-0.18, 1.12, 14):
-                p = mid[-1] + along * t * length
-                # centre line of the landmarks at this station
                 k = np.clip(t, 0, 1) * 4.0
                 i0 = int(min(np.floor(k), 3)); f = k - i0
                 ctr = mid[4 - i0] * (1 - f) + mid[3 - i0] * f + along * (t - np.clip(t, 0, 1)) * length
-                half = int(0.17 * iod)
-                pr = gaussian_filter1d(profile(lum, ctr - half * up, up, 2 * half + 1, half=2, side=along), 1.2)
-                skin = float(np.percentile(pr, 85)); dark = float(pr.min())
-                if dark > 0.62 * skin:
+                half = int(0.17 * iod); lo = int(0.075 * iod)
+                pr = gaussian_filter1d(profile(lum, ctr - half * up, up, 2 * half + 1, half=2, side=along), 1.0)
+                skin = float(np.percentile(pr[half:], 90))
+                km = half - lo + int(np.argmin(pr[half - lo:half + lo]))
+                dark = float(pr[km])
+                if dark > 0.5 * skin:
                     continue                                 # no brow at this station
-                thr = 0.5 * (skin + dark)
-                km = int(np.argmin(pr))
-                a = km
-                while a > 0 and pr[a - 1] < thr:
-                    a -= 1
+                thr = dark + 0.3 * (skin - dark)
                 b = km
                 while b < len(pr) - 1 and pr[b + 1] < thr:
                     b += 1
-                if b - a < 2 or a == 0 or b == len(pr) - 1:
+                if b >= len(pr) - 2:
                     continue
+                a = km
+                while a > 0 and pr[a - 1] < thr:
+                    a -= 1
+                clear = a > half - lo - int(0.03 * iod) and float(pr[max(a - int(0.03 * iod), 0):a + 1].max()) > dark + 0.45 * (skin - dark)
                 e = np.array([ctr + (a - half) * up, ctr + (b - half) * up])
                 hit, ok = photo_to_head(head, fr, e)
                 if ok.all():
-                    rows.append((sgn, float(t), abs(float(hit[:, 0].mean())), float(hit[:, 2].mean()), float(np.linalg.norm(hit[1] - hit[0])), float(dark / skin)))
+                    rows.append((sgn, float(t), abs(float(hit[1, 0])), float(hit[1, 2]), abs(float(hit[1, 2] - hit[0, 2])) if clear else float('nan'), float(dark / skin)))
     return np.array(rows)
 
 
@@ -575,7 +610,7 @@ def measure_mole(head, frames):
     for fr in frames:
         if fr.get('M') is None:
             continue
-        img = cv2.cvtColor(cv2.imread(fr['path'] + '.png'), cv2.COLOR_BGR2RGB)
+        img = ref_image(fr)
         lum = (scene_linear(img) @ LUMA).astype(np.float32)
         L = fr['L']
         c, ex, up, iod = face_axes(L)
@@ -586,7 +621,7 @@ def measure_mole(head, frames):
         yy, xx = np.mgrid[0:h, 0:w]
         u = ((xx - c[0]) * ex[0] + (yy - c[1]) * ex[1]) / iod
         v = -((xx - c[0]) * up[0] + (yy - c[1]) * up[1]) / iod
-        region = (np.abs(u) > 0.16) & (np.abs(u) < 0.62) & (v > 0.14) & (v < 0.52)
+        region = (np.abs(u) > 0.32) & (np.abs(u) < 0.66) & (v > 0.12) & (v < 0.50)
         resp = np.where(region, -dog, 0)
         for _ in range(4):
             k = int(np.argmax(resp))
@@ -610,6 +645,64 @@ def measure_mole(head, frames):
     return (best[1], best[2]), cands
 
 
+def measure_beard(head, frames, zones):
+    """Stubble shows as grain: speckle strength per zone relative to the hairless cheek of the same frame,
+    the share of light specks in it, and the height at which the grain starts on the cheeks."""
+    import cv2
+    acc = {}; line = []
+    for fr in frames:
+        img = ref_image(fr); L = fr['L']
+        c, ex, up, iod = face_axes(L)
+        lum = (scene_linear(img) @ LUMA).astype(np.float32)
+        s1 = max(1.0, 0.006 * iod)                           # about half a millimetre
+        blur = cv2.GaussianBlur(lum, (0, 0), 4 * s1)
+        hp = (cv2.GaussianBlur(lum, (0, 0), 0.6 * s1) - blur) / np.maximum(blur, 1e-4)
+        h, w = lum.shape
+        yy, xx = np.mgrid[0:h, 0:w]
+
+        def stats(idx, r=0.032):
+            m = np.zeros((h, w), bool)
+            for cx, cy in L[idx, :2]:
+                m |= (xx - cx) ** 2 + (yy - cy) ** 2 < (r * iod) ** 2
+            v = hp[m]
+            if len(v) < 50:
+                return None
+            sd = float(v.std())
+            hi = float((v > 1.5 * sd).mean()); lo = float((v < -1.5 * sd).mean())
+            return sd, hi / max(hi + lo, 1e-6)
+        ref = stats(zones['clean'])
+        if ref is None:
+            continue
+        acc.setdefault('clean', []).append(ref)
+        for k in ('lip', 'chin', 'jaw', 'cheek'):
+            st = stats(zones[k])
+            if st:
+                acc.setdefault(k, []).append((st[0] / ref[0], st[1]))
+        if fr.get('M') is None:
+            continue
+        en = np.sqrt(cv2.GaussianBlur(hp * hp, (0, 0), 0.03 * iod))
+        e_jaw = float(np.median(bilinear(en, L[zones['jaw'], :2])))
+        e_cln = float(np.median(bilinear(en, L[zones['clean'], :2])))
+        if e_jaw < 1.25 * e_cln:
+            continue
+        for u in (-0.50, -0.40, -0.30, 0.30, 0.40, 0.50):
+            p0 = c + u * iod * ex - 0.22 * iod * up
+            n = int(0.8 * iod)
+            pr = profile(en, p0, -up, n, half=2, side=ex)
+            above = pr > 0.5 * (e_jaw + e_cln)
+            run = 0
+            for k in range(n):
+                run = run + 1 if above[k] else 0
+                if run >= int(0.06 * iod):
+                    hit, ok = photo_to_head(head, fr, (p0 - (k - run + 1) * up)[None])
+                    if ok[0]:
+                        line.append((abs(float(hit[0, 0])), float(hit[0, 2])))
+                    break
+    out = {k: np.median(np.array(v), axis=0) for k, v in acc.items()}
+    return out, np.array(line)
+
+
+
 def solve_stubble(ratio, dark, grey=(0.80, 1.15, 1.6)):
     """Share of dark and of grey hairs that explains a zone colour (relative to clean skin, scene-linear)."""
     from scipy.optimize import nnls
@@ -618,10 +711,69 @@ def solve_stubble(ratio, dark, grey=(0.80, 1.15, 1.6)):
     return float(x[0]), float(x[1])
 
 
+def final_sheet(name, rows, path, res=1152):
+    """The finished character next to reference crops in the same head pose: two near frontal, two as far
+    turned as the reference goes (local file: it holds reference frames, never published)."""
+    import cv2
+    head = Head(name, final=True)
+    det = Detector()
+    tmp = os.path.join(LIKE, 'tmp_render.jpg')
+    wr = rigid_weights()
+    M0 = det(head.render(np.eye(3), tmp))
+    assert M0 is not None, 'no face found on the frontal render'
+    ok = [r for r in rows if r['w'] >= 220 and r['sharp'] >= 120]
+    score = lambda r: -r['sharp'] * r['w']
+    front = sorted([r for r in ok if abs(r['yaw']) < 5], key=score)
+    turned = sorted([r for r in ok if abs(r['yaw']) > 17], key=score)
+    picks = []
+    for group in (front, turned):
+        seen = set()
+        for r in group:
+            if (r['tag'], r['f'] // 6) in seen:
+                continue
+            seen.add((r['tag'], r['f'] // 6)); picks.append(r)
+            if len(seen) == 2:
+                break
+    log('final sheet frames:', ' '.join('%s (yaw %.0f)' % (r['key'], r['yaw']) for r in picks))
+    tiles = []
+    for fr in picks:
+        ref = cv2.cvtColor(cv2.imread(fr['path'] + '.png'), cv2.COLOR_BGR2RGB)
+        L = np.load(fr['path'] + '.npy')[:, :3].astype(float)
+        Rh = fit_sim(L[:N_MESH], M0[:N_MESH], wr)[1].T
+        ren = head.render(Rh, tmp, res=res)
+        M = det(ren)
+        if M is None:
+            log('  no face on the render for', fr['key'])
+            continue
+        sc_, R, t = fit_sim(M[:N_MESH, :2], L[:N_MESH, :2], wr)
+        Mr = apply_sim((sc_, R, t), M[:N_MESH, :2]); mmpp = 88.0 / np.linalg.norm(L[33, :2] - L[263, :2])
+        wd = lambda P, a, b: float(np.linalg.norm(P[a] - P[b]) * mmpp)
+        log('  %s widths ref / model (mm): cheekbones %.0f / %.0f, jaw angle %.0f / %.0f, jaw at the mouth %.0f / %.0f, chin %.0f / %.0f, nose wings %.0f / %.0f, mouth %.0f / %.0f' % (
+            fr['key'], wd(L, 234, 454), wd(Mr, 234, 454), wd(L, 58, 288), wd(Mr, 58, 288), wd(L, 172, 397), wd(Mr, 172, 397), wd(L, 150, 379), wd(Mr, 150, 379),
+            wd(L, 48, 278), wd(Mr, 48, 278), wd(L, 61, 291), wd(Mr, 61, 291)))
+        ren = cv2.warpAffine(ren, np.hstack([sc_ * R, t[:, None]]), (ref.shape[1], ref.shape[0]), flags=cv2.INTER_AREA, borderValue=(140, 153, 168))
+        both = np.hstack([ref, ren])
+        k = 600.0 / both.shape[0]
+        tiles.append(cv2.resize(both, (int(both.shape[1] * k), 600), interpolation=cv2.INTER_AREA))
+    det.close()
+    w = max(t.shape[1] for t in tiles)
+    sheet = np.vstack([np.pad(t, ((0, 0), (0, w - t.shape[1]), (0, 0))) for t in tiles])
+    if len(tiles) == 4:
+        rows_ = [np.hstack(tiles[i:i + 2]) for i in (0, 2)]
+        w = max(r.shape[1] for r in rows_)
+        sheet = np.vstack([np.pad(r, ((0, 0), (0, w - r.shape[1]), (0, 0))) for r in rows_])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    cv2.imwrite(path, cv2.cvtColor(sheet, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    log('wrote', path)
+
+
 def main():
     name = ([a for a in sys.argv[1:] if not a.startswith('-')] or ['yo'])[0]
     rows = load_frames()
     assert rows, 'no reference crops in %s (set CHAPI_FACE_DIR)' % REF
+    if '--final' in sys.argv:           # only the comparison sheet of the finished character
+        final_sheet(name, rows, os.path.join(C.PREVIEWS, 'faces_%s.jpg' % name))
+        return
     frames = select_frames(rows)
     log('reference frames:', ' '.join(r['key'] for r in frames))
     head = Head(name)
@@ -635,75 +787,113 @@ def main():
     log('warp: %d control points, displacement mean %.1f mm, p90 %.1f mm, max %.1f mm' % (len(d), d.mean(), np.percentile(d, 90), d.max()))
     np.set_printoptions(precision=3, suppress=True)
 
-    # ---- colours
+    # ---- colours.  The reference is HDR video shown through a saturated display mapping whose red channel
+    # is at its ceiling on lit skin: the lightness and the red/green balance of the skin come from a prior for
+    # fair skin, the frames give its green/blue balance and everything else relative to the skin.
     zones = zone_sets(shape['M0'])
     col, cnt = measure_colours(frames, zones)
     log('colour ratios to clean skin (frames):', {k: (np.round(v, 3).tolist(), cnt[k]) for k, v in col.items()})
-    SHIRT = 0.47                         # reflectance taken for the light grey T-shirt of the reference
-    skin_lin = SHIRT / col['shirt'] if 'shirt' in col else from_srgb(np.array([199, 164, 140]) / 255.0)
-    lum = float(skin_lin @ LUMA)
-    skin_lin = skin_lin * np.clip(lum, 0.30, 0.42) / lum
+    gb = float(np.clip(col['shirt'][2] / col['shirt'][1], 1.15, 1.6)) if 'shirt' in col else 1.4      # skin green/blue against the grey T-shirt
+    skin_lin = np.array([1.7, 1.0, 1.0 / gb]); skin_lin = skin_lin * 0.35 / float(skin_lin @ LUMA)
     skin_rgb = [int(round(x * 255)) for x in to_srgb(skin_lin)]
-    lip_rgb = [int(round(x * 255)) for x in to_srgb(skin_lin * col['lips'])]
-    hair_lin = skin_lin * col['hair']
-    iris = [float(x) for x in np.clip(to_srgb(skin_lin * col['iris'] * 1.6), 0.03, 0.4)]
+
+    def soften(ratio, gain=0.75):
+        r = np.asarray(ratio, float); lum = float(r @ LUMA)
+        c = (r / lum) ** gain
+        return c / float(c @ LUMA) * lum
+    lip_rgb = [int(round(x * 255)) for x in to_srgb(skin_lin * soften(col['lips']))]
+    hair_lum = float(np.clip(to_srgb(0.385 * float(col['hair'] @ LUMA) * 0.35), 0.05, 0.16))        # the darker half still holds sheen
+    hair_color = [round(hair_lum * k, 4) for k in (1.14, 0.98, 0.86)]                                # dark brown
+    iris_lum = float(np.clip(to_srgb(0.385 * float(col['iris'] @ LUMA) * 0.45), 0.07, 0.2))      # without the sky mirrored in the cornea
+    iris = [round(iris_lum * k, 4) for k in (1.45, 0.92, 0.58)]                                      # dark brown
+    log('skin', skin_rgb, 'lips', lip_rgb, 'hair', hair_color, 'iris', iris, '(green/blue of the skin %.2f)' % gb)
+
+    # ---- beard: density from the grain and from the colour of each zone, share of grey hairs likewise
     stub = {k: solve_stubble(col[k], col['hair']) for k in ('lip', 'chin', 'jaw', 'cheek')}
-    log('skin', skin_rgb, 'lips', lip_rgb, 'hair (linear)', np.round(hair_lin, 4), 'iris', np.round(iris, 3))
-    log('beard zones (dark share, grey share):', {k: (round(a, 3), round(b, 3)) for k, (a, b) in stub.items()})
+    grain, cheek_line = measure_beard(head, [fr for fr in frames[:8]], zones)
+    log('beard colour model (dark share, grey share):', {k: (round(a, 3), round(b, 3)) for k, (a, b) in stub.items()})
+    log('beard grain (strength vs hairless cheek, share of light specks):', {k: np.round(v, 3).tolist() for k, v in grain.items()})
+    g_max = max(grain[k][0] - 1.0 for k in stub); c_max = max(a + b for a, b in stub.values())
+    dens = {k: 0.5 * (max(grain[k][0] - 1.0, 0.0) / max(g_max, 1e-6) + (stub[k][0] + stub[k][1]) / max(c_max, 1e-6)) for k in stub}
+    greyf = {k: 0.5 * (stub[k][1] / max(stub[k][0] + stub[k][1], 1e-6) + grain[k][1]) for k in stub}
+    log('beard density', {k: round(v, 2) for k, v in dens.items()}, 'grey share', {k: round(v, 2) for k, v in greyf.items()})
+    beard_top = []
+    for a in (0.026, 0.035, 0.044):
+        m = np.abs(cheek_line[:, 0] - a) < 0.006 if len(cheek_line) else np.zeros(0, bool)
+        if m.sum() >= 2:
+            beard_top.append([a, float(-np.median(cheek_line[m][:, 1]))])
+    log('beard starts (|x| mm, mm below the eyes):', [(round(a * 1000), round(b * 1000, 1)) for a, b in beard_top])
 
     # ---- outlines on the sharpest frames
     sharp = [fr for fr in frames[:6] if fr.get('M') is not None]
     hl = measure_hairline(head, sharp)
     br = measure_brows(head, sharp)
     mole, cands = measure_mole(head, sharp)
-    out = dict(skin_rgb=skin_rgb, lip_rgb=lip_rgb, iris=iris, measured={})
-    paint = {}
+    metric = {}                 # head-local metres: origin between the eye centres, x = the character's left, z up
     if len(hl):
-        ax = np.abs(hl[:, 0])
-        centre = float(np.median(hl[ax < 0.014][:, 2]))
-        st = []
+        ax = np.abs(hl[:, 0]); st = []
         for a in np.arange(0.0, 0.075, 0.008):
             m = (ax >= a) & (ax < a + 0.008)
             if m.sum() >= 3:
                 st.append((a + 0.004, float(np.median(hl[m][:, 2])), float(np.median(hl[m][:, 1])), int(m.sum())))
-        log('hairline: centre %.1f mm above the eyes; stations (|x| mm, height mm, depth mm, n):' % (centre * 1000),
-            [(round(a * 1000), round(b * 1000, 1), round(c * 1000, 1), n) for a, b, c, n in st])
-        out['measured']['hairline'] = [[a, b, c] for a, b, c, n in st]
-        paint['hairline_abs'] = centre
-        side = [(a, b) for a, b, c, n in st if 0.018 < a < 0.06]
-        if side:
-            a, b = max(side, key=lambda q: q[1])
-            if b - centre > 0.004:
-                paint['temples_abs'] = [float(b - centre), float(a), 0.014]
+        log('hairline stations (|x| mm, height above the eyes mm, depth mm, n):', [(round(a * 1000), round(b * 1000, 1), round(c * 1000, 1), n) for a, b, c, n in st])
+        metric['hairline'] = [[a, b] for a, b, c, n in st]
     if len(br):
         st = []
         for t0 in np.linspace(-0.18, 1.12, 14):
             m = np.abs(br[:, 1] - t0) < 0.03
             if m.sum() >= 3:
-                st.append((float(t0), float(np.median(br[m][:, 2])), float(np.median(br[m][:, 3])), float(np.median(br[m][:, 4])), float(np.median(br[m][:, 5])), int(m.sum())))
-        log('brows (station, |x| mm, height above eyes mm, thickness mm, darkness, n):',
+                ext = br[m][:, 4]
+                st.append((float(t0), float(np.median(br[m][:, 2])), float(np.median(br[m][:, 3])),
+                           float(np.nanmedian(ext)) if np.isfinite(ext).sum() >= 2 else float('nan'), float(np.median(br[m][:, 5])), int(m.sum())))
+        log('brows (station, |x| mm, upper edge above the eyes mm, vertical extent mm, darkness, n):',
             [(round(t, 2), round(x * 1000, 1), round(z * 1000, 1), round(th * 1000, 1), round(dk, 2), n) for t, x, z, th, dk, n in st])
-        out['measured']['brows'] = [list(q[:5]) for q in st]
-        if len(st) >= 4:
-            xs = np.array([q[1] for q in st]); zs = np.array([q[2] for q in st]); th = np.array([q[3] for q in st])
-            o = np.argsort(xs); xs, zs, th = xs[o], zs[o], th[o]
-            paint['brows'] = dict(line=dict(x0=float(xs[0] - 0.002), x1=float(xs[-1] + 0.003), poly=[float(v) for v in np.polyfit(xs, zs, 2)],
-                                            thick=[float(v) for v in np.polyfit(xs, th * 0.5, 1)]), density=0.95, shade=0.85)
+        solid = [q for q in st if q[4] < 0.3]
+        if len(solid) >= 4:
+            xs = np.array([q[1] for q in solid]); top = np.array([q[2] for q in solid])
+            pt = np.polyfit(xs, top, 3 if len(solid) >= 6 else 2)
+            th = np.array([(q[1], q[3]) for q in solid if np.isfinite(q[3])])
+            thick = float(np.clip(np.median(th[:, 1]), 0.005, 0.011)) if len(th) else 0.008
+            x0 = float(xs.min() - 0.002); x1 = float(xs.max() + 0.002)
+            # full thickness over the inner two thirds, the tail thins out (the painter tapers it further)
+            # the lower edge is not measurable toward the nose (lid in shadow): the blunt inner end is taken a little thinner
+            def half_at(x):
+                return 0.5 * thick * (0.70 + 0.30 * float(np.clip((x - x0) / 0.018, 0, 1)))
+            metric['brow'] = dict(x0=x0, x1=x1, thick=thick,
+                                  pts=[[float(x), float(np.polyval(pt, x) - half_at(x)), half_at(x)] for x in np.linspace(x0, x1, 14)])
+            log('brow: thickness %.1f mm (from %d stations with lit skin under the hair); centre line (|x| mm, height mm):' % (thick * 1000, len(th)),
+                [(round(a * 1000, 1), round(b * 1000, 1)) for a, b, c in metric['brow']['pts']])
     if mole is not None:
         log('mole: x %.1f mm, %.1f mm below the eyes, seen in %d frames' % (mole[0][0] * 1000, -mole[0][1] * 1000, mole[1]))
-        if mole[1] >= 2:
-            out['moles_m'] = [[float(mole[0][0]), float(-mole[0][1]), 0.0016]]
-    log('mole candidates:', [(round(a * 1000, 1), round(-b * 1000, 1), round(c, 2), k) for a, b, c, k in cands])
-    dens = {k: a + b for k, (a, b) in stub.items()}
+        if mole[1] >= 3:
+            metric['moles'] = [[float(mole[0][0]), float(-mole[0][1]), 0.0013]]
+    if beard_top:
+        metric['beard_top'] = beard_top
+    # ---- eye size: iris diameter against the distance between the outer eye corners, reference / base model
+    def iris_ratio(L):
+        d = np.mean([2 * np.linalg.norm(L[r[1:], :2] - L[r[0], :2], axis=1).mean() for r in (IRIS_R, IRIS_L)])
+        return d / np.linalg.norm(L[33, :2] - L[263, :2])
+
+    def aperture(L):
+        return 0.5 * (np.linalg.norm(L[159, :2] - L[145, :2]) / np.linalg.norm(L[33, :2] - L[133, :2]) +
+                      np.linalg.norm(L[386, :2] - L[374, :2]) / np.linalg.norm(L[362, :2] - L[263, :2]))
+    near = [fr for fr in frames if abs(fr['yaw']) < 12]
+    if near:
+        e_ref = float(np.median([iris_ratio(fr['L']) for fr in near])); e_mod = float(iris_ratio(shape['M0']))
+        a_ref = float(np.median([aperture(fr['L']) for fr in near])); a_mod = float(aperture(shape['M0']))
+        metric['eye_scale'] = float(np.clip(e_ref / e_mod, 0.96, 1.08))
+        metric['eye_aperture'] = [a_ref, a_mod]
+        log('eyes: iris / eye distance %.3f (model %.3f) -> eye size x%.3f; opening height / width %.3f (model %.3f)' % (
+            e_ref, e_mod, metric['eye_scale'], a_ref, a_mod))
     top = max(dens.values()) or 1.0
-    grey = sum(b for a, b in stub.values()) / max(sum(dens.values()), 1e-6)
-    paint.update(stubble=float(np.clip(1.6 * top, 0.3, 0.8)), stubble_hairs=0.30, stubble_grey=float(np.clip(1.4 * grey, 0.15, 0.8)),
-                 stubble_zones={k: float(np.clip(v / top, 0.2, 1.2)) for k, v in dens.items()},
-                 stubble_grey_zones={k: float(np.clip(b / max(a + b, 1e-6) / max(grey, 1e-6), 0.4, 2.0)) for k, (a, b) in stub.items()},
-                 hair_color=[float(x) for x in np.clip(to_srgb(hair_lin) * 0.9, 0.03, 0.2)])
-    out['paint'] = paint
-    out['measured'].update(colour_ratios={k: v.tolist() for k, v in col.items()}, beard={k: list(v) for k, v in stub.items()},
-                           frames=[fr['key'] for fr in frames], fit_mm=shape['hist'])
+    paint = dict(hair_color=hair_color, moustache=0.0,
+                 stubble=0.62, stubble_hairs=0.42, stubble_grey=float(np.clip(np.mean(list(greyf.values())), 0.2, 0.9)),
+                 stubble_zones=dict({k: float(np.clip(v / top, 0.25, 1.0)) for k, v in dens.items()}, neck=0.7),
+                 stubble_grey_zones={k: float(np.clip(v, 0.1, 0.95)) for k, v in greyf.items()},
+                 brows=dict(density=1.0, shade=0.9))
+    out = dict(skin_rgb=skin_rgb, lip_rgb=lip_rgb, iris=iris, paint=paint, metric=metric,
+               measured=dict(colour_ratios={k: v.tolist() for k, v in col.items()}, beard_colour={k: list(v) for k, v in stub.items()},
+                             beard_grain={k: np.asarray(v).tolist() for k, v in grain.items()}, frames=[fr['key'] for fr in frames], fit_mm=shape['hist']))
     C.save_json(os.path.join(LIKE, name + '.json'), out, indent=1)
     log('wrote', os.path.join(LIKE, name + '.json'))
     if '--sheet' in sys.argv or shape['hist']:

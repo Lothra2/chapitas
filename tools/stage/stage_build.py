@@ -11,6 +11,7 @@ from meshkit import MB, V, unit
 import matlib, zlib
 import stage_detail as SD
 import stage_car
+import stage_life
 import layout as LY
 from layout import PAL, FACADE, ROAD_HALF, WALK_W, CURB_H, road_h
 
@@ -312,6 +313,7 @@ def house(mb, L, meta, M, nbr=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)), rng=None):
                 piece(f["wf"], min(nsb, depth), zlo, zc_)
                 piece(max(ndp, f["wf"]), depth, zlo, zc_)
         mb.dens = old
+        info.setdefault("side_chart", {})[side] = chs[0]            # (s, t) of that chart = (w, z) in the house frame
     old = mb.dens; mb.dens = old * 0.35
     mb.quad((W, depth, z - FOOT), (0, depth, z - FOOT), (0, depth, ztop), (W, depth, ztop), uvs=matlib.uvs("bloque"))
     # floor strip right behind the facade line: closes the crack between the sidewalk edge and the base of the wall
@@ -538,7 +540,8 @@ def street(mb, meta):
                 a = j * nx + i; b = a + 1; c = a + nx + 1; e = a + nx
                 tris += [[a, b, c], [a, c, e]]
         st = Pn[:, :2].copy()
-        mb.raw(Pn, tris, UV=st * s, ST=st)
+        rch = mb.raw(Pn, tris, UV=st * s, ST=st)
+        meta.anchors.setdefault("road_charts", []).append((rch, da, db))          # (s, t) of these charts = (x, d)
     meta.box((-ROAD_HALF, LY.FLAT0, -0.5), (ROAD_HALF, LY.JUNCTION["d1"], 0.0), "ground", "calle")
     # ---- sidewalks + curbs (both sides) from FLAT0 to the junction
     sc = matlib.uvs("acera")
@@ -548,6 +551,7 @@ def street(mb, meta):
             mb.set(node="aceras", mat="acera", lm=lm, col=(1, 1, 1), dens=1.4 if lm == 0 else 0.9)
             xa, xb = (ROAD_HALF, FACADE) if side > 0 else (-FACADE, -ROAD_HALF)
             ch = mb.new_chart(name="acera")
+            meta.anchors.setdefault("acera_charts", []).append((ch, side, da, db))  # top face: (s, t) = (x, d)
             # top
             st = [[xa, da], [xb, da], [xb, db], [xa, db]]
             mb.quad((xa, da, CURB_H), (xb, da, CURB_H), (xb, db, CURB_H), (xa, db, CURB_H), chart=ch, st=st, uv=np.array(st) * sc)
@@ -593,14 +597,14 @@ def plaza_back(mb, meta):
     wh = 0.78
     mb.set(node="mirador", mat="friso_rustico", lm=0, col=(0.95, 0.93, 0.9), dens=1.0)
     zb = hb - 0.9
-    mb.box((xl - 0.2, d0 - 0.2, zb), (xr - 2.6, d0, hb + wh), faces="yYxX", one_chart=True, uvs=matlib.uvs("friso_rustico"))
+    wall_ch = mb.box((xl - 0.2, d0 - 0.2, zb), (xr - 2.6, d0, hb + wh), faces="yYxX", one_chart=True, uvs=matlib.uvs("friso_rustico"))
     mb.box((xl - 0.2, d0, zb), (xl, d1 - 0.6, hb + wh + 0.35), faces="xXY", one_chart=True, uvs=matlib.uvs("friso_rustico"))
     mb.set(mat="concreto", col=(0.9, 0.88, 0.85))
     mb.box((xl - 0.26, d0 - 0.26, hb + wh), (xr - 2.6, d0 + 0.06, hb + wh + 0.07), faces="xXyYZz", one_chart=True, uvs=sc)
     meta.box((xl - 0.2, d0 - 0.2, zb), (xr - 2.6, d0, hb + wh + 0.07), "wall", "mirador_muro")
     meta.box((xl - 0.2, d0, zb), (xl, d1 - 0.6, hb + wh + 0.35), "wall", "mirador_muro_izq")
     meta.mark("mirador", (0.0, d0, hb + wh))
-    return dict(xl=xl, xr=xr, d0=d0, hb=hb, wh=wh)
+    return dict(xl=xl, xr=xr, d0=d0, hb=hb, wh=wh, wall_chart=wall_ch[0], wall_box=(xl - 0.2, xr - 2.6, zb))
 
 
 def terrain(mb, meta):
@@ -755,7 +759,7 @@ def taller_opening(mb, hi, L, meta, M):
     mb.set(mat="luz_bombillo", col=(1, 1, 1))
     SD.ball(mb, P(bu, bv, bt), 0.04)
     pw = (M @ np.append(P(bu, bv, bt), 1.0))[:3]
-    meta.lights.append(dict(name="bombillo_taller", type="point", p=[round(pw[0], 3), round(pw[2], 3), round(-pw[1], 3)], color=[1.0, 0.62, 0.28], intensity=14.0, distance=8.0,
+    meta.lights.append(dict(name="bombillo_taller", type="point", p=[round(pw[0], 3), round(pw[2], 3), round(-pw[1], 3)], color=[1.0, 0.62, 0.28], intensity=3.0, range=8.0,
                             baked=True, note="bare bulb inside the workshop at the end of the street; emissive mesh material 'luz_bombillo'"))
     mb.set(mat=old[0], dens=old[1], col=old[2], nolm=old[3])
 
@@ -763,7 +767,7 @@ def taller_opening(mb, hi, L, meta, M):
 # =================================================================================================
 # Simple far / back-row houses (low detail)
 # =================================================================================================
-def simple_house(mb, meta, name, x0, d0, w, dp, base, floors, cols, roofkind="zinc", lm=1, dens=0.3, rng=None, wins=True, node="casas_fondo"):
+def simple_house(mb, meta, name, x0, d0, w, dp, base, floors, cols, roofkind="zinc", lm=1, dens=0.3, rng=None, wins=True, node="casas_cerro"):
     """Axis aligned low-detail house: plastered or block boxes per floor, dark window quads, zinc or slab roof."""
     rng = rng or random.Random(seed_of(name))
     mb.set(node=node, lm=lm, dens=dens)
@@ -784,7 +788,8 @@ def simple_house(mb, meta, name, x0, d0, w, dp, base, floors, cols, roofkind="zi
                                  ((x0 + w + e, d0 + dp + e), (x0 - e, d0 + dp + e), (x0, d0 + dp), (x0 + w, d0 + dp)), ((x0 - e, d0 + dp + e), (x0 - e, d0 - e), (x0, d0), (x0, d0 + dp))):
             mb.quad((qa[0], qa[1], zt_), (qb[0], qb[1], zt_), (qc[0], qc[1], zt_), (qd[0], qd[1], zt_), chart=bch, st=[[0.3, 0.2]] * 4, uv=np.zeros((4, 2)))
         if wins:
-            mb.set(mat="interior", col=(1, 1, 1))
+            nolm0 = mb.nolm
+            mb.set(mat="interior", col=(1, 1, 1), nolm=True)        # dark panes without a lightmap chart of their own
             # windows on the -d (toward batter), +x and -x faces
             for face in ("y", "X", "x"):
                 L = w if face == "y" else dp
@@ -802,6 +807,7 @@ def simple_house(mb, meta, name, x0, d0, w, dp, base, floors, cols, roofkind="zi
                         mb.quad((x0 + w + e, d0 + u - ww / 2, zs), (x0 + w + e, d0 + u + ww / 2, zs), (x0 + w + e, d0 + u + ww / 2, zs + hh), (x0 + w + e, d0 + u - ww / 2, zs + hh), chart=None)
                     else:
                         mb.quad((x0 - e, d0 + u + ww / 2, zs), (x0 - e, d0 + u - ww / 2, zs), (x0 - e, d0 + u - ww / 2, zs + hh), (x0 - e, d0 + u + ww / 2, zs + hh), chart=None)
+            mb.set(nolm=nolm0)
         z += h
     if roofkind == "zinc":
         mb.set(mat="zinc", col=(rng.uniform(0.8, 1.0),) * 3)
@@ -919,8 +925,8 @@ def poles_and_cables(mb, meta):
             mb.quad(lp + V(-0.2, -0.09, 0), lp + V(-0.2, 0.09, 0), lp + V(0.2, 0.09, 0), lp + V(0.2, -0.09, 0), chart=None)
             mb.set(nolm=False)
             meta.mark("poste_luz", (x, d, 0.0), lamp=[round(lp[0], 3), round(lp[2], 3), round(-lp[1], 3)])
-            meta.lights.append(dict(name="farol", type="point", p=[round(lp[0], 3), round(lp[2] - 0.1, 3), round(-lp[1], 3)], color=[1.0, 0.72, 0.38], intensity=40.0, distance=14.0,
-                                    note="sodium street lamp just turning on; emissive mesh material 'luz_poste'"))
+            meta.lights.append(dict(name="farol", type="spot", p=[round(lp[0], 3), round(lp[2] - 0.1, 3), round(-lp[1], 3)], color=[1.0, 0.72, 0.38], intensity=9.0, range=14.0, baked=True, cone_deg=150.0,
+                                    note="sodium street lamp just turning on, shining down; emissive mesh material 'luz_poste'"))
     # ---- cables (no lightmap, matte black)
     mb.set(node="cables", mat="negro", col=(1, 1, 1), nolm=True)
     names = [p["name"] for p in LY.POLES]
@@ -938,17 +944,25 @@ def poles_and_cables(mb, meta):
         cable(A["low"] + V(0, 0, -0.25), B["low"] + V(0, 0, -0.2), 1.15, 0.013)
     # the cable that carries the hanging sneakers passes exactly above the landmark
     zx, zd, zh = LY.ZAPATOS
-    P1 = tops["poste_luz"]["low"] + V(0, 0, -0.5)
-    # choose the far anchor on the left facade so that the straight line passes over (zx, zd)
-    t = (zx - P1[0]) / (-FACADE - P1[0])
-    dl = P1[1] + (zd - P1[1]) / t
-    P2 = V(-FACADE - 0.3, dl, 5.9)
-    cab = catenary(P1, P2, 0.5, 14)
+
+    def shoe_cable(off):
+        P1 = tops["poste_luz"]["low"] + V(0, 0, off)
+        # choose the far anchor on the left facade so that the straight line passes over (zx, zd)
+        t = (zx - P1[0]) / (-FACADE - P1[0])
+        dl = P1[1] + (zd - P1[1]) / t
+        P2 = V(-FACADE - 0.3, dl, 5.9)
+        c = catenary(P1, P2, 0.4, 14)
+        o = np.argsort(c[:, 0])
+        return c, float(np.interp(zx, c[o, 0], c[o, 2]))
+    # hang it so that the pair of sneakers (0.43 m below the cable) ends up at the landmark height
+    (_, h0), (_, h1) = shoe_cable(0.0), shoe_cable(1.0)
+    cab, _ = shoe_cable((zh + 0.43 - h0) / (h1 - h0))
     mb.set(node="cables")
     mb.tube(cab, 0.012, n=3, smooth=False)
     # height of that cable above the landmark
     k = np.argmin(np.abs(cab[:, 0] - zx))
     meta.anchors["zapatos_cable_pt"] = cab[k]
+    meta.anchors["zapatos_cable"] = cab
     meta.anchors["pole_tops"] = tops
     # service drops from poles to nearby facades
     rng = random.Random(5)
@@ -974,6 +988,57 @@ def car_placeholder(mb, meta):
 
 
 # =================================================================================================
+def backdrop(mb, meta):
+    """The far view past the lookout (see backdrop.py): two unlit textures on a spherical shell centred on the pitcher camera.
+    backdrop_fondo = the whole ring at low resolution with a skirt closing the view downward,
+    backdrop_valle = the window straight ahead at high resolution, half a metre in front of the ring."""
+    import backdrop as BK
+    C, R = BK.CAMB, BK.R_SHELL
+
+    def shell(az, el, r):
+        a, e = np.radians(az), np.radians(el)
+        return C + r * np.stack([-np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)], -1)
+
+    def grid(azs, els, V, r, hole=None, vclamp=True):
+        A, E = np.meshgrid(np.array(azs, float), np.array(els, float), indexing="ij")
+        P = shell(A, E, r).reshape(-1, 3)
+        u = (A - V["az"][0]) / (V["az"][1] - V["az"][0]); v = np.clip((E - V["el"][0]) / (V["el"][1] - V["el"][0]), 0, 1)
+        UV = np.stack([u, v], -1).reshape(-1, 2)
+        na, ne = len(azs), len(els)
+        tris = []
+        for i in range(na - 1):
+            for j in range(ne - 1):
+                if hole and azs[i] >= hole[0] and azs[i + 1] <= hole[1] and els[j] >= hole[2] and els[j + 1] <= hole[3]:
+                    continue
+                a0 = i * ne + j; a1 = (i + 1) * ne + j
+                tris += [[a0, a1, a1 + 1], [a0, a1 + 1, a0 + 1]]
+        return P, np.array(tris), UV
+
+    old = (mb.node, mb.mat, mb.nolm, mb.col)
+    mb.set(node="backdrop", mat="backdrop_fondo", col=(1, 1, 1), nolm=True)
+    V = BK.WIDE
+    azs = [float(a) for a in np.arange(-180.0, 180.01, 3.0)]
+    els = [-42.0, -16.0, -14.0, -12.0, -10.0, -8.0, -6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 7.5, V["el"][1]]
+    P, T, UV = grid(azs, els, V, R, hole=(-21.0, 21.0, -4.0, 7.5))
+    mb.raw(P, T, UV=UV, chart=None)
+    mb.set(mat="backdrop_valle")
+    V = BK.HERO
+    azs = [float(a) for a in np.arange(V["az"][0], V["az"][1] + 0.01, 1.0)]
+    els = [float(e) for e in np.arange(V["el"][0], V["el"][1] + 0.01, 0.75)]
+    P, T, UV = grid(azs, els, V, R - 0.5)
+    mb.raw(P, T, UV=UV, chart=None)
+    mb.set(node=old[0], mat=old[1], nolm=old[2], col=old[3])
+    g = lambda v: [round(float(v[0]), 3), round(float(v[2]), 3), round(float(-v[1]), 3)]
+    meta.backdrop = dict(
+        center=g(C), radius=R, unlit=True, fog=False,
+        meshes=dict(backdrop_fondo=dict(az_deg=list(BK.WIDE["az"]), el_deg=[-42.0, BK.WIDE["el"][1]], origin=g(C + np.array([0.0, -140.0, 0.0]))),
+                    backdrop_valle=dict(az_deg=list(BK.HERO["az"]), el_deg=list(BK.HERO["el"]), origin=g(C + np.array([0.0, -100.0, 0.0])))),
+        angles="az 0 = +Z seen from the pitcher camera, positive toward -X; el = elevation",
+        note="Unlit shell around the pitcher camera. The textures hold scene radiance (sRGB) consistent with sky.hdr and already contain the "
+             "aerial perspective of the valley, so draw them without scene fog (extras.fog = false), without shadows, tone mapped like the sky. "
+             "Alpha blended, no depth write; node origins are placed so that three.js sorts fondo before valle and both before everything else.")
+
+
 def build(detail=1):
     mb = MB()
     meta = Meta()
@@ -1010,7 +1075,11 @@ def build(detail=1):
     far_houses(mb, meta, esc)
     poles_and_cables(mb, meta)
     stage_car.build_car(mb, meta)
+    backdrop(mb, meta)
     finish_meta(mb, meta, infos, pb, esc)
+    # last: signs, sneakers, plants (appended after everything else; they add no lightmap charts)
+    if os.environ.get("STAGE_NO_LIFE") != "1":
+        stage_life.build_life(mb, meta, infos, pb)
     return mb, meta, infos
 
 
@@ -1047,7 +1116,7 @@ def finish_meta(mb, meta, infos, pb, esc):
         p = meta.anchors["bodega_door"]
         meta.mark("bodega", (p[0], p[1], CURB_H), bulb=[round(meta.anchors["bodega_bulb"][0], 3), round(meta.anchors["bodega_bulb"][2], 3), round(-meta.anchors["bodega_bulb"][1], 3)])
         b = meta.anchors["bodega_bulb"]
-        meta.lights.append(dict(name="bombillo_bodega", type="point", p=[round(b[0], 3), round(b[2], 3), round(-b[1], 3)], color=[1.0, 0.62, 0.28], intensity=18.0, distance=7.0,
+        meta.lights.append(dict(name="bombillo_bodega", type="point", p=[round(b[0], 3), round(b[2], 3), round(-b[1], 3)], color=[1.0, 0.62, 0.28], intensity=2.2, range=7.0,
                                 baked=True, note="bare incandescent bulb inside the bodega; emissive mesh material 'luz_bombillo'"))
     meta.mark("home", (0, 0, 0)); meta.mark("pitcher", (0, 10, 0))
     # spectator spots on the sidewalks near the plate (facing the action around (0, d=4))

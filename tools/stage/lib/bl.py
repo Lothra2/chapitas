@@ -88,7 +88,9 @@ def objects_from_builder(mb, lmuv=None, texdir=None):
 
 
 def setup_world(sc, sky_path, strength=1.0):
-    """Sky in three.js equirect convention -> rotate 180 deg about Z for Blender's convention."""
+    """Sky in the three.js equirect convention.  With game (x, y, z) = Blender (x, z, -y) the two lookups are identical:
+    three.js u = atan2(z, x) / 2pi + 0.5, Blender u = 0.5 - atan2(Y, X) / 2pi with Y = -z.  So: no rotation.
+    (Checked against a numpy lookup in the three.js convention: the gold side of the sky is toward game +Z.)"""
     w = bpy.data.worlds.new("sky")
     sc.world = w
     w.use_nodes = True
@@ -101,7 +103,7 @@ def setup_world(sc, sky_path, strength=1.0):
     env.image = bpy.data.images.load(sky_path, check_existing=True)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mp = nt.nodes.new("ShaderNodeMapping")
-    mp.inputs["Rotation"].default_value = (0, 0, math.pi)
+    mp.inputs["Rotation"].default_value = (0, 0, 0)
     nt.links.new(tc.outputs["Generated"], mp.inputs["Vector"])
     nt.links.new(mp.outputs["Vector"], env.inputs["Vector"])
     nt.links.new(env.outputs["Color"], bg.inputs["Color"])

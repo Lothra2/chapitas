@@ -36,7 +36,7 @@ MATS = {
     "vidrio":      dict(base=(0.05, 0.065, 0.07, 1), rough=0.08, metal=0.0, double=True),
     "interior":    dict(base=(0.05, 0.045, 0.04, 1), rough=1.0),
     "rotulos":     dict(base=(1, 1, 1, 1), rough=0.85, tex="rotulos", alpha="BLEND", clamp=True, decal=True),
-    "decals":      dict(base=(1, 1, 1, 1), rough=0.9, tex="decals", alpha="BLEND", clamp=True, decal=True),
+    "decals":      dict(base=(1, 1, 1, 1), rough=1.0, metal=1.0, tex="decals", alpha="BLEND", clamp=True, decal=True, use_ao=False),
     "follaje":     dict(base=(1, 1, 1, 1), rough=0.6, tex="follaje", alpha="MASK", cutoff=0.45, double=True, clamp=True),
     "props_a":     dict(base=(1, 1, 1, 1), rough=0.8, tex="props_a", clamp=True),
     "props_b":     dict(base=(1, 1, 1, 1), rough=0.8, tex="props_b", clamp=True),
@@ -51,9 +51,9 @@ MATS = {
     "luz_tv":      dict(base=(0.6, 0.7, 1, 1), rough=0.5, emissive=(0.45, 0.6, 1.0), emissive_strength=2.5),
     "luz_interior": dict(base=(1, 0.8, 0.5, 1), rough=1.0, emissive=(1.0, 0.6, 0.28), emissive_strength=1.2),
     # ---- backdrop (unlit mattes, no lightmap)
-    "backdrop_n":  dict(base=(1, 1, 1, 1), tex="backdrop_n", unlit=True, alpha="BLEND", clamp=True),
-    "backdrop_s":  dict(base=(1, 1, 1, 1), tex="backdrop_s", unlit=True, alpha="BLEND", clamp=True),
-    "backdrop_ew": dict(base=(1, 1, 1, 1), tex="backdrop_ew", unlit=True, alpha="BLEND", clamp=True),
+    # the textures hold scene radiance (sRGB encoded) with the aerial perspective already in them
+    "backdrop_fondo": dict(base=(1, 1, 1, 1), tex="backdrop_fondo", unlit=True, alpha="BLEND", clamp=True, double=True),
+    "backdrop_valle": dict(base=(1, 1, 1, 1), tex="backdrop_valle", unlit=True, alpha="BLEND", clamp=True, double=True),
     "default":     dict(base=(0.6, 0.6, 0.6, 1), rough=0.9),
 }
 

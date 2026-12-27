@@ -245,7 +245,7 @@ def window(mb, hi, ex, rng, lod=0, meta=None, M=None):
             if meta is not None and M is not None:
                 pw = (M @ np.append(P(u0 + w / 2, v0 + h / 2, -dp), 1.0))[:3]
                 meta.lights.append(dict(name=f"ventana_{kind}_{len(meta.lights)}", type="area", p=[round(pw[0], 3), round(pw[2], 3), round(-pw[1], 3)],
-                                        color=[0.45, 0.6, 1.0] if kind == "tv" else [1.0, 0.6, 0.28], intensity=1.0 if kind == "tv" else 0.8, distance=4.0,
+                                        color=[0.45, 0.6, 1.0] if kind == "tv" else [1.0, 0.6, 0.28], intensity=1.0 if kind == "tv" else 0.8, range=4.0, baked=True,
                                         note="glow of a %s behind a window; emissive material '%s'" % ("TV" if kind == "tv" else "lamp", "luz_tv" if kind == "tv" else "luz_interior")))
     else:
         room(mb, hi, depth=2.0 + 0.4 * rng.random(), wall=("friso", ROOMC[int(rng.random() * len(ROOMC))]), floor=("concreto", (0.55, 0.5, 0.46)), ceil=("friso", (0.8, 0.8, 0.78)))
@@ -549,7 +549,7 @@ CLOTHES = [(0.85, 0.84, 0.8), (0.75, 0.15, 0.13), (0.12, 0.25, 0.55), (0.9, 0.75
 def laundry(mb, a, b, rng, sag=0.12):
     """Clothes line with drying laundry between two points (no lightmap; lit by IBL / probes in the game)."""
     a = np.asarray(a, float); b = np.asarray(b, float)
-    old = (mb.mat, mb.col.copy(), mb.nolm)
+    old = (mb.mat, mb.col.copy(), mb.nolm, mb.node)
     mb.set(mat="negro", col=(1, 1, 1), nolm=True)
     n = 10
     t = np.linspace(0, 1, n + 1)
@@ -558,7 +558,8 @@ def laundry(mb, a, b, rng, sag=0.12):
     mb.tube(line, 0.004, n=3, smooth=False)
     L = np.linalg.norm(b - a); d = (b - a) / L
     side = unit(np.cross(d, V(0, 0, 1)))
-    mb.set(mat="tela")
+    # the garments live in their own node: the game hangs each one (a separate piece of mesh) from its top edge and moves it in the wind
+    mb.set(node="ropa", mat="tela")
     s = matlib.uvs("tela")
     x = 0.25
     while x < L - 0.5:
@@ -585,7 +586,7 @@ def laundry(mb, a, b, rng, sag=0.12):
                 T += [[p0, p0 + nu + 1, p0 + nu + 2], [p0, p0 + nu + 2, p0 + 1]]
         mb.g().add(mb._xf(np.array(Pn)), np.array(UV), np.append(col, 1.0), None, np.zeros((len(Pn), 2)), T, False)
         x += wd + rng.uniform(0.02, 0.25)
-    mb.set(mat=old[0], col=old[1], nolm=old[2])
+    mb.set(node=old[3], mat=old[0], col=old[1], nolm=old[2])
 
 
 def rebar(mb, c, rng, n=4, h=0.9, spread=0.085):

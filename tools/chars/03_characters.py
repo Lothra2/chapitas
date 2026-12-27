@@ -160,10 +160,11 @@ SPECS['yo'].update(
     height=1.80,
     macro=dict(gender=1.0, age=0.56, muscle=0.64, weight=0.56, proportions=0.60, height=0.58,
                race=dict(asian=0.08, caucasian=0.84, african=0.08)),
-    details={'head/head-oval': 0.30, 'chin/chin-width-incr': 0.25, 'forehead/forehead-scale-vert-incr': 0.2},
-    hat=None,
+    details={'head/head-oval': 0.30, 'chin/chin-width-incr': 0.25, 'forehead/forehead-scale-vert-incr': 0.2, 'neck/neck-scale-horiz-incr': 0.85, 'neck/neck-scale-depth-incr': 0.35},
+    hat=None, hair_lift=0.012,
+    attitude={'eyeWideLeft': 0.52, 'eyeWideRight': 0.52, 'mouthSmileLeft': 0.2, 'mouthSmileRight': 0.17},
     hair=('hair/short01/short01.mhclo', dict(recolor=(0.07, 0.06, 0.055), detail=0.85)),
-    paint=dict(scalp=0.9, hairline_drop=0.008, fade=0.2, stubble=0.0, moustache=0.0, hair_color=(0.075, 0.06, 0.05)),
+    paint=dict(scalp=1.0, hairline_drop=0.008, fade=0.12, stubble=0.0, moustache=0.0, hair_color=(0.075, 0.06, 0.05)),
     clothes=[
         (CL + 'drednicolson_short-tail_camo_tee/drednicolson_short-tail_camo_tee.mhclo',
          dict(slot='top', flat=(0.50, 0.51, 0.53), heather=0.075, lengthen=True)),
@@ -752,6 +753,41 @@ def lengthen_top(top, body, under, rig, band=0.24, clear=0.008):
     log('  lengthen_top: hem lowered %.3f m (%d verts)' % (drop, len(moved)))
 
 
+def trim_hair(hair, body, line, eye_mid, lift=0.0):
+    """Front of a hair shell to a measured hairline: (|x|, z) stations, same space as the mesh.  Faces that
+    reach under the line are removed (the painted scalp draws the hairline itself) and the front is swept up
+    by 'lift' (extra distance from the skull at the rim, fading over 6 cm toward the crown)."""
+    co = coords(hair)
+    bco = coords(body)
+    tree = BVHTree.FromPolygons([tuple(v) for v in bco], [p.vertices[:] for p in body.data.polygons])
+    lx = np.array([q[0] for q in line]); lz = np.array([q[1] for q in line])
+    x = np.abs(co[:, 0] - eye_mid[0]); front = (eye_mid[1] + 0.085) - co[:, 1]
+    hl = np.interp(x, lx, lz) + 0.002          # the rim of the shell sits just inside the painted hair
+    w = SK.sstep(front, 0.0, 0.03) * (1 - SK.sstep(x, lx[-1] - 0.004, lx[-1] + 0.012))
+    below = (co[:, 2] < hl) & (w > 0.5)
+    fdel = np.array([all(below[v] for v in p.vertices) for p in hair.data.polygons], bool)
+    for i in np.nonzero(w > 0.02)[0]:
+        p = Vector(co[i])
+        q, n, _, d0 = tree.find_nearest(p)
+        if q is None:
+            continue
+        out = (p - q).normalized() if d0 > 1e-5 else n
+        if below[i]:
+            # the rim: up to the line, at its old distance from the skull, so that the edge of the shell is a smooth curve
+            t = Vector((p.x, p.y, hl[i]))
+            q2, n2, _, _ = tree.find_nearest(t)
+            if q2 is not None:
+                o2 = (t - q2).normalized() if (t - q2).length > 1e-6 else n2
+                p = q2 + o2 * max(d0, 0.002)
+                out = o2
+        rise = max(p.z - hl[i], 0.0)
+        co[i] = np.array(p) + np.array(out) * lift * w[i] * float(np.exp(-rise / 0.06))
+    set_coords(hair, co)
+    if fdel.any():
+        delete_faces(hair, fdel)
+    log('  hair shell: %d faces under the hairline removed, front lifted %.0f mm' % (int(fdel.sum()), lift * 1000))
+
+
 def fit_hat(hat, body, backwards):
     """Optionally turn the cap backwards (180 deg about the vertical axis of the skull) and keep it just
     outside the scalp."""
@@ -778,8 +814,8 @@ def fit_hat(hat, body, backwards):
 
 
 # --------------------------------------------------------------------------------------
-def build(name, base=False):
-    """base=True: the character before the likeness stage (no warp, no measured paint), saved to
+def build(name, base_only=False):
+    """base_only=True: the character before the likeness stage (no warp, no measured paint), saved to
     work/likeness/<name>_base.blend: 03b_likeness.py measures its face landmarks there."""
     from bl_ext.user_default.mpfb.services.humanservice import HumanService
     from bl_ext.user_default.mpfb.services.targetservice import TargetService
@@ -787,7 +823,7 @@ def build(name, base=False):
     spec = dict(SPECS[name])
     like_json = os.path.join(C.WORK, 'likeness', name + '.json')
     like_npz = os.path.join(C.WORK, 'likeness', name + '_warp.npz')
-    if base:
+    if base_only:
         like_json = like_npz = os.path.join(C.WORK, 'likeness', '_none_')
     if os.path.exists(like_json):
         over = C.load_json(like_json)
@@ -796,10 +832,12 @@ def build(name, base=False):
             if k in over:
                 spec[k] = over[k]
         spec['like'] = over
+        if spec.get('hair') and spec['paint'].get('hair_color'):      # the shell in the measured hair colour
+            spec['hair'] = (spec['hair'][0], dict(spec['hair'][1], recolor=tuple(spec['paint']['hair_color'])))
     t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     C.ensure_mpfb(); C.quiet_mpfb()
-    texdir = os.path.join(C.WORK, 'tex', name + ('_base' if base else ''))
+    texdir = os.path.join(C.WORK, 'tex', name + ('_base' if base_only else ''))
     os.makedirs(texdir, exist_ok=True)
 
     macro = TargetService.get_default_macro_info_dict()
@@ -842,6 +880,9 @@ def build(name, base=False):
     FaceService.load_targets(bm, load_microsoft_visemes=False, load_meta_visemes=False, load_arkit_faceunits=True)
     FaceService.interpolate_targets(bm)
     morph_src = {}   # role -> (coords after attitude, {morph: delta})
+    att = dict(ATTITUDE, **spec.get('attitude', {}))          # a character may hold its neutral face differently
+    morphs = {k: dict(v) for k, v in MORPHS.items()}
+    morphs['blinkL']['eyeWideLeft'] = -att['eyeWideLeft']; morphs['blinkR']['eyeWideRight'] = -att['eyeWideRight']
     face_roles = ['body', 'eyebrows', 'eyelashes', 'teeth', 'tongue']
     objs = {'body': bm}
     objs.update({r: parts[r][0] for r in parts})
@@ -868,12 +909,12 @@ def build(name, base=False):
                 if k in units:
                     out += w * units[k]
             return out
-        new_basis = basis + (combo(ATTITUDE) if role in face_roles else 0.0)
+        new_basis = basis + (combo(att) if role in face_roles else 0.0)
         activate(o)
         bpy.ops.object.shape_key_remove(all=True, apply_mix=False)
         set_coords(o, new_basis)
         if role in face_roles:
-            morph_src[role] = (new_basis.copy(), {mn: combo(rec) for mn, rec in MORPHS.items()})
+            morph_src[role] = (new_basis.copy(), {mn: combo(rec) for mn, rec in morphs.items()})
 
     # ---- landmarks (before helper geometry is removed)
     co_full = coords(bm)
@@ -901,42 +942,55 @@ def build(name, base=False):
     allz = np.concatenate([co_full[body_idx_arr][:, 2]] + [coords(o)[:, 2] for r, o in objs.items() if r != 'body'])
     s_final = spec['height'] / (co_full[body_idx_arr][:, 2].max() - allz.min())
     if os.path.exists(like_npz):
-        from scipy.interpolate import RBFInterpolator
-        W = np.load(like_npz)
+        import chapi_like as LK
+        W = LK.Warp.load(like_npz)
+        W.eye_scale = float((spec.get('like', {}).get('metric') or {}).get('eye_scale', 1.0))
         mid = (lm['eye_l'] + lm['eye_r']) / 2
-        rbf = RBFInterpolator(W['src'], W['disp'], kernel='linear', smoothing=float(W['smoothing']))
-        ctrl = KDTree(len(W['src']))
-        for i, p in enumerate(W['src']):
-            ctrl.insert(p, i)
-        ctrl.balance()
 
         def warp(co):
-            loc = (co - mid) * s_final
-            sel = np.nonzero((loc[:, 2] > -0.20) & (loc[:, 2] < 0.16))[0]
-            d = np.zeros_like(co)
-            if len(sel):
-                dd = rbf(loc[sel])
-                dist = np.array([ctrl.find(p)[2] for p in loc[sel]])
-                w = 1.0 - SK.sstep(dist, float(W['fade0']), float(W['fade1']))
-                d[sel] = dd * w[:, None] / s_final
-            return d
+            return W((np.asarray(co, float) - mid) * s_final) / s_final
+        lipv = co_full[group_indices(bm, 'lips')]
+        lip_mid = 0.5 * (lipv[:, 2].max() + lipv[:, 2].min())
+        d_up = warp(lipv[lipv[:, 2] > lip_mid]).mean(axis=0)       # teeth and tongue are rigid blocks that follow the lips
+        d_lo = warp(lipv[lipv[:, 2] <= lip_mid]).mean(axis=0)
         for role, o in objs.items():
             if role in ('top', 'bottom', 'shoes'):
                 continue
             co = coords(o)
             if role == 'eyes':
-                dl = warp(eye_c['Left'][None])[0]; dr = warp(eye_c['Right'][None])[0]
-                co[co[:, 0] > 0] += dl; co[co[:, 0] <= 0] += dr
-                eye_c['Left'] = eye_c['Left'] + dl; eye_c['Right'] = eye_c['Right'] + dr
+                for k in range(len(W.eyes)):
+                    key = 'Left' if W.eyes[k][0] > 0 else 'Right'
+                    d = W.eye_d[k] / s_final
+                    sel = (co[:, 0] > 0) if key == 'Left' else (co[:, 0] <= 0)
+                    co[sel] = eye_c[key] + (co[sel] - eye_c[key]) * W.eye_scale + d
+                    eye_c[key] = eye_c[key] + d
+            elif role in ('teeth', 'tongue'):
+                dsp = np.tile(d_lo, (len(co), 1))
+                if role == 'teeth':
+                    fixed = np.linalg.norm(morph_src['teeth'][1]['mouthWide'], axis=1) < 1e-4       # the upper row
+                    dsp[fixed] = d_up
+                co = co + dsp
+                morph_src[role] = (morph_src[role][0] + dsp, morph_src[role][1])
             else:
                 dsp = warp(co)
-                co = co + dsp
                 if role in morph_src:
-                    morph_src[role] = (morph_src[role][0] + dsp, morph_src[role][1])
+                    # a morph target is a shape of the warped face: its deltas go through the same field
+                    b0, dl = morph_src[role]
+                    w0 = warp(b0)
+                    nd = {}
+                    for mn, d in dl.items():
+                        idx = np.nonzero(np.abs(d).max(axis=1) > 1e-7)[0]
+                        d2 = d.copy()
+                        if len(idx):
+                            d2[idx] = d[idx] + warp(b0[idx] + d[idx]) - w0[idx]
+                        nd[mn] = d2
+                    morph_src[role] = (b0 + w0, nd)
+                co = co + dsp
             set_coords(o, co)
         lm['eye_l'], lm['eye_r'] = eye_c['Left'].copy(), eye_c['Right'].copy()
+        eye_rad *= W.eye_scale
         co_full = coords(bm)
-        log('  likeness warp applied (%d control points)' % len(W['src']))
+        log('  likeness warp applied (%d control points, eye size x%.3f)' % (len(W.src), W.eye_scale))
     lips = group_indices(bm, 'lips')
 
     # ---- skin texture: tone, variation, painted hair / stubble, inner mouth, roughness
@@ -981,9 +1035,27 @@ def build(name, base=False):
     bx0, bx1 = float(np.percentile(ebc[:, 0], 3)), float(np.percentile(ebc[:, 0], 97))
     info['brow'] = dict(x0=bx0, x1=bx1, poly=[float(v) for v in np.polyfit(ebc[:, 0], ebc[:, 2], 2)],
                         ypoly=[float(v) for v in np.polyfit(ebc[:, 0], ebc[:, 1], 2)])
-    if spec.get('like', {}).get('moles'):         # measured as (x / eye distance, drop below the eyes / eye-to-mouth distance)
-        ipd = 2 * info['eye'][0]; em = info['eye'][2] - 0.5 * (info['lip_top'] + info['lip_bot'])
-        spec['paint'] = dict(spec['paint'], moles=[(mx * ipd, info['eye'][2] - mz * em, 0.0017 / max(s_final, 1e-6)) for mx, mz in spec['like']['moles']])
+    met = spec.get('like', {}).get('metric') or {}
+    if met:       # measured in head-local metres (origin between the eye centres) -> the space the painter works in
+        sc = 1.0 / s_final; ex, ez = float(eye_mid[0]), float(eye_mid[2])
+        pt = dict(spec['paint'])
+        if met.get('hairline'):
+            pt['hairline_line'] = [(a * sc, ez + b * sc) for a, b in met['hairline']]
+        if met.get('brow'):
+            b = met['brow']
+            pt['brows'] = dict(pt.get('brows') or {}, line=dict(x0=b['x0'] * sc, x1=b['x1'] * sc, pts=[(a * sc, ez + h * sc, t * sc) for a, h, t in b['pts']]))
+        if met.get('moles'):
+            pt['moles'] = [(ex + mx * sc, ez - mz * sc, r * sc) for mx, mz, r in met['moles']]
+        if met.get('beard_top'):
+            # the measured points are where the beard reaches half density; toward the nose it ends under the nostrils,
+            # toward the ears it climbs to the sideburns (not visible in the near-frontal reference: assumed)
+            bt = sorted(met['beard_top'])
+            line = [(0.0, info['lip_top'] + 0.014), (max(info['lip_w'] * 0.8, 0.012), info['lip_top'] + 0.014)]
+            line += [(a * sc, ez - b * sc + 0.016) for a, b in bt]
+            xl = bt[-1][0] * sc
+            line += [(xl + 0.014, ez - 0.044 * sc), (xl + 0.024, ez - 0.016 * sc), (xl + 0.032, ez + 0.012 * sc)]
+            pt['stubble_line'] = [q for i, q in enumerate(line) if i == 0 or q[0] > line[i - 1][0]]
+        spec['paint'] = pt
     skin_rgb, rough = SK.paint_skin(skin[..., :3], PM[..., :3], cov, PM[..., 3:7], info, spec)
     if spec['paint'].get('brows'):                # painted brows: the eyebrow cards are not used
         bpy.data.objects.remove(parts.pop('eyebrows')[0], do_unlink=True)
@@ -1003,6 +1075,8 @@ def build(name, base=False):
     bm.name = 'body'
 
     # ---- per-part geometry fixes
+    if 'hair' in parts and spec['paint'].get('hairline_line'):
+        trim_hair(parts['hair'][0], bm, spec['paint']['hairline_line'], eye_mid, spec.get('hair_lift', 0.0) / s_final)
     for role, (o, opts) in parts.items():
         for m in [m for m in o.modifiers if m.type not in ('ARMATURE',)]:
             o.modifiers.remove(m)
@@ -1227,7 +1301,7 @@ def build(name, base=False):
     hmax = max(coords(o)[:, 2].max() for o in (bm, head))
     log(name, 'total tris', total, 'height %.3f' % hmax, 'materials', len(set(sl.material.name for o in meshes for sl in o.material_slots)))
 
-    if base:
+    if base_only:
         os.makedirs(os.path.join(C.WORK, 'likeness'), exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(C.WORK, 'likeness', name + '_base.blend'))
         log(name, 'base done in %.1fs' % (time.time() - t0))
@@ -1332,7 +1406,7 @@ def main():
     D = C.ensure_mpfb()
     MPFB_DATA = os.path.join(bpy.utils.user_resource('EXTENSIONS'), 'user_default', 'mpfb', 'data')
     for n in names:
-        build(n, base='--base' in sys.argv)
+        build(n, base_only='--base' in sys.argv)
 
 
 if __name__ == '__main__':

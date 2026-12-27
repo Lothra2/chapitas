@@ -245,6 +245,36 @@ body {
   justify-content: space-between;
   text-align: left;
 }
+.menu .logo b {
+  font-size: calc(var(--u) * 15.5);
+}
+.tableta .menu {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+  background: linear-gradient(180deg, rgba(20, 16, 12, 0.5) 0%, rgba(20, 16, 12, 0.12) 40%, rgba(20, 16, 12, 0.62) 100%);
+}
+.tableta .menu .logo {
+  margin-top: calc(var(--u) * 5);
+}
+.tableta .menu .logo b {
+  font-size: calc(var(--u) * 21);
+}
+.tableta .menu .lado {
+  align-self: end;
+  margin-bottom: calc(var(--u) * 4);
+}
+.tableta .plan {
+  grid-template-columns: 1fr calc(var(--u) * 46) calc(var(--u) * 43);
+}
+.tableta .plan .lista {
+  max-height: calc(var(--u) * 80);
+}
+.tableta .plan .lista .carta {
+  min-height: calc(var(--u) * 18);
+}
+.tableta .brazo .opcion {
+  font-size: calc(var(--u) * 2.2);
+}
 .menu .pie {
   position: absolute;
   left: calc(var(--u) * 9 + var(--sl));
@@ -279,6 +309,9 @@ body {
   box-shadow: 0 calc(var(--u) * 1.6) 0 var(--tinta);
   padding: calc(var(--u) * 4) calc(var(--u) * 5);
 }
+.papel.ancho {
+  width: min(100%, calc(var(--u) * 206));
+}
 .papel h2 {
   margin: 0 0 calc(var(--u) * 2.5);
   font-family: 'Bowlby One', Impact, sans-serif;
@@ -309,8 +342,44 @@ body {
 .pie-hoja {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: calc(var(--u) * 2);
-  margin-top: calc(var(--u) * 4);
+  /* Si la hoja no cabe completa, los botones se quedan a la vista. */
+  position: sticky;
+  bottom: calc(var(--u) * -4);
+  z-index: 1;
+  margin: calc(var(--u) * 1.5) 0 calc(var(--u) * -4);
+  padding: calc(var(--u) * 2.5) 0 calc(var(--u) * 4.4);
+  background: var(--tiza);
+}
+.renglon {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 40) 1fr;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  margin-bottom: calc(var(--u) * 1.6);
+}
+.renglon h3 {
+  margin: 0;
+  opacity: 1;
+  font-size: calc(var(--u) * 4);
+}
+.renglon h3 small {
+  display: block;
+  font-size: calc(var(--u) * 2.8);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.7;
+}
+.renglon .opcion {
+  min-width: 0;
+  min-height: calc(var(--u) * 9.6);
+  padding: 0 calc(var(--u) * 1);
+}
+.gpu {
+  opacity: 0.6;
+  font-size: calc(var(--u) * 2.8);
 }
 .opcion {
   pointer-events: auto;
@@ -363,6 +432,45 @@ body {
   font-size: calc(var(--u) * 4.2);
   text-transform: uppercase;
   margin-bottom: calc(var(--u) * 1);
+}
+
+/* ------------------------------------------------------- sala en linea */
+.codigo {
+  font-size: calc(var(--u) * 8);
+  letter-spacing: 0.2em;
+  line-height: 1.2;
+}
+.teclas {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: calc(var(--u) * 1.2);
+}
+.teclas .opcion {
+  min-width: 0;
+  padding: 0;
+}
+.salas:not(:empty) {
+  margin-bottom: calc(var(--u) * 1.5);
+}
+.salas .opcion {
+  background: var(--mango);
+}
+.sala-abierta {
+  text-align: center;
+  padding: calc(var(--u) * 4) 0;
+}
+.sala-abierta .codigo {
+  font-size: calc(var(--u) * 17);
+  padding-left: 0.2em; /* compensa el espacio de la ultima letra */
+}
+.papel .estado {
+  margin-top: calc(var(--u) * 2);
+  min-height: 1.3em;
+  font-weight: 700;
+}
+.papel .gente {
+  margin-top: calc(var(--u) * 3);
+  opacity: 0.75;
 }
 
 /* ----------------------------------------------------------------- HUD */
@@ -993,17 +1101,42 @@ body {
 /* ------------------------------------------------------- planificador */
 .plan {
   display: grid;
-  grid-template-columns: 1.25fr 0.75fr;
-  gap: calc(var(--u) * 4);
+  grid-template-columns: 1fr calc(var(--u) * 56) calc(var(--u) * 47);
+  gap: calc(var(--u) * 3);
 }
 .plan .lista {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
+  align-content: start;
   gap: calc(var(--u) * 1.2);
-  max-height: calc(var(--u) * 46);
+  max-height: calc(var(--u) * 62);
   overflow-y: auto;
   touch-action: pan-y;
   padding-right: calc(var(--u) * 1);
+}
+.brazo {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1.6);
+}
+.brazo .fila {
+  flex-wrap: nowrap;
+  gap: calc(var(--u) * 1);
+}
+.brazo .opcion {
+  min-width: 0;
+  padding: 0;
+  font-size: calc(var(--u) * 2.5);
+  line-height: 1.1;
+}
+.brazo .btn small {
+  margin-left: 0.4em;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 600;
+  text-transform: none;
+}
+.brazo .btn:last-child {
+  margin-top: auto;
 }
 .plan .lista .carta {
   width: auto;
@@ -1062,8 +1195,8 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--u) * 1);
-  min-height: calc(var(--u) * 7);
-  margin-top: calc(var(--u) * 1.5);
+  align-content: start;
+  flex: 1;
 }
 .cola span {
   padding: calc(var(--u) * 0.6) calc(var(--u) * 1.8);

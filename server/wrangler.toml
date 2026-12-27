@@ -1,0 +1,19 @@
+# Despliegue publico (juego + relevo). Se compila con la direccion del relevo:
+#   VITE_RELEVO=wss://<tu-dominio> npm run build
+#   npx wrangler deploy -c server/wrangler.toml
+name = "chapitas"
+main = "relevo.js"
+compatibility_date = "2026-01-15"
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+run_worker_first = ["/sala/*"]
+
+[[durable_objects.bindings]]
+name = "SALA"
+class_name = "Sala"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Sala"]

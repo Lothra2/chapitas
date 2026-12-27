@@ -82,6 +82,8 @@ export class UI {
     vp.onResize((s) => {
       const u = Math.min(s.h / 100, s.w / 178);
       vp.root.style.setProperty('--u', u.toFixed(3) + 'px');
+      // Las tabletas son mas altas: hay sitio de sobra arriba y menos a los lados.
+      vp.root.classList.toggle('tableta', s.w / s.h < 1.6);
     });
     root.addEventListener(
       'pointerdown',
@@ -144,7 +146,7 @@ export class UI {
           h(
             'div',
             { class: 'logo' },
-            h('b', { style: { fontSize: 'calc(var(--u) * 15.5)' } }, 'Chapitas'),
+            h('b', null, 'Chapitas'),
             h('span', null, 'béisbol de calle, Caracas 2000 y pico'),
             h('div', { class: 'tapa', html: capSvg('#d8432b', '#232018', '<circle cx="32" cy="32" r="15" fill="none" stroke="#f4efe4" stroke-width="3"/>') }),
           ),
@@ -264,7 +266,7 @@ export class UI {
           null,
           h('b', null, 'Pitchear'),
           h('p', null, 'Escoge la carta del pitcheo. Arrastra el dedo para mover la mira sobre la boca de la gavera.'),
-          h('p', null, 'Hala el botón LANZA hacia abajo para tomar impulso y suéltalo. Mientras más halas, más duro va y más se te escapa. Suelta derecho y cuando el aro cierre.'),
+          h('p', null, 'Hala el botón LANZA hacia abajo y suéltalo cuando el aro cierre. Mientras más halas, más duro va y más se te escapa.'),
         ),
         h(
           'div',
@@ -284,22 +286,22 @@ export class UI {
           'div',
           null,
           h('b', null, 'Cosas de la calle'),
-          h('p', null, 'Si te la atrapan de aire es out. Un rolin recogido rápido también. Si se embarca en un techo es out.'),
-          h('p', null, 'Pegarle al carro es doble y suena la alarma. Pegarle a los zapatos del cable es jonrón. Las chapas de poder se ganan jugando bien y pagan los pitcheos especiales.'),
+          h('p', null, 'Atrapada de aire es out. Un rolin recogido rápido también, y si se embarca en un techo.'),
+          h('p', null, 'Pegarle al carro es doble. A los zapatos del cable, jonrón. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
         ),
       ),
       h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Dale'), onClose)),
-    );
+    ).classList.add('ancho');
   }
 
   settings(s: Settings, onChange: (s: Settings) => void, onClose: () => void, gpu: string): void {
     const cfg = { ...s };
     const push = () => onChange({ ...cfg });
+    const renglon = (label: string, sub: string, opts: HTMLElement) => h('div', { class: 'renglon' }, h('h3', null, label, sub ? h('small', null, sub) : null), opts);
     const vol = (label: string, key: 'music' | 'sfx' | 'voices') =>
-      h(
-        'div',
-        null,
-        h('h3', null, label),
+      renglon(
+        label,
+        '',
         this.choice(
           [
             { v: 0, label: 'No' },
@@ -314,49 +316,70 @@ export class UI {
           },
         ),
       );
-    this.sheet(
+    const paper = this.sheet(
       h('h2', null, 'Ajustes'),
+      vol('Música', 'music'),
+      vol('Efectos', 'sfx'),
+      vol('Gritos', 'voices'),
+      renglon(
+        'Pista',
+        'por dónde viene la chapa',
+        this.choice(
+          [
+            { v: true, label: 'Sí' },
+            { v: false, label: 'No' },
+          ],
+          cfg.rastro,
+          (v) => {
+            cfg.rastro = v as boolean;
+            push();
+          },
+        ),
+      ),
+      renglon(
+        'Imagen',
+        'cambia al volver a entrar',
+        this.choice(
+          [
+            { v: 'auto', label: 'Auto' },
+            { v: 'bajo', label: 'Bajo' },
+            { v: 'medio', label: 'Medio' },
+            { v: 'alto', label: 'Alto' },
+            { v: 'ultra', label: 'Ultra' },
+          ] as { v: Tier | 'auto'; label: string }[],
+          cfg.tier,
+          (v) => {
+            cfg.tier = v as Tier | 'auto';
+            push();
+          },
+        ),
+      ),
+      h(
+        'div',
+        { class: 'pie-hoja' },
+        tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Créditos'), () => this.creditos(() => this.settings(cfg, onChange, onClose, gpu))),
+        h('span', { class: 'gpu' }, gpu),
+        tap(h('div', { class: 'btn', role: 'button' }, 'Listo'), onClose),
+      ),
+    );
+    paper.classList.add('ancho');
+  }
+
+  creditos(onClose: () => void): void {
+    const linea = (t: string, x: string) => h('div', null, h('b', null, t), h('p', null, x));
+    this.sheet(
+      h('h2', null, 'Créditos'),
       h(
         'div',
         { class: 'pasos' },
-        vol('Música', 'music'),
-        vol('Efectos', 'sfx'),
-        vol('Gritos', 'voices'),
-        h(
-          'div',
-          null,
-          h('h3', null, 'Pista de por dónde viene'),
-          this.choice(
-            [
-              { v: true, label: 'Sí' },
-              { v: false, label: 'No' },
-            ],
-            cfg.rastro,
-            (v) => {
-              cfg.rastro = v as boolean;
-              push();
-            },
-          ),
-        ),
+        linea('Movimiento', 'El bateo y el pitcheo salen de capturas de peloteros de verdad. Material adaptado de The OpenBiomechanics Project, Driveline Baseball Research and Development y Kyle Boddy, openbiomechanics.org. Licencia CC BY-NC-SA 4.0, uso no comercial.'),
+        linea('Personajes', 'Hechos con MakeHuman y MPFB (CC0). Ropa de MindFront, Elvaerwyn y punkduck (CC BY 4.0 y CC BY 3.0) con los colores cambiados. Pelo y piel de Toigo y culturalibre (CC0).'),
+        linea('La calle', 'Modelada por código. Texturas, cielo y corotos de Poly Haven (CC0). Motor three.js (MIT). Letras Bowlby One, Caveat Brush y Barlow Condensed.'),
+        linea('Sonido', 'Música, efectos y ambiente hechos por código para este juego. Voces generadas con Fish Audio.'),
       ),
-      h('h3', null, 'Calidad de imagen (se aplica al volver a entrar)'),
-      this.choice(
-        [
-          { v: 'auto', label: 'Auto' },
-          { v: 'bajo', label: 'Bajo' },
-          { v: 'medio', label: 'Medio' },
-          { v: 'alto', label: 'Alto' },
-          { v: 'ultra', label: 'Ultra' },
-        ] as { v: Tier | 'auto'; label: string }[],
-        cfg.tier,
-        (v) => {
-          cfg.tier = v as Tier | 'auto';
-          push();
-        },
-      ),
-      h('p', { style: { opacity: '0.6', marginTop: 'calc(var(--u) * 2)', fontSize: 'calc(var(--u) * 2.8)' } }, gpu),
-      h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Listo'), onClose)),
-    );
+      h('p', { class: 'estado' }, 'Las cervezas, los negocios y los personajes son inventados. La gavera no.'),
+      h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Volver'), onClose)),
+    ).classList.add('ancho');
   }
 
   pause(hd: { onResume: () => void; onRestart: () => void; onExit: () => void; onSettings: () => void; onHow: () => void }): void {
@@ -416,48 +439,66 @@ export class UI {
     code: string;
     status: string;
     canHost: boolean;
+    onTwo: () => void;
     onHost: () => void;
     onJoin: (code: string) => void;
     onBack: () => void;
     note: string;
-  }): void {
+  }): { salas(codes: string[], gente: number): void } {
     let typed = '';
-    const shown = h('div', { class: 'rotulo', style: { fontSize: 'calc(var(--u) * 9)', letterSpacing: '0.2em', minHeight: 'calc(var(--u) * 10)' } }, o.code || '····');
-    const keys = h('div', { class: 'fila', style: { maxWidth: 'calc(var(--u) * 80)' } });
+    const shown = h('div', { class: 'rotulo codigo' }, o.code || '····');
+    const keys = h('div', { class: 'teclas' });
     for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '←']) {
       keys.append(
-        tap(h('div', { class: 'opcion', role: 'button', style: { flex: '0 0 calc(var(--u) * 12)', minWidth: '0' } }, k), () => {
+        tap(h('div', { class: 'opcion', role: 'button', 'aria-label': k === '←' ? 'Borrar' : k }, k), () => {
           if (k === '←') typed = typed.slice(0, -1);
           else if (typed.length < 4) typed += k;
           shown.textContent = (typed + '····').slice(0, 4);
+          if (typed.length === 4) o.onJoin(typed);
         }),
       );
     }
+    const lista = h('div', { class: 'fila salas' });
+    const gente = h('p', { class: 'gente' });
+    const espera = !!o.code;
     this.sheet(
       h('h2', null, 'En línea'),
       h('p', null, o.note),
+      espera
+        ? h('div', { class: 'sala-abierta' }, shown, h('p', null, o.status))
+        : o.canHost
+          ? h(
+              'div',
+              { class: 'pasos' },
+              h(
+                'div',
+                null,
+                h('b', null, 'Abrir una sala'),
+                h('p', null, 'Te sale un código de 4 números. Pásaselo a tu pana.'),
+                tap(h('div', { class: 'btn chico', role: 'button' }, 'Abrir sala'), o.onHost),
+                gente,
+              ),
+              h('div', null, h('b', null, 'Entrar'), lista, shown, keys),
+            )
+          : null,
+      espera ? null : h('p', { class: 'estado' }, o.status),
       h(
         'div',
-        { class: 'pasos' },
-        h(
-          'div',
-          null,
-          h('b', null, 'Abrir una sala'),
-          h('p', null, 'Te sale un código de 4 números. Pásaselo a tu pana.'),
-          tap(h('div', { class: 'btn chico' + (o.canHost ? '' : ' hidden'), role: 'button' }, 'Abrir sala'), o.onHost),
-        ),
-        h(
-          'div',
-          null,
-          h('b', null, 'Entrar con código'),
-          shown,
-          keys,
-          tap(h('div', { class: 'btn chico azul', role: 'button', style: { marginTop: 'calc(var(--u) * 2)' } }, 'Entrar'), () => o.onJoin(typed)),
-        ),
+        { class: 'pie-hoja' },
+        tap(h('div', { class: 'btn sec chico', role: 'button' }, espera ? 'Cancelar' : 'Volver'), o.onBack),
+        espera || o.canHost ? h('span') : tap(h('div', { class: 'btn chico', role: 'button' }, 'Dos en un teléfono'), o.onTwo),
       ),
-      h('p', { style: { marginTop: 'calc(var(--u) * 2)', fontWeight: '700' } }, o.status),
-      h('div', { class: 'pie-hoja' }, tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Volver'), o.onBack), h('span')),
     );
+    let antes = '';
+    return {
+      salas: (codes, n) => {
+        gente.textContent = n > 0 ? `Hay ${n} ${n === 1 ? 'persona' : 'personas'} más con el juego abierto.` : '';
+        const clave = codes.join();
+        if (clave === antes) return;
+        antes = clave;
+        lista.replaceChildren(...codes.map((c) => tap(h('div', { class: 'opcion', role: 'button' }, 'Sala ' + c), () => o.onJoin(c))));
+      },
+    };
   }
 
   // ------------------------------------------------------------------ HUD
@@ -821,7 +862,7 @@ export class UI {
       if (e.buttons || e.pointerType !== 'mouse') point(e);
     });
     const queue = h('div', { class: 'cola' });
-    const count = h('span', null, '');
+    const count = h('small', null, `hasta ${o.max}`);
     const done = tap(h('div', { class: 'btn', role: 'button' }, 'Listo, pásalo'), () => {
       if (plan.length === 0) add();
       o.onDone(plan);
@@ -841,12 +882,11 @@ export class UI {
       h(
         'div',
         { class: 'plan' },
-        h('div', null, list, queue),
+        list,
+        mouth,
         h(
           'div',
-          null,
-          mouth,
-          h('h3', null, 'Brazo'),
+          { class: 'brazo' },
           this.choice(
             [
               { v: 0.35, label: 'Suave' },
@@ -856,10 +896,12 @@ export class UI {
             effort,
             (x) => (effort = x as number),
           ),
+          tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Agregar ', count), add),
+          queue,
+          done,
         ),
       ),
-      h('div', { class: 'pie-hoja' }, h('div', { class: 'fila', style: { alignItems: 'center' } }, tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Agregar'), add), count), done),
-    );
+    ).classList.add('ancho');
     refresh();
   }
 }

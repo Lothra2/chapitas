@@ -78,12 +78,12 @@ export class Air {
     // Los coeficientes reales de Rayleigh, multiplicados: la calle mide 60 m y
     // no 60 km. Lo que importa es la proporcion entre canales.
     this.betaR = uniform(new THREE.Vector3(5.8e-6, 13.5e-6, 33.1e-6).multiplyScalar(11));
-    this.betaM = uniform(0.00085);
+    this.betaM = uniform(0.0007);
     this.hM = uniform(42);
     this.g = uniform(0.74);
     this.nearLit = uniform(0.45);
     this.marched = uniform(0);
-    this.shafts = uniform(1);
+    this.shafts = uniform(0.6);
   }
 
   /** Funcion de fase de Mie, aproximada por Henyey y Greenstein. */
@@ -232,11 +232,13 @@ export interface LensUniforms {
   focus: Node;
   range: Node;
   bokeh: Node;
+  /** Que parte del desenfoque le toca a lo que esta detras del foco. */
+  far: Node;
 }
 
 /** Cuanto se desenfoca un punto segun su distancia, 0..1. */
 export function cocAt(dist: Node, u: LensUniforms): Node {
-  return abs(dist.sub(u.focus)).div(max(u.range, 0.05)).clamp(0, 1);
+  return abs(dist.sub(u.focus)).div(max(u.range, 0.05)).clamp(0, 1).mul(select(dist.greaterThan(u.focus), u.far, float(1)));
 }
 
 /**

@@ -2,9 +2,10 @@
 // que por la red solo viajan decisiones: que se lanzo, cuando se le hizo swing
 // y como termino. El resultado de quien batea manda.
 //
-// Hay dos transportes con la misma forma:
-//  - Canal: dos pestanas del mismo navegador. Sirve para probar.
+// Hay tres transportes con la misma forma:
+//  - Sala: el cuarto que ofrece la propia pagina publicada (ver sala.ts).
 //  - Socket: un relevo que solo reenvia mensajes entre los dos de una sala.
+//  - Canal: dos pestanas del mismo navegador. Sirve para probar.
 
 import type { PitchCall } from '../sim/pitches';
 import type { SwingInput } from '../sim/swing';
@@ -13,9 +14,15 @@ import type { Innings } from '../sim/rules';
 import type { Settings } from '../core/settings';
 import type { UI } from '../ui/ui';
 import { urlFlags } from '../core/settings';
+import { limpia } from './limpieza';
+import { Lobby, SalaTransport, buscarLobby, cuantosHay, hayPagina, salasAbiertas } from './sala';
 
 export interface NetMsg {
-  t: 'hola' | 'dale' | 'pitch' | 'swing' | 'result' | 'bye' | 'lleno' | 'ping';
+  /**
+   * hola y dale: se conocen y arrancan. listo: quien batea ya puede recibir.
+   * va: le llego el pitcheo, con eso se mide cuanto tarda la senal.
+   */
+  t: 'hola' | 'dale' | 'listo' | 'pitch' | 'va' | 'swing' | 'result' | 'bye' | 'lleno' | 'ping';
   n?: number;
   call?: PitchCall;
   clipAt?: number;
@@ -88,9 +95,10 @@ class ChannelTransport implements Transport {
   constructor(code: string) {
     this.ch = new BroadcastChannel('chapitas-' + code);
     this.ch.onmessage = (e) => {
-      const d = e.data as { id: string; m: NetMsg };
+      const d = e.data as { id: string; m: unknown };
       if (!d || d.id === this.id) return;
-      this.onMessage?.(d.m);
+      const m = limpia(d.m);
+      if (m) this.onMessage?.(m);
     };
     setTimeout(() => this.onOpen?.(), 0);
   }
@@ -117,11 +125,13 @@ class SocketTransport implements Transport {
       this.onOpen?.();
     };
     this.ws.onmessage = (e) => {
+      let m: NetMsg | null = null;
       try {
-        this.onMessage?.(JSON.parse(String(e.data)) as NetMsg);
+        m = limpia(JSON.parse(String(e.data)));
       } catch {
         /* basura: se ignora */
       }
+      if (m) this.onMessage?.(m);
     };
     this.ws.onclose = () => this.onClose?.();
     this.ws.onerror = () => this.onClose?.();
@@ -148,57 +158,94 @@ function relayUrl(): string {
   return (import.meta.env.VITE_RELEVO as string | undefined) ?? '';
 }
 
-function makeTransport(code: string): Transport | null {
-  const url = relayUrl();
-  try {
-    if (url === 'canal') return new ChannelTransport(code);
-    if (url) return new SocketTransport(url, code);
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 interface LobbyCb {
   onStart: (net: NetSession, seed: number, localHome: boolean, cfg: { innings: Innings; foulPoncha: boolean }) => void;
   onBack: () => void;
+  onTwo: () => void;
 }
 
+const SIN_LINEA =
+  'Para jugar en línea, cada quien abre el enlace del juego con su cuenta de Claude. Aquí no hay conexión ahora mismo. Mientras tanto pueden jugar los dos en un mismo teléfono.';
+
 export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
-  const available = relayUrl() !== '';
+  const url = relayUrl();
+  let lobby: Lobby | null = null;
   let tr: Transport | null = null;
   let code = '';
-  let status = available ? '' : 'Esta copia del juego todavía no tiene servidor en línea. Mientras tanto pueden jugar los dos en un mismo teléfono.';
+  let status = '';
   let seed = 0;
+  let abierto = true;
+  let offPeers: (() => void) | null = null;
+  let vista: ReturnType<UI['lobby']> | null = null;
+
+  const available = () => url !== '' || lobby !== null;
+
+  function makeTransport(c: string): Transport | null {
+    try {
+      if (url === 'canal') return new ChannelTransport(c);
+      if (url) return new SocketTransport(url, c);
+      if (lobby) return new SalaTransport(lobby, c);
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  /** Avisa a los demas que hay una sala esperando, para entrar con un toque. */
+  const anuncia = (c: string | null) => void lobby?.presence({ sala: c }).catch(() => {});
 
   const stop = () => {
+    anuncia(null);
     if (tr) {
       tr.onClose = null;
       tr.close();
     }
     tr = null;
   };
-  const show = () =>
-    ui.lobby({
+
+  const cierra = () => {
+    abierto = false;
+    offPeers?.();
+    offPeers = null;
+  };
+
+  const show = () => {
+    if (!abierto) return;
+    vista = ui.lobby({
       code,
       status,
-      canHost: available && !code,
-      note: 'Cada quien en su teléfono. Uno abre la sala y el otro entra con el código.',
+      canHost: available() && !code,
+      note: 'Cada quien en su teléfono. Uno abre la sala y el otro entra.',
       onHost: host,
       onJoin: join,
+      onTwo: () => {
+        cierra();
+        cb.onTwo();
+      },
       onBack: () => {
         stop();
+        cierra();
         cb.onBack();
       },
     });
+    salas();
+  };
+
+  const salas = () => {
+    if (!lobby || !vista) return;
+    vista.salas(code ? [] : salasAbiertas(lobby), cuantosHay(lobby));
+  };
 
   function begin(localHome: boolean, cfg: { innings: Innings; foulPoncha: boolean }): void {
     const net = new NetSession(tr!);
     tr = null;
+    anuncia(null);
+    cierra();
     cb.onStart(net, seed, localHome, cfg);
   }
 
   function host(): void {
+    if (!available()) return;
     stop();
     const r = new Uint32Array(2);
     crypto.getRandomValues(r);
@@ -210,7 +257,8 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
       status = 'No se pudo abrir la sala.';
       return show();
     }
-    status = 'Sala abierta. Esperando a tu pana con el código ' + code + '.';
+    status = 'Sala abierta. Esperando a tu pana.';
+    tr.onOpen = () => anuncia(code);
     tr.onMessage = (m) => {
       if (m.t !== 'hola') return;
       if (m.v !== PROTOCOL) {
@@ -222,8 +270,9 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
       begin(true, cfg);
     };
     tr.onClose = () => {
+      anuncia(null);
       code = '';
-      status = 'Se cerró la conexión con el servidor.';
+      status = 'Se cerró la conexión.';
       tr = null;
       show();
     };
@@ -231,8 +280,8 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
   }
 
   function join(typed: string): void {
-    if (!available) return;
-    if (typed.length !== 4) {
+    if (!available()) return;
+    if (!/^\d{4}$/.test(typed)) {
       status = 'El código es de 4 números.';
       return show();
     }
@@ -246,18 +295,18 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
     }
     status = 'Entrando a la sala ' + code + '.';
     const knock = window.setTimeout(() => {
+      stop();
       code = '';
       status = 'Nadie contestó en esa sala. Revisa el código.';
-      stop();
       show();
-    }, 8000);
+    }, 9000);
     tr.onOpen = () => tr?.send({ t: 'hola', v: PROTOCOL });
     tr.onMessage = (m) => {
       if (m.t === 'lleno') {
         clearTimeout(knock);
+        stop();
         code = '';
         status = 'Esa sala ya está llena.';
-        stop();
         return show();
       }
       if (m.t !== 'dale') return;
@@ -268,12 +317,38 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
     tr.onClose = () => {
       clearTimeout(knock);
       code = '';
-      status = 'No se pudo conectar con el servidor.';
+      status = 'No se pudo conectar.';
       tr = null;
       show();
     };
     show();
   }
 
+  if (!url) {
+    if (hayPagina()) {
+      status = 'Buscando la conexión.';
+      const tarde = window.setTimeout(() => {
+        if (lobby || !abierto) return;
+        status = SIN_LINEA;
+        show();
+      }, 9000);
+      void buscarLobby().then((l) => {
+        clearTimeout(tarde);
+        if (!abierto) return;
+        lobby = l;
+        status = l ? '' : SIN_LINEA;
+        offPeers =
+          l?.onPeers(salas, () => {
+            // La pagina ya no puede conectar a este jugador.
+            lobby = null;
+            if (tr) return;
+            code = '';
+            status = SIN_LINEA;
+            show();
+          }) ?? null;
+        show();
+      });
+    } else status = SIN_LINEA;
+  }
   show();
 }

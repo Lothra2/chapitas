@@ -88,14 +88,17 @@ def pick_frames(T, meta, n=12):
     return sorted(idx)
 
 
-def cmd_compare(names):
+def cmd_compare(names, char='chamo'):
     from PIL import Image
     for name in names:
         clip, meta = load_clip(name)
         if 'cam_pos' not in clip.files:
             log('no camera for', name)
             continue
-        rig = open_char('chamo')
+        rig = open_char(char)
+        ls = 1.0
+        if char != 'chamo':
+            ls = C.load_json(os.path.join(C.WORK, 'chars', char + '_skeleton.json'))['hips_height'] / C.load_json(os.path.join(C.WORK, 'chars', 'chamo_skeleton.json'))['hips_height']
         sc = RR.setup_scene(res=(405, 720), samples=12)
         T = clip['quats'].shape[0]
         vid = meta['source_id']
@@ -104,7 +107,7 @@ def cmd_compare(names):
         tiles, labels = [], []
         tmp = os.path.join(C.WORK, 'tmp_render.jpg')
         for fi in frames:
-            apply_pose(rig, clip, fi)
+            apply_pose(rig, clip, fi, ls)
             set_camera_from_char(sc.camera, clip['cam_pos'], clip['cam_R'], float(clip['focal']), 1920)
             RR.render(tmp)
             r = Image.open(tmp).convert('RGB')
@@ -114,7 +117,7 @@ def cmd_compare(names):
             tiles.append(both)
             ev = [k for k, v in (meta.get('events') or {}).items() if k.startswith('t_') and isinstance(v, (int, float)) and int(round(v * meta['fps'])) == fi]
             labels.append('%s f%d (src %.1f) %s' % (name, fi, sf, ' '.join(ev)))
-        out = os.path.join(C.PREVIEWS, 'compare_%s.jpg' % name)
+        out = os.path.join(C.PREVIEWS, 'compare_%s%s.jpg' % (name, '' if char == 'chamo' else '_' + char))
         tile(tiles, 4, labels).save(out, quality=85)
         log('wrote', out)
 
@@ -230,7 +233,7 @@ def cmd_chars(names):
     for name in names:
         rig = open_char(name)
         sk = C.load_json(os.path.join(C.WORK, 'chars', name + '_skeleton.json'))
-        rk = C.load_json(os.path.join(C.WORK, 'chars', 'rick_skeleton.json'))
+        rk = C.load_json(os.path.join(C.WORK, 'chars', 'chamo_skeleton.json'))
         ls = sk['hips_height'] / rk['hips_height']
         sc = RR.setup_scene(res=(300, 500), samples=14)
         poses = [('rest', None, 0)]
@@ -374,8 +377,9 @@ def main():
     cmd = args[0] if args else 'validate'
     rest = args[1:]
     all_clips = [os.path.splitext(os.path.basename(f))[0] for f in sorted(glob.glob(os.path.join(C.WORK, 'clips', '[!_]*.npz')))]
+    char = ([a[7:] for a in sys.argv if a.startswith('--char=')] or ['chamo'])[0]
     if cmd == 'compare':
-        cmd_compare(rest or all_clips)
+        cmd_compare(rest or all_clips, char)
     elif cmd == 'sheet':
         views = [a[7:].split(',') for a in sys.argv if a.startswith('--views=')]
         cmd_sheet(rest or all_clips, *(views[:1]))

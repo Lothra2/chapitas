@@ -129,6 +129,12 @@ def paint_skin(rgb, P, cov, A, info, spec):
         m = np.clip(np.maximum(sstep(scalp, 0.25, 0.75), band), 0, 1) * head
         if tp:      # the recession also bites into the scalp group above the temples
             m = m * (1 - sstep(front, 0.0, 0.03) * sstep(hl + 0.004 - z, 0.0, 0.012) * np.exp(-((x - tp[1]) / (tp[2] * 1.3)) ** 2))
+        line = paint.get('hairline_line')      # measured hairline: (|x|, z) stations across the forehead
+        if line:
+            lx = np.array([q[0] for q in line], np.float32); lz = np.array([q[1] for q in line], np.float32)
+            hl = np.interp(x, lx, lz)
+            frontal = sstep(front, 0.0, 0.03) * (1 - sstep(x, lx[-1] - 0.004, lx[-1] + 0.012))     # at the sides the scalp group decides
+            m = (sstep(scalp, 0.25, 0.75) * (1 - frontal) + sstep(z, hl - 0.007, hl + 0.001) * frontal) * head
         if paint.get('fade', 0) > 0:
             # low fade: thinner towards the ears and the nape
             low = sstep(z, eye[2] - 0.045, eye[2] + 0.045)
@@ -143,6 +149,9 @@ def paint_skin(rgb, P, cov, A, info, spec):
         edge = sstep(mu + (streak - 0.5) * 0.35 + (fine - 0.5) * 0.25, 0.30, 0.62)
         grain = 0.78 + 0.22 * sstep(fine, 0.35, 0.65)
         mm = (edge * amount * grain)[..., None]
+        if line:        # under a hair shell: only the rim toward the forehead thins out
+            solid = np.clip(up(bleed(sstep(z, hl - 0.004, hl + 0.002) * frontal + (1 - frontal), cov), S), 0, 1)
+            mm = np.maximum(mm, (edge * amount * solid)[..., None])
         out = out * (1 - mm) + (hair_col * 0.85 + out * 0.15 * 0.5) * mm
 
     # ---- beard: shadow + single hairs (dark, and a share of grey ones), densest on chin and upper lip
@@ -150,31 +159,51 @@ def paint_skin(rgb, P, cov, A, info, spec):
     if st > 0:
         zone = paint.get('stubble_zones', {})      # relative density: lip, chin, jaw, cheek, neck
         upper = lip_top + 0.014 + sstep(x, lip_w, lip_w + 0.05) * (0.036 + 0.02 * zone.get('cheek', 0.5))
+        sl = paint.get('stubble_line')             # measured upper edge of the beard: (|x|, z) stations
+        if sl:
+            upper = np.interp(x, np.array([q[0] for q in sl], np.float32), np.array([q[1] for q in sl], np.float32))
         low = lip_bot - 0.085 - 0.03 * zone.get('neck', 0.0)
-        m = sstep(upper - z, 0.0, 0.016) * sstep(z, low, low + 0.045) * sstep(front, 0.0, 0.03) * (1 - sstep(lips, 0.2, 0.6)) * head * (1 - inner)
+        m = sstep(upper - z, 0.0, 0.026 if sl else 0.016) * sstep(z, low, low + 0.045) * sstep(front, 0.0, 0.03) * (1 - sstep(lips, 0.2, 0.6)) * head * (1 - inner)
+        gf = None                                  # share of grey hairs per texel
         if zone:
             lipz = sstep(z, lip_top - 0.002, lip_top + 0.004) * sstep(lip_w + 0.012 - x, 0.0, 0.01)
             chinz = sstep(lip_bot - 0.004 - z, 0.0, 0.012) * sstep(0.034 - x, 0.0, 0.02)
             jawz = sstep(x, lip_w - 0.005, lip_w + 0.03)
+            cheekz = jawz * sstep(z, lip_bot - 0.004, lip_top + 0.008)
             dens = 0.75 + 0.0 * z
             dens = dens * (1 - lipz) + zone.get('lip', 1.0) * lipz
             dens = dens * (1 - chinz) + zone.get('chin', 1.0) * chinz
             dens = dens * (1 - jawz) + zone.get('jaw', 0.8) * jawz
+            if sl:
+                dens = dens * (1 - cheekz) + zone.get('cheek', 0.5) * cheekz
             m = m * np.clip(dens, 0, 1.3)
+            gz = paint.get('stubble_grey_zones')
+            if gz:
+                gf = float(np.mean(list(gz.values()))) + 0.0 * z
+                for key, zm in (('lip', lipz), ('chin', chinz), ('jaw', jawz), ('cheek', cheekz)):
+                    gf = gf * (1 - zm) + gz.get(key, 0.5) * zm
+                gf = np.clip(up(bleed(gf, cov), S), 0, 1)
         mu = up(bleed(m, cov), S)
         fine = cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.6)
         mm = (mu * st * (0.75 + 0.25 * sstep(fine, 0.3, 0.7)))[..., None]
-        out = out * (1 - mm) + (out * 0.50 + hair_col * 0.22) * mm
+        shadow = out * 0.50 + hair_col * 0.22
+        if gf is not None:      # grey stubble reads as a lighter, colourless veil
+            shadow = shadow * (1 - gf[..., None]) + (out * 0.76 + np.array([0.56, 0.55, 0.53], np.float32) * 0.12) * gf[..., None]
+        out = out * (1 - mm) + shadow * mm
         hairs = paint.get('stubble_hairs', 0.0)
         if hairs > 0:
             d1 = sstep(cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.55), 0.60, 0.72)
-            mm = (np.clip(mu, 0, 1) * hairs * d1)[..., None]
-            out = out * (1 - mm) + hair_col * 1.1 * mm
+            mm = np.clip(mu, 0, 1) * hairs * d1
+            if gf is not None:
+                mm = np.clip(mm * 1.7 * (1 - 0.6 * gf), 0, 1)
+            mm = mm[..., None]
+            out = out * (1 - mm) + hair_col * (0.8 if gf is not None else 1.1) * mm
             grey = paint.get('stubble_grey', 0.0)
             if grey > 0:
                 d2 = sstep(cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.55), 0.66 - 0.05 * grey, 0.76)
-                mm = (np.clip(mu, 0, 1) * min(1.0, hairs * 0.9) * grey * d2)[..., None]
-                out = out * (1 - mm) + np.array([0.74, 0.72, 0.69], np.float32) * mm
+                mm = np.clip(mu, 0, 1) * min(1.0, hairs * 0.9) * d2 * (grey if gf is None else 2.4 * gf)
+                mm = np.clip(mm, 0, 1)[..., None]
+                out = out * (1 - mm) + (np.array([0.74, 0.72, 0.69], np.float32) if gf is None else np.array([0.84, 0.83, 0.81], np.float32)) * mm
     mo = paint.get('moustache', 0.0)
     if mo > 0:
         m = sstep(z, lip_top - 0.002, lip_top + 0.003) * sstep(lip_top + 0.017 - z, 0.0, 0.006) * sstep(lip_w + 0.012 - x, 0.0, 0.008) * sstep(front, 0.07, 0.09) * head * (1 - sstep(lips, 0.3, 0.7))
@@ -195,15 +224,40 @@ def paint_skin(rgb, P, cov, A, info, spec):
         zc = chord + (zl - chord) * (1 - br.get('straight', 0.0)) + br.get('lift', 0.0) + br.get('tilt', 0.0) * (tc - 0.5)
         h = br.get('thick', 0.006) * (1 - 0.62 * sstep(tc, 0.5, 1.0)) * (0.78 + 0.22 * sstep(tc, 0.0, 0.2))
         m = sstep(h - np.abs(z - zc), -0.0012, 0.0012) * sstep(t, -0.05, 0.05) * sstep(1.05 - t, 0.0, 0.14) * sstep(front, 0.03, 0.06) * head
+        gate = 0.0045
+        ln = br.get('line')    # measured brow: stations (|x|, z of the centre line, half thickness) from the inner to the outer end
+        if ln:
+            px_ = np.array([q[0] for q in ln['pts']], np.float32)
+            zc = np.interp(x, px_, np.array([q[1] for q in ln['pts']], np.float32))
+            h = np.interp(x, px_, np.array([q[2] for q in ln['pts']], np.float32))
+            h = h * (0.45 + 0.55 * sstep(ln['x1'] - x, 0.0, 0.014))                       # the tail thins out
+            ends = sstep(x, ln['x0'], ln['x0'] + 0.009) * sstep(ln['x1'] - x, 0.0, 0.006)  # sparse hairs toward the nose
+            m = sstep(h - np.abs(z - zc), -0.0012, 0.0012) * ends * sstep(front, 0.03, 0.06) * head
+            gate = 0.008
         if 'ypoly' in b:       # only the brow ridge itself: the skin folded under it (upper lid) lies deeper
-            m = m * sstep(0.0045 - (y - np.polyval(b['ypoly'], np.clip(x, b['x0'], b['x1']))), 0.0, 0.002)
+            m = m * sstep(gate - (y - np.polyval(b['ypoly'], np.clip(x, b['x0'], b['x1']))), 0.0, 0.002)
         mb = bleed(m, cov, 6)
         mu = up(mb, S)
         strands = cv2.resize(rng.random((S // 3, S)).astype(np.float32), (S, S), interpolation=cv2.INTER_LINEAR)
         fine = cv2.GaussianBlur(rng.random((S, S)).astype(np.float32), (3, 3), 0.6)
-        edge = sstep(mu + (strands - 0.5) * 0.45 + (fine - 0.5) * 0.3, 0.34, 0.66)
-        mm = (edge * br.get('density', 0.9) * (0.82 + 0.18 * fine))[..., None]
-        out = out * (1 - mm) + (hair_col * br.get('shade', 0.9) + out * 0.08) * mm
+        if ln:
+            # single hairs: short strokes leaning outward, mirrored on the other side of the face
+            n0 = rng.random((S, S)).astype(np.float32)
+            k = np.zeros((9, 9), np.float32)
+            for i in range(9):
+                k[int(round(4 - (i - 4) * 0.55)), i] = 1.0
+            k /= k.sum()
+            sa = cv2.filter2D(n0, -1, k); sb = cv2.filter2D(n0, -1, k[:, ::-1].copy())
+            side = up(bleed((xs > 0).astype(np.float32), cov), S)
+            strokes = np.clip(((sa * side + sb * (1 - side)) - 0.5) * 3.2 + 0.5, 0, 1)
+            mu = cv2.GaussianBlur(mu, (0, 0), 2.2)
+            edge = sstep(mu * 1.3 + (strokes - 0.5) * 1.0 + (fine - 0.5) * 0.2, 0.48, 0.74)
+            mm = (edge * br.get('density', 0.9) * (0.80 + 0.20 * strokes))[..., None]
+            out = out * (1 - mm) + (hair_col * br.get('shade', 0.9) * (0.7 + 0.6 * strokes[..., None]) + out * 0.10) * mm
+        else:
+            edge = sstep(mu + (strands - 0.5) * 0.45 + (fine - 0.5) * 0.3, 0.34, 0.66)
+            mm = (edge * br.get('density', 0.9) * (0.82 + 0.18 * fine))[..., None]
+            out = out * (1 - mm) + (hair_col * br.get('shade', 0.9) + out * 0.08) * mm
 
     # ---- a mole (position measured on the reference: metres, signed x)
     for mx, mz, mr in paint.get('moles', []):

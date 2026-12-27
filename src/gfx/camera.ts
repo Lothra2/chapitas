@@ -15,26 +15,30 @@ export interface Shot {
   focus?: number;
   range?: number;
   bokeh?: number;
+  /** Que parte del desenfoque le toca al fondo. 1 si no se dice. */
+  lejos?: number;
 }
 
 const REF_ASPECT = 16 / 9;
 
-export function shot(px: number, py: number, pz: number, lx: number, ly: number, lz: number, fov: number, focus?: number, range?: number, bokeh?: number): Shot {
-  return { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz), fov, focus, range, bokeh };
+export function shot(px: number, py: number, pz: number, lx: number, ly: number, lz: number, fov: number, focus?: number, range?: number, bokeh?: number, lejos?: number): Shot {
+  return { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz), fov, focus, range, bokeh, lejos };
 }
 
 export const SHOTS = {
   /** Detras y por encima del pitcher: se le ve el cuerpo entero en el impulso y la
    *  gavera queda siempre libre, por encima de su cabeza. */
-  pitcher: shot(0.7, 2.6, -16.6, 0.02, -0.72, 1.0, 24.5, 10, 60, 0.22),
+  pitcher: shot(0.7, 2.6, -16.6, 0.02, 0.16, 1.0, 28, 10, 60, 0.22, 0.08),
   /** Al soltarla: el lente se cierra sobre la gavera mientras el pitcher cae. */
   pitcherSuelta: shot(0.55, 2.7, -14.6, 0.0, 0.42, 1.2, 16.5, 14, 60, 0.25),
   /** Apuntando: lente largo hacia la gavera, el hombro del pitcher fuera de foco. */
-  apuntar: shot(0.36, 1.66, -11.9, 0.0, 0.3, 1.25, 13.4, 13.2, 9, 1.6),
+  apuntar: shot(0.36, 1.66, -11.9, 0.0, 0.42, 1.25, 14.4, 13.2, 9, 1.5, 0.16),
+  /** El valle completo al empezar a fildear: el barrio, la ciudad y el cerro. */
+  valle: shot(-0.9, 6.9, -25.5, 0.25, 2.7, 12, 33, 22, 90, 0.3, 0.05),
   /** Detras del bateador y de la gavera: lente largo que agranda la zona. */
-  bateador: shot(0.1, 1.55, 4.35, -0.12, 0.94, -10, 23.5, 13.5, 58, 0.55),
+  bateador: shot(0.1, 1.55, 4.35, -0.12, 0.94, -10, 23.5, 13.5, 58, 0.55, 0.5),
   /** Lo mismo, cerrado, cuando el pitcher arranca. */
-  bateadorFoco: shot(0.08, 1.5, 4.15, -0.12, 0.92, -10, 21.5, 13.5, 50, 0.6),
+  bateadorFoco: shot(0.08, 1.5, 4.15, -0.12, 0.92, -10, 21.5, 13.5, 50, 0.6, 0.65),
   /** Repeticion: de frente al bateador, a la altura del palo... */
   repeA: shot(2.3, 0.92, -1.95, -0.3, 0.96, -0.05, 29, 3.6, 3.4, 1.0),
   repeA2: shot(2.2, 1.12, -0.85, -0.26, 0.96, -0.1, 28, 3.1, 3.4, 1.0),
@@ -137,6 +141,7 @@ export class CameraDirector {
       this.cur.focus = (this.cur.focus ?? d) + (d - (this.cur.focus ?? d)) * Math.min(1, dt * 4);
       this.cur.range = 60;
       this.cur.bokeh = 0.5;
+      this.cur.lejos = 0.7;
     } else if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.dur);
       const e = ease(this.t);
@@ -146,6 +151,7 @@ export class CameraDirector {
       this.cur.focus = mixOpt(this.from.focus, this.to.focus, e, 12);
       this.cur.range = mixOpt(this.from.range, this.to.range, e, 30);
       this.cur.bokeh = mixOpt(this.from.bokeh, this.to.bokeh, e, 0.8);
+      this.cur.lejos = mixOpt(this.from.lejos, this.to.lejos, e, 1);
     }
     this.push += (this.pushGoal - this.push) * Math.min(1, dt * 1.6);
 
@@ -181,6 +187,7 @@ export class CameraDirector {
     post.focus.value = this.cur.focus ?? 12;
     post.focusRange.value = this.cur.range ?? 30;
     post.bokeh.value = this.cur.bokeh ?? 0.8;
+    post.farBlur.value = this.cur.lejos ?? 1;
   }
 }
 
@@ -191,7 +198,7 @@ function mixOpt(a: number | undefined, b: number | undefined, t: number, def: nu
 }
 
 export function cloneShot(s: Shot): Shot {
-  return { pos: s.pos.clone(), look: s.look.clone(), fov: s.fov, focus: s.focus, range: s.range, bokeh: s.bokeh };
+  return { pos: s.pos.clone(), look: s.look.clone(), fov: s.fov, focus: s.focus, range: s.range, bokeh: s.bokeh, lejos: s.lejos };
 }
 
 /** Primer plano de alguien: la camara se planta al frente, un poco de lado. */

@@ -122,6 +122,12 @@ export class Game {
   private netResult: NetMsg | null = null;
   private netSwing: SwingInput | null = null;
   private awaitingResult = false;
+  /** Hasta que pitcheo esta listo el otro para batear. */
+  private netListo = 0;
+  /** Ida y vuelta de la senal, en segundos. */
+  private rtt = 0.35;
+  /** Cuando salio el ultimo pitcheo mio hacia el otro, en el reloj de verdad. */
+  private netSalio = 0;
   private keys = new Set<string>();
   // la repeticion
   private ultima: { sim: PlaySim; envio: Envio } | null = null;
@@ -260,6 +266,7 @@ export class Game {
   // ------------------------------------------------------------------ menu
 
   showMenu(): void {
+    if (this.mode === 'online' && !this.match.over) this.net?.send({ t: 'bye' });
     this.phase = 'menu';
     this.mode = 'demo';
     this.clearTimers();
@@ -286,11 +293,15 @@ export class Game {
     this.at(2.5, () => this.demoPitch());
     this.ui.menu({
       onPlay: () => this.ui.setup('cpu', this.settings, (s) => this.start('cpu', s), () => this.ui.closeSheet()),
-      onTwo: () => this.ui.setup('dos', this.settings, (s) => this.start('dos', s), () => this.ui.closeSheet()),
+      onTwo: () => this.elegirDos(),
       onOnline: () => this.openLobby(),
       onHow: () => this.ui.how(() => this.ui.closeSheet()),
       onSettings: () => this.openSettings(),
     });
+  }
+
+  private elegirDos(): void {
+    this.ui.setup('dos', this.settings, (s) => this.start('dos', s), () => this.ui.closeSheet());
   }
 
   private openSettings(): void {
@@ -320,8 +331,11 @@ export class Game {
   // --------------------------------------------------------------- arranque
 
   start(mode: Mode, s: Settings, opts: { seed?: number; localHome?: boolean; net?: NetSession } = {}): void {
-    Object.assign(this.settings, s);
-    saveSettings(this.settings);
+    // En linea mandan las reglas de quien abrio la sala: no se guardan como mias.
+    if (mode !== 'online') {
+      Object.assign(this.settings, s);
+      saveSettings(this.settings);
+    }
     this.audio.unlock();
     this.audio.preload(
       ['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga'],
@@ -330,9 +344,12 @@ export class Game {
     );
     this.mode = mode;
     this.net = opts.net ?? null;
+    this.netPending = null;
+    this.netListo = 0;
+    this.rtt = 0.35;
     this.teams = teamsFor(mode, opts.localHome ?? true);
     this.diff = mode === 'cpu' ? DIFFICULTY[this.settings.difficulty] : DIFFICULTY.normal;
-    this.match = newMatch({ innings: this.settings.innings, foulPoncha: this.settings.foulPoncha });
+    this.match = newMatch({ innings: s.innings, foulPoncha: s.foulPoncha });
     this.seed = opts.seed ?? (Math.random() * 1e9) | 0;
     this.rng = new Rng(this.seed);
     this.clearTimers();
@@ -432,6 +449,7 @@ export class Game {
     else this.view = 'batter';
     this.pci.x = WIN.cx;
     this.pci.y = WIN.cy;
+    if (bc === 'human') this.net?.send({ t: 'listo', n: this.pitchNo + 1 });
 
     if (this.mode === 'dos') return this.nextPitchTwo();
 
@@ -557,6 +575,10 @@ export class Game {
 
   private padDown(): void {
     if (this.phase !== 'apunta') return;
+    if (this.mode === 'online' && this.netListo < this.pitchNo + 1) {
+      this.ui.tip('Espera un pelo, tu pana todavía está viendo la jugada');
+      return;
+    }
     this.phase = 'impulso';
     this.pull = 0;
     this.ring = 0;
@@ -607,6 +629,7 @@ export class Game {
       this.ui.timing(q < 0.12 ? '¡Clavado!' : q < 0.4 ? 'Bien' : gv < -0.4 ? 'La soltaste antes' : gv > 0.4 ? 'La soltaste tarde' : 'Torcida');
     }
     this.net?.send({ t: 'pitch', n: this.pitchNo + 1, call, clipAt });
+    this.netSalio = performance.now() / 1000;
     this.startPitch(call, clipAt);
   }
 
@@ -709,7 +732,7 @@ export class Game {
     this.ultima = { sim, envio };
     this.evIdx = 0;
     this.acc = 0;
-    this.phase = 'vivo';
+    this.phase = demo ? 'menu' : 'vivo';
     this.swung = false;
     if (bc === 'cpu') {
       const sw = cpuSwing(sim.launch, m, d, this.rng, sim.tRelease);
@@ -870,7 +893,7 @@ export class Game {
     if (this.mode === 'online') {
       if (bc === 'human') {
         // Yo batee: mi resultado manda.
-        this.net?.send({ t: 'result', n: this.pitchNo, type: o.type, bases: o.bases, swing: this.swingTick >= 0 ? { tick: this.swingTick, aimX: this.pci.x, aimY: this.pci.y, power: !!sim.swing?.power } : null });
+        this.net?.send({ t: 'result', n: this.pitchNo, type: o.type, bases: o.bases, swing: sim.input });
       } else {
         if (!this.netResult) {
           this.awaitingResult = true;
@@ -1237,12 +1260,13 @@ export class Game {
       for (let i = 0; i < 4; i++) this.at(0.3 + i * 0.7, () => this.world.fx.confetti({ x: (Math.random() - 0.5) * 3, y: 4.2, z: -4 - Math.random() * 5 }, 4, 130));
     }
     const mode = this.mode;
-    this.net?.send({ t: 'bye' });
     this.at(1.6, () =>
       this.ui.final(m, this.views(), msg, {
         onAgain: () => {
-          if (mode === 'online' || mode === 'demo') this.showMenu();
-          else this.start(mode, this.settings);
+          if (mode === 'online' || mode === 'demo') {
+            this.showMenu();
+            if (mode === 'online') this.openLobby();
+          } else this.start(mode, this.settings);
         },
         onExit: () => this.showMenu(),
       }),
@@ -1304,26 +1328,30 @@ export class Game {
       openLobby(this.ui, this.settings, {
         onStart: (net, seed, localHome, cfg) => {
           net.onMessage = (msg) => this.onNet(msg);
-          net.onClose = () => {
-            if (this.mode === 'online' && this.phase !== 'final' && this.phase !== 'menu') {
-              this.ui.notice('Se cayó la conexión', 'Tu pana se desconectó o se fue la señal.', 'Al menú', () => this.showMenu());
-            }
-          };
+          net.onClose = () => this.seFue('Tu pana se desconectó o se fue la señal.');
           this.start('online', { ...this.settings, innings: cfg.innings, foulPoncha: cfg.foulPoncha }, { seed, localHome, net });
         },
         onBack: () => this.ui.closeSheet(),
+        onTwo: () => this.elegirDos(),
       });
     });
   }
 
   private onNet(msg: NetMsg): void {
     if (this.mode !== 'online') return;
-    if (msg.t === 'pitch' && msg.call) {
+    if (msg.t === 'listo') {
+      this.netListo = Math.max(this.netListo, msg.n ?? 0);
+      if (this.phase === 'apunta') this.ui.tip(null);
+    } else if (msg.t === 'pitch' && msg.call) {
+      this.net?.send({ t: 'va', n: msg.n });
       if (this.phase === 'espera' && !this.sim) {
         this.ui.tip(null);
         this.startPitch(msg.call, msg.clipAt ?? 0);
       } else this.netPending = { call: msg.call, clipAt: msg.clipAt ?? 0 };
+    } else if (msg.t === 'va') {
+      if (msg.n === this.pitchNo) this.rtt = Math.max(0.02, Math.min(1.5, performance.now() / 1000 - this.netSalio));
     } else if (msg.t === 'swing' && msg.input) {
+      if (msg.n !== this.pitchNo) return;
       this.netSwing = msg.input;
       const sim = this.sim;
       if (sim && this.phase === 'vivo' && !sim.swing) {
@@ -1331,13 +1359,32 @@ export class Game {
         else this.rewindWithSwing(msg.input);
       }
     } else if (msg.t === 'result') {
+      if (msg.n !== this.pitchNo) return;
       this.netResult = msg;
       const sim = this.sim;
       if (sim && msg.swing && !sim.swing && !this.netSwing) this.rewindWithSwing(msg.swing);
-      if (this.awaitingResult) this.resolve();
-    } else if (msg.t === 'bye') {
-      /* el otro termino */
-    }
+      if (this.awaitingResult && this.sim?.phase === 'listo') this.resolve();
+    } else if (msg.t === 'bye') this.seFue('Tu pana se fue del juego.');
+  }
+
+  private seFue(txt: string): void {
+    if (this.mode !== 'online' || this.phase === 'final' || this.phase === 'menu') return;
+    this.net?.close();
+    this.net = null;
+    this.ui.notice('Se acabó la partida', txt, 'Al menú', () => this.showMenu());
+  }
+
+  /**
+   * En la pantalla de quien lanza, el impulso se estira lo que tarda la senal en
+   * ir y volver. Asi, cuando la chapa llega al plato, ya se sabe si el otro le
+   * hizo swing y el batazo sale derecho, sin brincos.
+   */
+  private ritmoRed(sim: PlaySim): number {
+    const falta = sim.tRelease - sim.time;
+    if (falta <= 0.01) return 1;
+    const llevo = performance.now() / 1000 - this.netSalio - sim.time;
+    const debo = Math.max(0, this.rtt + 0.07 - llevo);
+    return Math.max(0.22, falta / (falta + debo));
   }
 
   /** El swing del otro llego tarde: se rehace la jugada hasta el instante actual con el swing puesto. */
@@ -1349,7 +1396,10 @@ export class Game {
     const until = old.tick;
     while (sim.tick < until && sim.phase !== 'listo') sim.step();
     this.sim = sim;
+    if (this.ultima) this.ultima.sim = sim;
     this.netSwing = input;
+    // Con el swing puesto la jugada puede seguir: ya se resolvera cuando termine.
+    if (sim.phase !== 'listo') this.awaitingResult = false;
     // Solo se presentan los eventos nuevos desde el swing.
     this.evIdx = sim.events.findIndex((e) => e.tick >= input.tick && e.type !== 'suelta');
     if (this.evIdx < 0) this.evIdx = sim.events.length;
@@ -1475,8 +1525,11 @@ export class Game {
     let prog = 0;
     if (sim.phase === 'vuelo' && !sim.contact) {
       prog = sim.flightTime / Math.max(0.05, sim.launch.tToPlate);
-      if (localBat && !sim.swing && prog > 0.3 && prog < 1.08) scale = this.diff.slowmo;
+      // En linea los dos lados van al mismo paso, si no el que lanza se adelanta.
+      if ((localBat || this.mode === 'online') && !sim.swing && prog > 0.3 && prog < 1.08) scale = this.diff.slowmo;
     }
+    const mando = this.mode === 'online' && this.phase === 'vivo' && this.view === 'pitcher';
+    if (mando && sim.time < sim.tRelease) scale = this.ritmoRed(sim);
     if (this.hitStop > 0) {
       this.hitStop -= dt;
       scale = 0.03;

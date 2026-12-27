@@ -141,6 +141,7 @@ async function buildBaked(
     envIntensity: uniform(1),
     lightmaps,
     lmScale: Math.PI * Lmax,
+    lmMax: Lmax,
   };
   const baked = lightmaps.length > 0;
 
@@ -207,7 +208,8 @@ function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked:
         if (t) t.anisotropy = aniso;
       }
       if (far) {
-        (m as any).fog = true;
+        // El valle ya trae pintada su propia bruma: otra encima lo lava.
+        (m as any).fog = (mesh.userData?.fog ?? mesh.parent?.userData?.fog) !== false;
         return m;
       }
       // El mapa de oclusion ya esta horneado en el mapa de luz.
@@ -489,7 +491,7 @@ function buildFallback(gfx: Gfx): StageInfo {
     sunIntensity: 4,
     exposure: 0.9,
     probes,
-    light: { env: null, envIntensity: uniform(1), lightmaps: [], lmScale: Math.PI },
+    light: { env: null, envIntensity: uniform(1), lightmaps: [], lmScale: Math.PI, lmMax: 1 },
     spots,
     landmarks: { zapatos_cable: v3(0.4, 5.2, -36), carro: v3(-2.15, 0.7, -17) },
     group,
