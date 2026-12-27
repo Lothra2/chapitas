@@ -1,0 +1,20 @@
+{
+ "category": "sfx",
+ "key": "cine_golpe",
+ "entry": {
+  "file": "cine_golpe_1.mp3",
+  "duration": 1.5378,
+  "gain": 0.9,
+  "variants": [
+   "cine_golpe_1.mp3",
+   "cine_golpe_2.mp3",
+   "cine_golpe_3.mp3"
+  ],
+  "durations": [
+   1.5378,
+   1.7806,
+   1.6377
+  ],
+  "pico": 0.0
+ }
+}

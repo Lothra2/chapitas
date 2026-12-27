@@ -100,6 +100,9 @@ export class UI {
   private elTiming!: HTMLElement;
   private elMomento!: HTMLElement;
   private elCine: HTMLElement | null = null;
+  private elLetrero: HTMLElement | null = null;
+  private elTitulo: HTMLElement | null = null;
+  private elSalta: HTMLElement | null = null;
   private timingTimer = 0;
   private elRepe: HTMLElement | null = null;
   private elToast!: HTMLElement;
@@ -278,7 +281,110 @@ export class UI {
     const c = this.lLoad.querySelector('.carga');
     if (!c) return;
     c.classList.add('fuera');
-    setTimeout(() => clear(this.lLoad), 700);
+    setTimeout(() => c.remove(), 700);
+  }
+
+  /**
+   * Todo listo y esperando el primer toque. Hace falta uno de verdad, con el dedo ya
+   * levantado: sin eso el telefono no deja sonar la musica del intro.
+   */
+  puerta(fn: () => void): void {
+    const c = this.lLoad.querySelector<HTMLElement>('.carga');
+    if (!c) return fn();
+    c.classList.add('lista');
+    (c.querySelector('p') as HTMLElement).textContent = 'Toca para empezar';
+    let ya = false;
+    const entra = (): void => {
+      if (ya) return;
+      ya = true;
+      window.removeEventListener('keydown', entra);
+      this.onSound?.('ui_elegir');
+      c.classList.add('entra');
+      fn();
+      this.loadingDone();
+    };
+    suelta(c, entra);
+    window.addEventListener('keydown', entra);
+  }
+
+  // ---------------------------------------------------------------- intro
+
+  /** Donde y cuando, abajo a la izquierda, como en el cine. Con null se va. */
+  letrero(grande: string | null, chico = ''): void {
+    const v = this.elLetrero;
+    if (v) {
+      v.classList.add('sale');
+      setTimeout(() => v.remove(), 600);
+      this.elLetrero = null;
+    }
+    if (!grande) return;
+    this.elLetrero = h('div', { class: 'letrero' }, h('b', null, grande), h('span', null, chico));
+    this.lTop.append(this.elLetrero);
+  }
+
+  /** El nombre del juego cayendo letra por letra. */
+  titulo(on: boolean): void {
+    const v = this.elTitulo;
+    if (!on) {
+      if (!v) return;
+      this.elTitulo = null;
+      const logo = this.lMenu.querySelector<HTMLElement>('.logo');
+      if (logo) return this.alPuesto(v, logo);
+      v.classList.add('sale');
+      setTimeout(() => v.remove(), 450);
+      return;
+    }
+    if (v) return;
+    const letras = h('div', { class: 'letras', 'aria-label': 'Chapitas' });
+    [...'Chapitas'].forEach((c, i) => {
+      const b = h('b', { 'aria-hidden': 'true' }, c);
+      b.style.setProperty('--i', String(i));
+      letras.append(b);
+    });
+    this.elTitulo = h('div', { class: 'titulo' }, letras, h('span', null, 'béisbol de calle'));
+    this.lTop.append(this.elTitulo);
+  }
+
+  /** El titulo grande vuela hasta el logo del menu y se vuelve el. */
+  private alPuesto(v: HTMLElement, logo: HTMLElement): void {
+    const de = v.querySelector<HTMLElement>('.letras')!;
+    const a = logo.querySelector<HTMLElement>('b')!;
+    // Con las medidas de la hoja, no de la pantalla: el telefono puede estar parado y todo girado.
+    const centro = (e: HTMLElement): { x: number; y: number } => {
+      let x = e.offsetWidth / 2;
+      let y = e.offsetHeight / 2;
+      for (let p: HTMLElement | null = e; p && p.id !== 'ui'; p = p.offsetParent as HTMLElement | null) {
+        x += p.offsetLeft;
+        y += p.offsetTop;
+      }
+      return { x, y };
+    };
+    const p = centro(de);
+    const q = centro(a);
+    const k = parseFloat(getComputedStyle(a).fontSize) / parseFloat(getComputedStyle(de.firstElementChild!).fontSize);
+    logo.classList.add('viene');
+    v.classList.add('vuela');
+    const va = de.animate([{ transform: 'rotate(-4deg)' }, { transform: `translate(${q.x - p.x}px, ${q.y - p.y}px) rotate(-4deg) scale(${k})` }], { duration: 560, easing: 'cubic-bezier(0.62, 0, 0.16, 1)', fill: 'forwards' });
+    const llego = (): void => {
+      logo.classList.remove('viene');
+      v.remove();
+    };
+    va.onfinish = va.oncancel = llego;
+  }
+
+  /** Toda la pantalla sirve para saltarse el intro. */
+  salta(fn: (() => void) | null): void {
+    this.elSalta?.remove();
+    this.elSalta = null;
+    if (!fn) return;
+    this.elSalta = tap(h('div', { class: 'salta', role: 'button' }, h('span', null, 'Toca para saltar')), fn);
+    this.lTop.append(this.elSalta);
+  }
+
+  /** Quita el menu y las hojas de un golpe, para una escena. */
+  quitaMenu(): void {
+    this.menuHide();
+    this.closeSheet();
   }
 
   // ----------------------------------------------------------------- menu
@@ -690,7 +796,7 @@ export class UI {
     ).classList.add('ancho');
   }
 
-  settings(s: Settings, onChange: (s: Settings) => void, onClose: () => void, gpu: string): void {
+  settings(s: Settings, onChange: (s: Settings) => void, onClose: () => void, gpu: string, onIntro?: () => void): void {
     const cfg = { ...s };
     const push = () => onChange({ ...cfg });
     const renglon = (label: string, sub: string, opts: HTMLElement) => h('div', { class: 'renglon' }, h('h3', null, label, sub ? h('small', null, sub) : null), opts);
@@ -774,7 +880,8 @@ export class UI {
       h(
         'div',
         { class: 'pie-hoja' },
-        tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Créditos'), () => this.creditos(() => this.settings(cfg, onChange, onClose, gpu))),
+        tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Créditos'), () => this.creditos(() => this.settings(cfg, onChange, onClose, gpu, onIntro))),
+        onIntro ? tap(h('div', { class: 'btn sec chico', role: 'button' }, 'Ver el intro'), onIntro) : null,
         h('span', { class: 'gpu' }, gpu),
         motor,
         tap(h('div', { class: 'btn', role: 'button' }, 'Listo'), onClose),

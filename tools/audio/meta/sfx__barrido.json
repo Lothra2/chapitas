@@ -1,0 +1,20 @@
+{
+ "category": "sfx",
+ "key": "barrido",
+ "entry": {
+  "file": "barrido_1.mp3",
+  "duration": 0.6982,
+  "gain": 0.7,
+  "variants": [
+   "barrido_1.mp3",
+   "barrido_2.mp3",
+   "barrido_3.mp3"
+  ],
+  "durations": [
+   0.6982,
+   0.6987,
+   0.6851
+  ],
+  "pico": 0.35
+ }
+}

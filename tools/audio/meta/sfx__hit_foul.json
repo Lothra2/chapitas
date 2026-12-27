@@ -3,7 +3,7 @@
  "key": "hit_foul",
  "entry": {
   "file": "hit_foul_1.mp3",
-  "duration": 0.1141,
+  "duration": 0.1991,
   "gain": 0.7,
   "variants": [
    "hit_foul_1.mp3",
@@ -11,9 +11,9 @@
    "hit_foul_3.mp3"
   ],
   "durations": [
-   0.1141,
-   0.1053,
-   0.1157
+   0.1991,
+   0.1948,
+   0.4428
   ]
  }
 }

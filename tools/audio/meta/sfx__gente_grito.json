@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "gente_grito",
+ "entry": {
+  "file": "gente_grito_1.mp3",
+  "duration": 1.9096,
+  "gain": 0.85,
+  "variants": [
+   "gente_grito_1.mp3",
+   "gente_grito_2.mp3",
+   "gente_grito_3.mp3"
+  ],
+  "durations": [
+   1.9096,
+   2.2667,
+   1.7209
+  ]
+ }
+}

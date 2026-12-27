@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "lento_entra",
+ "entry": {
+  "file": "lento_entra_1.mp3",
+  "duration": 1.0,
+  "gain": 0.8,
+  "variants": [
+   "lento_entra_1.mp3",
+   "lento_entra_2.mp3"
+  ],
+  "durations": [
+   1.0,
+   0.82
+  ]
+ }
+}

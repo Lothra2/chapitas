@@ -3,17 +3,19 @@
  "key": "atrapada",
  "entry": {
   "file": "atrapada_1.mp3",
-  "duration": 0.1143,
+  "duration": 0.1358,
   "gain": 0.9,
   "variants": [
    "atrapada_1.mp3",
    "atrapada_2.mp3",
-   "atrapada_3.mp3"
+   "atrapada_3.mp3",
+   "atrapada_4.mp3"
   ],
   "durations": [
-   0.1143,
-   0.1125,
-   0.0871
+   0.1358,
+   0.1339,
+   0.1325,
+   0.1331
   ]
  }
 }

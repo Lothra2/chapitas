@@ -1,0 +1,2811 @@
+[
+ {
+  "id": "406272",
+  "titulo": "hit - wooden 02.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406272/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "mad3",
+    "desde": 0,
+    "hasta": 0.34
+   }
+  ],
+  "usada_en": [
+   "palo_piso"
+  ]
+ },
+ {
+  "id": "406276",
+  "titulo": "hit - wooden 06.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406276/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "mad4",
+    "desde": 0,
+    "hasta": 0.34
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "chapa_pared",
+   "palo_piso"
+  ]
+ },
+ {
+  "id": "406277",
+  "titulo": "hit - wooden 05.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406277/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "mad5",
+    "desde": 0,
+    "hasta": 0.34
+   }
+  ],
+  "usada_en": [
+   "chapa_pared",
+   "palo_piso"
+  ]
+ },
+ {
+  "id": "406274",
+  "titulo": "hit - wooden 08.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406274/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "mad6",
+    "desde": 0,
+    "hasta": 0.26
+   }
+  ],
+  "usada_en": [
+   "palo_toque"
+  ]
+ },
+ {
+  "id": "406270",
+  "titulo": "hit - wooden 04.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406270/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "mad7",
+    "desde": 0,
+    "hasta": 0.34
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "hit_weak",
+   "palo_piso"
+  ]
+ },
+ {
+  "id": "406278",
+  "titulo": "hit - wooden 09.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406278/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "mad8",
+    "desde": 0,
+    "hasta": 0.24
+   }
+  ],
+  "usada_en": [
+   "chapa_pared",
+   "palo_toque",
+   "ui_atras"
+  ]
+ },
+ {
+  "id": "319230",
+  "titulo": "Stick Snap 2.wav",
+  "autor": "worthahep88",
+  "url": "https://freesound.org/people/worthahep88/sounds/319230/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "crac1",
+    "desde": 0.7,
+    "hasta": 1.0
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "319231",
+  "titulo": "Stick Snap 1.wav",
+  "autor": "worthahep88",
+  "url": "https://freesound.org/people/worthahep88/sounds/319231/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "crac2",
+    "desde": 0.67,
+    "hasta": 0.95
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "lento_sale"
+  ]
+ },
+ {
+  "id": "144945",
+  "titulo": "Crack_of_branch_2.wav",
+  "autor": "Adam_N",
+  "url": "https://freesound.org/people/Adam_N/sounds/144945/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "crac3",
+    "desde": 0.32,
+    "hasta": 0.56
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "hit_foul"
+  ]
+ },
+ {
+  "id": "144890",
+  "titulo": "Crack_of_branch.wav",
+  "autor": "Adam_N",
+  "url": "https://freesound.org/people/Adam_N/sounds/144890/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "crac5",
+    "desde": 1.09,
+    "hasta": 1.32
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "hit_foul",
+   "poder_mango",
+   "lento_sale"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Wood/WOOD/IMPACT/WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 01_Nicholas Judy_TDC.wav",
+  "titulo": "WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 01_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "tabla1",
+    "desde": 0,
+    "hasta": 1.35
+   }
+  ],
+  "usada_en": [
+   "hit_weak",
+   "palo_piso"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Wood/WOOD/IMPACT/WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 02_Nicholas Judy_TDC.wav",
+  "titulo": "WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 02_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "tabla2",
+    "desde": 0,
+    "hasta": 1.05
+   }
+  ],
+  "usada_en": [
+   "palo_piso",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Wood/WOOD/IMPACT/WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 03_Nicholas Judy_TDC.wav",
+  "titulo": "WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 03_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "tabla3",
+    "desde": 0,
+    "hasta": 0.86
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "hit_weak",
+   "palo_piso",
+   "lento_sale"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Wood/WOOD/IMPACT/WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 05_Nicholas Judy_TDC.wav",
+  "titulo": "WOODImpt-Samsung Galaxy Smartphone, CU_Board Drop 05_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Wood",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "tabla5",
+    "desde": 0,
+    "hasta": 0.93
+   }
+  ],
+  "usada_en": [
+   "palo_piso"
+  ]
+ },
+ {
+  "id": "217391",
+  "titulo": "Tapping Wood1.wav",
+  "autor": "18hiltc",
+  "url": "https://freesound.org/people/18hiltc/sounds/217391/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "madtoca",
+    "desde": 0.1,
+    "hasta": 0.3
+   }
+  ],
+  "usada_en": [
+   "palo_toque"
+  ]
+ },
+ {
+  "id": "320733",
+  "titulo": "Chopping Kindling.wav",
+  "autor": "PapercutterJohn",
+  "url": "https://freesound.org/people/PapercutterJohn/sounds/320733/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "lena1",
+    "desde": 0.62,
+    "hasta": 0.98
+   },
+   {
+    "pieza": "lena2",
+    "desde": 2.0,
+    "hasta": 2.4
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "hit_foul"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Plastic/PLASTIC/IMPACT/PLASImpt-Blue Snowball Microphone, CU_Bonks_Nicholas Judy_TDC.wav",
+  "titulo": "PLASImpt-Blue Snowball Microphone, CU_Bonks_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Plastic",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "bonk1",
+    "desde": 0,
+    "hasta": 0.3
+   },
+   {
+    "pieza": "bonk2",
+    "desde": 1.4,
+    "hasta": 1.7
+   },
+   {
+    "pieza": "bonk3",
+    "desde": 2.64,
+    "hasta": 2.94
+   },
+   {
+    "pieza": "bonk4",
+    "desde": 5.3,
+    "hasta": 5.6
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "hit_weak"
+  ]
+ },
+ {
+  "id": "59317",
+  "titulo": "metal_clank.wav",
+  "autor": "vibe_crc",
+  "url": "https://freesound.org/people/vibe_crc/sounds/59317/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "clanc1",
+    "desde": 1.8,
+    "hasta": 2.55
+   },
+   {
+    "pieza": "clanc3",
+    "desde": 8.75,
+    "hasta": 9.35
+   },
+   {
+    "pieza": "clanc4",
+    "desde": 12.4,
+    "hasta": 13.0
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "chapa_techo",
+   "chapa_carro",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "181189",
+  "titulo": "coin flip.wav",
+  "autor": "Raventhornn",
+  "url": "https://freesound.org/people/Raventhornn/sounds/181189/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "moneda_aire",
+    "desde": 0.07,
+    "hasta": 1.05
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "hit_foul",
+   "chapa_pared",
+   "fildeada",
+   "cine_brillo",
+   "barrido",
+   "papelillo"
+  ]
+ },
+ {
+  "id": "210083",
+  "titulo": "20131119_Tapping Beer Can_ZoomH6XY.wav",
+  "autor": "Soundscape_Leuphana",
+  "url": "https://freesound.org/people/Soundscape_Leuphana/sounds/210083/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "lata2",
+    "desde": 0.295,
+    "hasta": 0.5
+   }
+  ],
+  "usada_en": [
+   "chapa_carro"
+  ]
+ },
+ {
+  "id": "96134",
+  "titulo": "Clink1.wav",
+  "autor": "BMacZero",
+  "url": "https://freesound.org/people/BMacZero/sounds/96134/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "clinc",
+    "desde": 0.02,
+    "hasta": 0.3
+   }
+  ],
+  "usada_en": [
+   "hit_foul",
+   "ui_click"
+  ]
+ },
+ {
+  "id": "13979",
+  "titulo": "27.wav",
+  "autor": "adcbicycle",
+  "url": "https://freesound.org/people/adcbicycle/sounds/13979/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "metal1",
+    "desde": 0,
+    "hasta": 0.36
+   }
+  ],
+  "usada_en": [
+   "hit_foul"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Objects/OBJECTS/MISC/OBJMisc-Blue Snowball Microphone, MCU_Bottle Cap, Drop_The Designer's Choice_GNRL2.wav",
+  "titulo": "OBJMisc-Blue Snowball Microphone, MCU_Bottle Cap, Drop_The Designer's Choice_GNRL2.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Objects",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "chapa_a",
+    "desde": 5.87,
+    "hasta": 6.36
+   },
+   {
+    "pieza": "chapa_c",
+    "desde": 10.87,
+    "hasta": 11.22
+   },
+   {
+    "pieza": "chapa_d",
+    "desde": 14.66,
+    "hasta": 15.62
+   },
+   {
+    "pieza": "chapa_e",
+    "desde": 16.87,
+    "hasta": 17.48
+   },
+   {
+    "pieza": "chapa_f",
+    "desde": 20.8,
+    "hasta": 21.75
+   },
+   {
+    "pieza": "chapa_g",
+    "desde": 22.61,
+    "hasta": 23.16
+   },
+   {
+    "pieza": "chapa_h",
+    "desde": 24.34,
+    "hasta": 24.96
+   },
+   {
+    "pieza": "chapa_i",
+    "desde": 18.7,
+    "hasta": 19.45
+   },
+   {
+    "pieza": "chapa_j",
+    "desde": 4.25,
+    "hasta": 4.52
+   }
+  ],
+  "usada_en": [
+   "hit_weak",
+   "hit_foul",
+   "chapa_gavera",
+   "chapa_gavera_borde",
+   "chapa_piso",
+   "chapa_pared",
+   "chapa_techo",
+   "chapa_carro",
+   "atrapada",
+   "fildeada",
+   "ui_click",
+   "chapa_gira",
+   "destapa"
+  ]
+ },
+ {
+  "id": "432422",
+  "titulo": "FOLEY_bottlecap_skidding_2.wav",
+  "autor": "WilliamJMeyer",
+  "url": "https://freesound.org/people/WilliamJMeyer/sounds/432422/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "chapamesa1",
+    "desde": 15.64,
+    "hasta": 15.95
+   },
+   {
+    "pieza": "chapamesa2",
+    "desde": 17.23,
+    "hasta": 17.55
+   },
+   {
+    "pieza": "chapamesa3",
+    "desde": 18.83,
+    "hasta": 19.1
+   },
+   {
+    "pieza": "chapamesa4",
+    "desde": 10.63,
+    "hasta": 11.0
+   },
+   {
+    "pieza": "chapamesa5",
+    "desde": 12.36,
+    "hasta": 12.8
+   },
+   {
+    "pieza": "chapamesa6",
+    "desde": 20.07,
+    "hasta": 20.5
+   }
+  ],
+  "usada_en": [
+   "hit_foul",
+   "chapa_gavera_borde",
+   "chapa_pared",
+   "chapa_techo",
+   "lanzamiento",
+   "ui_elegir",
+   "ui_atras",
+   "cine_subida",
+   "barrido"
+  ]
+ },
+ {
+  "id": "392056",
+  "titulo": "coin spining on stone.wav",
+  "autor": "Alexbuk",
+  "url": "https://freesound.org/people/Alexbuk/sounds/392056/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "gira2",
+    "desde": 13.52,
+    "hasta": 17.15
+   }
+  ],
+  "usada_en": [
+   "chapa_gira"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Toys/TOYS/MISC/TOYMisc-Samsung Galaxy Smartphone, CU_Fidget Spinner, Spinning_Nicholas Judy_TDC.wav",
+  "titulo": "TOYMisc-Samsung Galaxy Smartphone, CU_Fidget Spinner, Spinning_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Toys",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "trompo",
+    "desde": 0.1,
+    "hasta": 4.1
+   }
+  ],
+  "usada_en": [
+   "lanzamiento",
+   "poder_carga",
+   "lento_entra",
+   "lento_sale",
+   "pasa_chapa",
+   "zumbido_chapa",
+   "cine_subida",
+   "barrido"
+  ]
+ },
+ {
+  "id": "83242",
+  "titulo": "hammeringroof.wav",
+  "autor": "mlestn1",
+  "url": "https://freesound.org/people/mlestn1/sounds/83242/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "techo1",
+    "desde": 0.455,
+    "hasta": 0.765
+   }
+  ],
+  "usada_en": [
+   "chapa_techo"
+  ]
+ },
+ {
+  "id": "361185",
+  "titulo": "mb_finger-lrg-01.wav",
+  "autor": "newagesoup",
+  "url": "https://freesound.org/people/newagesoup/sounds/361185/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "techo2",
+    "desde": 0,
+    "hasta": 1.2
+   }
+  ],
+  "usada_en": [
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "361186",
+  "titulo": "mb_knuckle-02.wav",
+  "autor": "newagesoup",
+  "url": "https://freesound.org/people/newagesoup/sounds/361186/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "techo3",
+    "desde": 0,
+    "hasta": 1.0
+   }
+  ],
+  "usada_en": [
+   "chapa_techo"
+  ]
+ },
+ {
+  "id": "257938",
+  "titulo": "Tin Pan Hit.wav",
+  "autor": "Kane53126",
+  "url": "https://freesound.org/people/Kane53126/sounds/257938/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "techo5",
+    "desde": 0.05,
+    "hasta": 0.56
+   }
+  ],
+  "usada_en": [
+   "chapa_techo",
+   "chapa_carro"
+  ]
+ },
+ {
+  "id": "257937",
+  "titulo": "Setting Pan Down.wav",
+  "autor": "Kane53126",
+  "url": "https://freesound.org/people/Kane53126/sounds/257937/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "techo6",
+    "desde": 0.41,
+    "hasta": 1.35
+   }
+  ],
+  "usada_en": [
+   "chapa_techo",
+   "chapa_carro",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "86233",
+  "titulo": "Car_Hood-Open_metalic-hollow-springy.aif",
+  "autor": "nmscher",
+  "url": "https://freesound.org/people/nmscher/sounds/86233/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "capo2",
+    "desde": 1.8,
+    "hasta": 2.2
+   }
+  ],
+  "usada_en": [
+   "chapa_carro"
+  ]
+ },
+ {
+  "id": "254981",
+  "titulo": "Knocking on metal door",
+  "autor": "dauser",
+  "url": "https://freesound.org/people/dauser/sounds/254981/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "puerta1",
+    "desde": 0.3,
+    "hasta": 0.52
+   },
+   {
+    "pieza": "puerta3",
+    "desde": 2.96,
+    "hasta": 3.3
+   }
+  ],
+  "usada_en": [
+   "chapa_techo",
+   "chapa_carro",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "433591",
+  "titulo": "Car Trunk",
+  "autor": "jacklmurr27",
+  "url": "https://freesound.org/people/jacklmurr27/sounds/433591/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "maleta",
+    "desde": 4.29,
+    "hasta": 4.9
+   }
+  ],
+  "usada_en": [
+   "chapa_techo"
+  ]
+ },
+ {
+  "id": "427390",
+  "titulo": "Plastic Trash Can",
+  "autor": "zembacraftworks",
+  "url": "https://freesound.org/people/zembacraftworks/sounds/427390/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plas1",
+    "desde": 0.18,
+    "hasta": 0.75
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera"
+  ]
+ },
+ {
+  "id": "217389",
+  "titulo": "Tapping Plastic.wav",
+  "autor": "18hiltc",
+  "url": "https://freesound.org/people/18hiltc/sounds/217389/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plas2",
+    "desde": 0.115,
+    "hasta": 0.33
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera_borde"
+  ]
+ },
+ {
+  "id": "217390",
+  "titulo": "Tapping Plastic1.wav",
+  "autor": "18hiltc",
+  "url": "https://freesound.org/people/18hiltc/sounds/217390/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plas3",
+    "desde": 0.172,
+    "hasta": 0.45
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera_borde",
+   "ui_error"
+  ]
+ },
+ {
+  "id": "217393",
+  "titulo": "Tapping Plastic2.wav",
+  "autor": "18hiltc",
+  "url": "https://freesound.org/people/18hiltc/sounds/217393/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plas4",
+    "desde": 0.068,
+    "hasta": 0.33
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera",
+   "ui_error"
+  ]
+ },
+ {
+  "id": "369107",
+  "titulo": "VSH-50-thump-bright-plastic-slam-med.wav",
+  "autor": "newagesoup",
+  "url": "https://freesound.org/people/newagesoup/sounds/369107/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plas5",
+    "desde": 0,
+    "hasta": 0.7
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "369092",
+  "titulo": "VSH-48-plastic-crack-bright-slam-short.wav",
+  "autor": "newagesoup",
+  "url": "https://freesound.org/people/newagesoup/sounds/369092/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plas6",
+    "desde": 0,
+    "hasta": 0.6
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera"
+  ]
+ },
+ {
+  "id": "13856",
+  "titulo": "4.wav",
+  "autor": "adcbicycle",
+  "url": "https://freesound.org/people/adcbicycle/sounds/13856/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plas7",
+    "desde": 0,
+    "hasta": 0.5
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera_borde"
+  ]
+ },
+ {
+  "id": "188224",
+  "titulo": "Bottles 2.wav",
+  "autor": "MikeRat",
+  "url": "https://freesound.org/people/MikeRat/sounds/188224/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "vid2",
+    "desde": 2.18,
+    "hasta": 2.55
+   },
+   {
+    "pieza": "vid3",
+    "desde": 4.09,
+    "hasta": 4.5
+   },
+   {
+    "pieza": "vid4",
+    "desde": 5.58,
+    "hasta": 5.95
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera",
+   "chapa_gavera_borde",
+   "ui_elegir",
+   "ui_listo",
+   "destapa",
+   "vidrio"
+  ]
+ },
+ {
+  "id": "188225",
+  "titulo": "Bottles 1.wav",
+  "autor": "MikeRat",
+  "url": "https://freesound.org/people/MikeRat/sounds/188225/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "vid5",
+    "desde": 1.52,
+    "hasta": 1.9
+   },
+   {
+    "pieza": "vid6",
+    "desde": 2.87,
+    "hasta": 3.3
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera",
+   "chapa_gavera_borde",
+   "ui_listo",
+   "vidrio"
+  ]
+ },
+ {
+  "id": "118199",
+  "titulo": "Bottles Clinking.aif",
+  "autor": "MegaPenguin13",
+  "url": "https://freesound.org/people/MegaPenguin13/sounds/118199/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "vid7",
+    "desde": 1.38,
+    "hasta": 2.0
+   },
+   {
+    "pieza": "vid8",
+    "desde": 3.42,
+    "hasta": 4.0
+   },
+   {
+    "pieza": "vid9",
+    "desde": 5.86,
+    "hasta": 6.5
+   }
+  ],
+  "usada_en": [
+   "cine_golpe",
+   "vidrio"
+  ]
+ },
+ {
+  "id": "253338",
+  "titulo": "Beer bottles clinking inside a box",
+  "autor": "jmayoff",
+  "url": "https://freesound.org/people/jmayoff/sounds/253338/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "caja2",
+    "desde": 1.17,
+    "hasta": 1.95
+   },
+   {
+    "pieza": "caja3",
+    "desde": 2.97,
+    "hasta": 3.75
+   },
+   {
+    "pieza": "caja4",
+    "desde": 10.98,
+    "hasta": 11.75
+   },
+   {
+    "pieza": "caja5",
+    "desde": 12.8,
+    "hasta": 13.6
+   }
+  ],
+  "usada_en": [
+   "chapa_gavera"
+  ]
+ },
+ {
+  "id": "184789",
+  "titulo": "opening bottle 2 1.7.10.wav",
+  "autor": "toiletrolltube",
+  "url": "https://freesound.org/people/toiletrolltube/sounds/184789/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "abre2",
+    "desde": 1.1,
+    "hasta": 1.44
+   }
+  ],
+  "usada_en": [
+   "destapa"
+  ]
+ },
+ {
+  "id": "350617",
+  "titulo": "bottle lid",
+  "autor": "supersnd",
+  "url": "https://freesound.org/people/supersnd/sounds/350617/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "abre3",
+    "desde": 0.0,
+    "hasta": 0.25
+   },
+   {
+    "pieza": "abre4",
+    "desde": 0.34,
+    "hasta": 0.53
+   }
+  ],
+  "usada_en": [
+   "ui_listo",
+   "destapa"
+  ]
+ },
+ {
+  "id": "60385",
+  "titulo": "fizzy water bottle open 001.WAV",
+  "autor": "uwesoundboiz",
+  "url": "https://freesound.org/people/uwesoundboiz/sounds/60385/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "gas1",
+    "desde": 0.12,
+    "hasta": 0.72
+   }
+  ],
+  "usada_en": [
+   "destapa"
+  ]
+ },
+ {
+  "id": "149897",
+  "titulo": "whip.mp3",
+  "autor": "animationIsaac",
+  "url": "https://freesound.org/people/animationIsaac/sounds/149897/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "vara1",
+    "desde": 1.6,
+    "hasta": 2.05
+   },
+   {
+    "pieza": "vara2",
+    "desde": 2.52,
+    "hasta": 2.98
+   },
+   {
+    "pieza": "vara3",
+    "desde": 4.6,
+    "hasta": 5.05
+   },
+   {
+    "pieza": "vara5",
+    "desde": 0.42,
+    "hasta": 0.85
+   }
+  ],
+  "usada_en": [
+   "swing",
+   "swing_fuerte",
+   "barrido"
+  ]
+ },
+ {
+  "id": "254871",
+  "titulo": "swish whip.wav",
+  "autor": "blukotek",
+  "url": "https://freesound.org/people/blukotek/sounds/254871/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "rama1",
+    "desde": 0.98,
+    "hasta": 1.5
+   },
+   {
+    "pieza": "rama2",
+    "desde": 2.52,
+    "hasta": 3.1
+   },
+   {
+    "pieza": "rama3",
+    "desde": 4.18,
+    "hasta": 4.8
+   }
+  ],
+  "usada_en": [
+   "swing_fuerte",
+   "poder_hacha",
+   "pasa_chapa",
+   "barrido"
+  ]
+ },
+ {
+  "id": "427823",
+  "titulo": "Whoosh #1",
+  "autor": "Kinoton",
+  "url": "https://freesound.org/people/Kinoton/sounds/427823/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palo2",
+    "desde": 0.1,
+    "hasta": 0.65
+   }
+  ],
+  "usada_en": [
+   "swing_fuerte",
+   "barrido"
+  ]
+ },
+ {
+  "id": "388281",
+  "titulo": "Single Swish",
+  "autor": "deleted_user_6479820",
+  "url": "https://freesound.org/people/deleted_user_6479820/sounds/388281/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palo3",
+    "desde": 0,
+    "hasta": 0.38
+   }
+  ],
+  "usada_en": [
+   "pasa_chapa"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Swooshes/SWOOSHES/SWISH/SWSH-Blue Snowball Microphone, CU_Stick, Small, Swishes, X4_Nicholas Judy_TDC.wav",
+  "titulo": "SWSH-Blue Snowball Microphone, CU_Stick, Small, Swishes, X4_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Swooshes",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "palito1",
+    "desde": 1.02,
+    "hasta": 1.36
+   },
+   {
+    "pieza": "palito2",
+    "desde": 2.42,
+    "hasta": 2.7
+   },
+   {
+    "pieza": "palito3",
+    "desde": 0,
+    "hasta": 0.27
+   }
+  ],
+  "usada_en": [
+   "swing",
+   "lanzamiento"
+  ]
+ },
+ {
+  "id": "402238",
+  "titulo": "Simple Swoosh_04.wav",
+  "autor": "s-cheremisinov",
+  "url": "https://freesound.org/people/s-cheremisinov/sounds/402238/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "soplo1",
+    "desde": 0.08,
+    "hasta": 1.9
+   }
+  ],
+  "usada_en": [
+   "barrido"
+  ]
+ },
+ {
+  "id": "402204",
+  "titulo": "Simple Swoosh_27.wav",
+  "autor": "s-cheremisinov",
+  "url": "https://freesound.org/people/s-cheremisinov/sounds/402204/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "soplo2",
+    "desde": 0,
+    "hasta": 1.17
+   }
+  ],
+  "usada_en": [
+   "pasa_chapa",
+   "barrido"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Swooshes/SWOOSHES/SWISH/SWSH-Samsung Galaxy Smartphone, CU_Rope, Twirling Swishes_Nicholas Judy_TDC.wav",
+  "titulo": "SWSH-Samsung Galaxy Smartphone, CU_Rope, Twirling Swishes_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Swooshes",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "cuerda",
+    "desde": 1.0,
+    "hasta": 4.0
+   }
+  ],
+  "usada_en": [
+   "lento_entra",
+   "pasa_chapa"
+  ]
+ },
+ {
+  "id": "137105",
+  "titulo": "Finger Snap 01",
+  "autor": "chaosportal",
+  "url": "https://freesound.org/people/chaosportal/sounds/137105/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "dedo1",
+    "desde": 0.03,
+    "hasta": 0.4
+   }
+  ],
+  "usada_en": [
+   "lanzamiento",
+   "lento_sale"
+  ]
+ },
+ {
+  "id": "275103",
+  "titulo": "Fingerflick.mp3",
+  "autor": "Espinho123",
+  "url": "https://freesound.org/people/Espinho123/sounds/275103/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "dedo4",
+    "desde": 2.5,
+    "hasta": 2.95
+   }
+  ],
+  "usada_en": [
+   "chapa_piso",
+   "lanzamiento"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Fight/FIGHT/IMPACT/FGHTImpt-Blue Snowball Microphone, CU_Smacks, Hand_The Designer's Choice_GNRL2.wav",
+  "titulo": "FGHTImpt-Blue Snowball Microphone, CU_Smacks, Hand_The Designer's Choice_GNRL2.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Fight",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "manotazo1",
+    "desde": 0,
+    "hasta": 0.2
+   },
+   {
+    "pieza": "manotazo2",
+    "desde": 2.43,
+    "hasta": 2.63
+   },
+   {
+    "pieza": "manotazo3",
+    "desde": 8.95,
+    "hasta": 9.15
+   },
+   {
+    "pieza": "manotazo4",
+    "desde": 22.58,
+    "hasta": 22.78
+   },
+   {
+    "pieza": "manotazo5",
+    "desde": 21.21,
+    "hasta": 21.41
+   }
+  ],
+  "usada_en": [
+   "atrapada",
+   "fildeada"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Sports/SPORTS/FIELD/SPRTField-Samsung Galaxy Smartphone, MCU_Baseball, Catch with Mitt_Nicholas Judy_TDC.wav",
+  "titulo": "SPRTField-Samsung Galaxy Smartphone, MCU_Baseball, Catch with Mitt_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Sports",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "guante1",
+    "desde": 5.04,
+    "hasta": 5.24
+   },
+   {
+    "pieza": "guante2",
+    "desde": 9.2,
+    "hasta": 9.4
+   },
+   {
+    "pieza": "guante3",
+    "desde": 11.61,
+    "hasta": 11.81
+   }
+  ],
+  "usada_en": [
+   "atrapada"
+  ]
+ },
+ {
+  "id": "164435",
+  "titulo": "Claps01 FF054.aif",
+  "autor": "martinimeniscus",
+  "url": "https://freesound.org/people/martinimeniscus/sounds/164435/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palm1",
+    "desde": 2.235,
+    "hasta": 2.42
+   },
+   {
+    "pieza": "palm2",
+    "desde": 3.12,
+    "hasta": 3.3
+   }
+  ],
+  "usada_en": [
+   "palma",
+   "gente_aplauso"
+  ]
+ },
+ {
+  "id": "384141",
+  "titulo": "Hard clap 6.wav",
+  "autor": "hypernovajm",
+  "url": "https://freesound.org/people/hypernovajm/sounds/384141/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palm3",
+    "desde": 0,
+    "hasta": 0.25
+   }
+  ],
+  "usada_en": [
+   "palma",
+   "gente_aplauso"
+  ]
+ },
+ {
+  "id": "213919",
+  "titulo": "Simple Clap",
+  "autor": "LordMelchior",
+  "url": "https://freesound.org/people/LordMelchior/sounds/213919/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palm4",
+    "desde": 0.112,
+    "hasta": 0.3
+   }
+  ],
+  "usada_en": [
+   "palma",
+   "gente_aplauso"
+  ]
+ },
+ {
+  "id": "125415",
+  "titulo": "Clapping.wav",
+  "autor": "jyoung20",
+  "url": "https://freesound.org/people/jyoung20/sounds/125415/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palm5",
+    "desde": 0.34,
+    "hasta": 0.6
+   }
+  ],
+  "usada_en": [
+   "palma",
+   "gente_aplauso"
+  ]
+ },
+ {
+  "id": "33941",
+  "titulo": "Slap.wav",
+  "autor": "scarbelly25",
+  "url": "https://freesound.org/people/scarbelly25/sounds/33941/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palm6",
+    "desde": 0.39,
+    "hasta": 0.65
+   },
+   {
+    "pieza": "palm7",
+    "desde": 2.72,
+    "hasta": 2.98
+   }
+  ],
+  "usada_en": [
+   "palma"
+  ]
+ },
+ {
+  "id": "344584",
+  "titulo": "Cat_Scraping_Litterbox.wav",
+  "autor": "vcspran",
+  "url": "https://freesound.org/people/vcspran/sounds/344584/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "raspa1",
+    "desde": 1.7,
+    "hasta": 2.05
+   },
+   {
+    "pieza": "raspa2",
+    "desde": 2.05,
+    "hasta": 2.36
+   },
+   {
+    "pieza": "raspa3",
+    "desde": 2.36,
+    "hasta": 2.7
+   }
+  ],
+  "usada_en": [
+   "fildeada"
+  ]
+ },
+ {
+  "id": "273113",
+  "titulo": "paving_10c_startassneakers_run.wav",
+  "autor": "sturmankin",
+  "url": "https://freesound.org/people/sturmankin/sounds/273113/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pasos1",
+    "desde": 2.3,
+    "hasta": 6.0
+   }
+  ],
+  "usada_en": [
+   "zapatos"
+  ]
+ },
+ {
+  "id": "273108",
+  "titulo": "paving_12c_squeakysportshoes_run.wav",
+  "autor": "sturmankin",
+  "url": "https://freesound.org/people/sturmankin/sounds/273108/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pasos2",
+    "desde": 0.9,
+    "hasta": 4.7
+   }
+  ],
+  "usada_en": [
+   "zapatos"
+  ]
+ },
+ {
+  "id": "418545",
+  "titulo": "Running on concrete.WAV",
+  "autor": "14FPanskaBubik_Lukas",
+  "url": "https://freesound.org/people/14FPanskaBubik_Lukas/sounds/418545/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pasos3",
+    "desde": 1.05,
+    "hasta": 5.0
+   }
+  ],
+  "usada_en": [
+   "zapatos"
+  ]
+ },
+ {
+  "id": "324890",
+  "titulo": "Crowd Oooh.wav",
+  "autor": "Adam_N",
+  "url": "https://freesound.org/people/Adam_N/sounds/324890/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "oh1",
+    "desde": 0.7,
+    "hasta": 3.2
+   },
+   {
+    "pieza": "oh2",
+    "desde": 6.1,
+    "hasta": 8.8
+   },
+   {
+    "pieza": "oh3",
+    "desde": 11.7,
+    "hasta": 14.3
+   }
+  ],
+  "usada_en": [
+   "gente_uf",
+   "gente_ay"
+  ]
+ },
+ {
+  "id": "333396",
+  "titulo": "Gasp 4.wav",
+  "autor": "jayfrosting",
+  "url": "https://freesound.org/people/jayfrosting/sounds/333396/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "susto4",
+    "desde": 0.04,
+    "hasta": 0.95
+   }
+  ],
+  "usada_en": [
+   "gente_uf"
+  ]
+ },
+ {
+  "id": "333402",
+  "titulo": "Gasp 5.wav",
+  "autor": "jayfrosting",
+  "url": "https://freesound.org/people/jayfrosting/sounds/333402/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "susto5",
+    "desde": 0.03,
+    "hasta": 0.95
+   }
+  ],
+  "usada_en": [
+   "gente_uf"
+  ]
+ },
+ {
+  "id": "232263",
+  "titulo": "Gasp!",
+  "autor": "ZerOcarina",
+  "url": "https://freesound.org/people/ZerOcarina/sounds/232263/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "susto7",
+    "desde": 0.3,
+    "hasta": 1.2
+   }
+  ],
+  "usada_en": [
+   "gente_uf"
+  ]
+ },
+ {
+  "id": "25281",
+  "titulo": "Sighs2_ses1.wav",
+  "autor": "freesound",
+  "url": "https://freesound.org/people/freesound/sounds/25281/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "suspiro",
+    "desde": 0.15,
+    "hasta": 1.5
+   }
+  ],
+  "usada_en": [
+   "gente_ay"
+  ]
+ },
+ {
+  "id": "333404",
+  "titulo": "Cheer 2.wav",
+  "autor": "jayfrosting",
+  "url": "https://freesound.org/people/jayfrosting/sounds/333404/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "bravo1",
+    "desde": 0,
+    "hasta": 4.05
+   }
+  ],
+  "usada_en": [
+   "gente_grito"
+  ]
+ },
+ {
+  "id": "82800",
+  "titulo": "short cheering burst.aif",
+  "autor": "payattention",
+  "url": "https://freesound.org/people/payattention/sounds/82800/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "bravo3",
+    "desde": 0.25,
+    "hasta": 4.5
+   }
+  ],
+  "usada_en": [
+   "gente_grito"
+  ]
+ },
+ {
+  "id": "267248",
+  "titulo": "BerlinGameScene.com Crowd Cheer 2",
+  "autor": "BerlinGameScene",
+  "url": "https://freesound.org/people/BerlinGameScene/sounds/267248/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "bravo4",
+    "desde": 0,
+    "hasta": 4.4
+   }
+  ],
+  "usada_en": [
+   "gente_grito"
+  ]
+ },
+ {
+  "id": "333420",
+  "titulo": "Woo 3.wav",
+  "autor": "jayfrosting",
+  "url": "https://freesound.org/people/jayfrosting/sounds/333420/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "bravo5",
+    "desde": 0,
+    "hasta": 3.15
+   }
+  ],
+  "usada_en": [
+   "gente_grito"
+  ]
+ },
+ {
+  "id": "267249",
+  "titulo": "BerlinGameScene.com Crowd Cheer 1",
+  "autor": "BerlinGameScene",
+  "url": "https://freesound.org/people/BerlinGameScene/sounds/267249/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "bravo7",
+    "desde": 0,
+    "hasta": 3.3
+   }
+  ],
+  "usada_en": [
+   "gente_grito"
+  ]
+ },
+ {
+  "id": "138113",
+  "titulo": "Small Crowd Applause 1",
+  "autor": "snakebarney",
+  "url": "https://freesound.org/people/snakebarney/sounds/138113/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "aplauso1",
+    "desde": 0.1,
+    "hasta": 5.5
+   }
+  ],
+  "usada_en": [
+   "gente_aplauso"
+  ]
+ },
+ {
+  "id": "347033",
+  "titulo": "01 small group clapping - theatre XY mics.wav",
+  "autor": "gladkiy",
+  "url": "https://freesound.org/people/gladkiy/sounds/347033/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "aplauso3",
+    "desde": 0.5,
+    "hasta": 6.5
+   }
+  ],
+  "usada_en": [
+   "gente_aplauso"
+  ]
+ },
+ {
+  "id": "124996",
+  "titulo": "aww.wav",
+  "autor": "phmiller42",
+  "url": "https://freesound.org/people/phmiller42/sounds/124996/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pena1",
+    "desde": 0,
+    "hasta": 1.95
+   }
+  ],
+  "usada_en": [
+   "gente_ay"
+  ]
+ },
+ {
+  "id": "130777",
+  "titulo": "Crash A.mp3",
+  "autor": "DJmastah",
+  "url": "https://freesound.org/people/DJmastah/sounds/130777/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plato1",
+    "desde": 0,
+    "hasta": 4.0
+   }
+  ],
+  "usada_en": [
+   "lento_sale",
+   "cine_golpe",
+   "cine_reves"
+  ]
+ },
+ {
+  "id": "60987",
+  "titulo": "CRASH 18 ZILDJIAN A CUSTOM PROJECTION.wav",
+  "autor": "folktelemetry",
+  "url": "https://freesound.org/people/folktelemetry/sounds/60987/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plato2",
+    "desde": 0,
+    "hasta": 4.5
+   }
+  ],
+  "usada_en": [
+   "cine_golpe",
+   "cine_reves"
+  ]
+ },
+ {
+  "id": "153401",
+  "titulo": "CYMBAL_crescendo1secpeak2MS.WAV",
+  "autor": "stomachache",
+  "url": "https://freesound.org/people/stomachache/sounds/153401/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plato3",
+    "desde": 0,
+    "hasta": 3.4
+   }
+  ],
+  "usada_en": [
+   "poder_carga",
+   "cine_subida"
+  ]
+ },
+ {
+  "id": "340470",
+  "titulo": "Junk Drum Kit: Crash (Single Hit)",
+  "autor": "daehedon",
+  "url": "https://freesound.org/people/daehedon/sounds/340470/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "plato4",
+    "desde": 0,
+    "hasta": 2.2
+   }
+  ],
+  "usada_en": [
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "209772",
+  "titulo": "Metal Boom",
+  "autor": "Johnnyfarmer",
+  "url": "https://freesound.org/people/Johnnyfarmer/sounds/209772/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "boom1",
+    "desde": 0.22,
+    "hasta": 1.5
+   }
+  ],
+  "usada_en": [
+   "lento_entra",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "182429",
+  "titulo": "Explosion",
+  "autor": "qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/182429/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "boom2",
+    "desde": 0,
+    "hasta": 1.7
+   }
+  ],
+  "usada_en": [
+   "cine_golpe",
+   "papelillo"
+  ]
+ },
+ {
+  "id": "369082",
+  "titulo": "VSH-09-fist-thump-metal pipe-med.wav",
+  "autor": "newagesoup",
+  "url": "https://freesound.org/people/newagesoup/sounds/369082/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "boom3",
+    "desde": 0.07,
+    "hasta": 2.3
+   }
+  ],
+  "usada_en": [
+   "lento_entra"
+  ]
+ },
+ {
+  "id": "133282",
+  "titulo": "thump (on carpet)",
+  "autor": "animationIsaac",
+  "url": "https://freesound.org/people/animationIsaac/sounds/133282/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "golpeseco",
+    "desde": 0.06,
+    "hasta": 0.75
+   }
+  ],
+  "usada_en": [
+   "latido"
+  ]
+ },
+ {
+  "id": "235463",
+  "titulo": "Wind_Chimes_single.wav",
+  "autor": "jcdecha",
+  "url": "https://freesound.org/people/jcdecha/sounds/235463/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "brillo1",
+    "desde": 0.1,
+    "hasta": 5.0
+   }
+  ],
+  "usada_en": [
+   "cine_brillo"
+  ]
+ },
+ {
+  "id": "221681",
+  "titulo": "Chimes.wav",
+  "autor": "doorknocker",
+  "url": "https://freesound.org/people/doorknocker/sounds/221681/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "brillo2",
+    "desde": 0.4,
+    "hasta": 4.6
+   }
+  ],
+  "usada_en": [
+   "cine_reves",
+   "cine_brillo"
+  ]
+ },
+ {
+  "id": "324538",
+  "titulo": "Pop Balloon 8.wav",
+  "autor": "Adam_N",
+  "url": "https://freesound.org/people/Adam_N/sounds/324538/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "globo1",
+    "desde": 0.595,
+    "hasta": 1.0
+   }
+  ],
+  "usada_en": [
+   "papelillo"
+  ]
+ },
+ {
+  "id": "82113",
+  "titulo": "Balloon-Burst-03-edit.wav",
+  "autor": "Gniffelbaf",
+  "url": "https://freesound.org/people/Gniffelbaf/sounds/82113/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "globo2",
+    "desde": 0.1,
+    "hasta": 0.6
+   }
+  ],
+  "usada_en": [
+   "papelillo"
+  ]
+ },
+ {
+  "id": "344433",
+  "titulo": "Wrapping Paper Rustle",
+  "autor": "Eipeiknip",
+  "url": "https://freesound.org/people/Eipeiknip/sounds/344433/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "papel1",
+    "desde": 1.55,
+    "hasta": 3.6
+   }
+  ],
+  "usada_en": [
+   "papelillo"
+  ]
+ },
+ {
+  "id": "250842",
+  "titulo": "Leaves_Sarah Orio.wav",
+  "autor": "sarah_orio",
+  "url": "https://freesound.org/people/sarah_orio/sounds/250842/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hojas1",
+    "desde": 1.2,
+    "hasta": 3.7
+   }
+  ],
+  "usada_en": [
+   "papelillo"
+  ]
+ },
+ {
+  "id": "405019",
+  "titulo": "motorcycle real pass by fast Saravena, Colombia 2016.flac",
+  "autor": "kyles",
+  "url": "https://freesound.org/people/kyles/sounds/405019/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "moto1",
+    "desde": 0,
+    "hasta": 13.9
+   }
+  ],
+  "usada_en": [
+   "moto_pasa"
+  ]
+ },
+ {
+  "id": "329612",
+  "titulo": "car horn.aif",
+  "autor": "LOVEBURD",
+  "url": "https://freesound.org/people/LOVEBURD/sounds/329612/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "bocina1",
+    "desde": 3.45,
+    "hasta": 4.75
+   }
+  ],
+  "usada_en": [
+   "corneta"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Vehicles/VEHICLES/HORN/VEHHorn-Samsung Galaxy Smartphone, CU_Toyota Highlander, Honking, Various, Outdoors_Nicholas Judy_TDC.wav",
+  "titulo": "VEHHorn-Samsung Galaxy Smartphone, CU_Toyota Highlander, Honking, Various, Outdoors_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Vehicles",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "bocina2",
+    "desde": 8.6,
+    "hasta": 9.45
+   }
+  ],
+  "usada_en": [
+   "corneta"
+  ]
+ },
+ {
+  "id": "134813",
+  "titulo": "bee beat.wav",
+  "autor": "zedkah",
+  "url": "https://freesound.org/people/zedkah/sounds/134813/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "abeja1",
+    "desde": 0,
+    "hasta": 2.4
+   }
+  ],
+  "usada_en": [
+   "poder_abeja"
+  ]
+ },
+ {
+  "id": "117145",
+  "titulo": "buzzing bee 2 flyby.wav",
+  "autor": "cognito perceptu",
+  "url": "https://freesound.org/people/cognito perceptu/sounds/117145/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "abeja2",
+    "desde": 1.4,
+    "hasta": 3.2
+   }
+  ],
+  "usada_en": [
+   "poder_abeja"
+  ]
+ },
+ {
+  "id": "233557",
+  "titulo": "car screech",
+  "autor": "waveplay",
+  "url": "https://freesound.org/people/waveplay/sounds/233557/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "cauchos1",
+    "desde": 0.03,
+    "hasta": 0.85
+   }
+  ],
+  "usada_en": [
+   "poder_frenazo"
+  ]
+ },
+ {
+  "id": "178889",
+  "titulo": "car park skiding corner.wav",
+  "autor": "martian",
+  "url": "https://freesound.org/people/martian/sounds/178889/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "cauchos2",
+    "desde": 0.3,
+    "hasta": 3.0
+   }
+  ],
+  "usada_en": [
+   "poder_frenazo"
+  ]
+ },
+ {
+  "id": "386222",
+  "titulo": "Wood - Chopping 4",
+  "autor": "ldezem",
+  "url": "https://freesound.org/people/ldezem/sounds/386222/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hacha1",
+    "desde": 2.98,
+    "hasta": 3.6
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "poder_hacha",
+   "lento_sale",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "249158",
+  "titulo": "SplittingWood.wav",
+  "autor": "MHockett",
+  "url": "https://freesound.org/people/MHockett/sounds/249158/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hacha2",
+    "desde": 1.66,
+    "hasta": 2.4
+   }
+  ],
+  "usada_en": [
+   "hit_clean",
+   "poder_hacha",
+   "cine_golpe"
+  ]
+ },
+ {
+  "id": "153277",
+  "titulo": "Beating wings of a pigeon",
+  "autor": "gerardcatala",
+  "url": "https://freesound.org/people/gerardcatala/sounds/153277/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "alas1",
+    "desde": 0,
+    "hasta": 1.2
+   }
+  ],
+  "usada_en": [
+   "poder_pelicano"
+  ]
+ },
+ {
+  "id": "146328",
+  "titulo": "Birds flap.mp3",
+  "autor": "Kamyarbb",
+  "url": "https://freesound.org/people/Kamyarbb/sounds/146328/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "alas2",
+    "desde": 0.05,
+    "hasta": 2.6
+   }
+  ],
+  "usada_en": [
+   "poder_aleteo"
+  ]
+ },
+ {
+  "id": "37596",
+  "titulo": "Sword.wav",
+  "autor": "hello_flowers",
+  "url": "https://freesound.org/people/hello_flowers/sounds/37596/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "espada",
+    "desde": 0,
+    "hasta": 0.86
+   }
+  ],
+  "usada_en": [
+   "poder_corte"
+  ]
+ },
+ {
+  "id": "351366",
+  "titulo": "KnifeScrape01.mp3",
+  "autor": "wilhellboy",
+  "url": "https://freesound.org/people/wilhellboy/sounds/351366/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "cuchillo",
+    "desde": 0.4,
+    "hasta": 1.0
+   }
+  ],
+  "usada_en": [
+   "poder_corte"
+  ]
+ },
+ {
+  "id": "168423",
+  "titulo": "bushes-03.mp3",
+  "autor": "gurek",
+  "url": "https://freesound.org/people/gurek/sounds/168423/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "mata",
+    "desde": 0,
+    "hasta": 1.7
+   }
+  ],
+  "usada_en": [
+   "poder_mango"
+  ]
+ },
+ {
+  "id": "386172",
+  "titulo": "Chain pulley 750kg - Pulled up 1 short",
+  "autor": "ldezem",
+  "url": "https://freesound.org/people/ldezem/sounds/386172/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "cadena",
+    "desde": 0,
+    "hasta": 0.7
+   }
+  ],
+  "usada_en": [
+   "poder_teleferico"
+  ]
+ },
+ {
+  "id": "95562",
+  "titulo": "drill.wav",
+  "autor": "j1987",
+  "url": "https://freesound.org/people/j1987/sounds/95562/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "taladro",
+    "desde": 9.5,
+    "hasta": 12.5
+   }
+  ],
+  "usada_en": [
+   "poder_teleferico"
+  ]
+ },
+ {
+  "id": "71274",
+  "titulo": "Dull Decompression Punch Impact Explodes 96kHz",
+  "autor": "qubodup",
+  "url": "https://freesound.org/people/qubodup/sounds/71274/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "fruta",
+    "desde": 0.06,
+    "hasta": 0.6
+   }
+  ],
+  "usada_en": [
+   "poder_mango"
+  ]
+ },
+ {
+  "id": "66524",
+  "titulo": "Birds Kea.mp3",
+  "autor": "Bidone",
+  "url": "https://freesound.org/people/Bidone/sounds/66524/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "loro1",
+    "desde": 0,
+    "hasta": 8.0
+   }
+  ],
+  "usada_en": [
+   "guacamayas",
+   "poder_pelicano",
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "Designers-Choice-Collection-Birds/BIRDS/TROPICAL/BIRDTrop-Distant_Macaw Howling_Nicholas Judy_TDC.wav",
+  "titulo": "BIRDTrop-Distant_Macaw Howling_Nicholas Judy_TDC.wav",
+  "autor": "Nicholas A. Judy (The Designer's Choice)",
+  "url": "https://archive.org/details/Designers-Choice-Collection-Birds",
+  "licencia": "CC0 1.0",
+  "licencia_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Internet Archive",
+  "piezas": [
+   {
+    "pieza": "loro2",
+    "desde": 0,
+    "hasta": 2.8
+   }
+  ],
+  "usada_en": [
+   "guacamayas",
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "320059",
+  "titulo": "A cage full of budgies",
+  "autor": "macdaddyno1",
+  "url": "https://freesound.org/people/macdaddyno1/sounds/320059/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "loro3",
+    "desde": 0,
+    "hasta": 14.0
+   }
+  ],
+  "usada_en": [
+   "amb_ucv_tarde"
+  ]
+ },
+ {
+  "id": "335184",
+  "titulo": "Calle.wav",
+  "autor": "jorgepotter",
+  "url": "https://freesound.org/people/jorgepotter/sounds/335184/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "calle1",
+    "desde": 8.0,
+    "hasta": 28.0
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "405054",
+  "titulo": "small town early morning city haze distant rooster nearby bird chirp nice echo short Saravena, Colombia 2016.flac",
+  "autor": "kyles",
+  "url": "https://freesound.org/people/kyles/sounds/405054/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pueblo",
+    "desde": 0,
+    "hasta": 15.8
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "415026",
+  "titulo": "School yard",
+  "autor": "roman_cgr",
+  "url": "https://freesound.org/people/roman_cgr/sounds/415026/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "ninos1",
+    "desde": 0,
+    "hasta": 22.4
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "84359",
+  "titulo": "children distant.wav",
+  "autor": "cognito perceptu",
+  "url": "https://freesound.org/people/cognito perceptu/sounds/84359/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "ninos2",
+    "desde": 0,
+    "hasta": 22.0
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "61503",
+  "titulo": "playground 1.wav",
+  "autor": "cognito perceptu",
+  "url": "https://freesound.org/people/cognito perceptu/sounds/61503/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "ninos3",
+    "desde": 0.4,
+    "hasta": 17.0
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "411664",
+  "titulo": "Dog barking in the street (Chile)",
+  "autor": "felix.blume",
+  "url": "https://freesound.org/people/felix.blume/sounds/411664/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "perro1",
+    "desde": 0.1,
+    "hasta": 3.4
+   },
+   {
+    "pieza": "perro2",
+    "desde": 4.7,
+    "hasta": 7.8
+   },
+   {
+    "pieza": "moto3",
+    "desde": 7.35,
+    "hasta": 12.15
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "395829",
+  "titulo": "Bird-Sing.mp3",
+  "autor": "Wakerone",
+  "url": "https://freesound.org/people/Wakerone/sounds/395829/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pajaro1",
+    "desde": 0,
+    "hasta": 3.25
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde",
+   "amb_ucv_tarde"
+  ]
+ },
+ {
+  "id": "395831",
+  "titulo": "Bird-Sing-2.mp3",
+  "autor": "Wakerone",
+  "url": "https://freesound.org/people/Wakerone/sounds/395831/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pajaro3",
+    "desde": 0,
+    "hasta": 2.6
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "371216",
+  "titulo": "Cock a doodle doo.wav",
+  "autor": "Mrthenoronha",
+  "url": "https://freesound.org/people/Mrthenoronha/sounds/371216/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "gallo",
+    "desde": 0.05,
+    "hasta": 2.25
+   }
+  ],
+  "usada_en": [
+   "amb_barrio_tarde"
+  ]
+ },
+ {
+  "id": "244458",
+  "titulo": "gorrion de quito.mp3",
+  "autor": "milton.",
+  "url": "https://freesound.org/people/milton./sounds/244458/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "gorrion",
+    "desde": 0,
+    "hasta": 2.27
+   }
+  ],
+  "usada_en": [
+   "amb_ucv_tarde"
+  ]
+ },
+ {
+  "id": "199340",
+  "titulo": "small crowd outside hot weather",
+  "autor": "s9ames",
+  "url": "https://freesound.org/people/s9ames/sounds/199340/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "patio1",
+    "desde": 0,
+    "hasta": 25.5
+   }
+  ],
+  "usada_en": [
+   "amb_ucv_tarde"
+  ]
+ },
+ {
+  "id": "185058",
+  "titulo": "People.wav",
+  "autor": "justeluis",
+  "url": "https://freesound.org/people/justeluis/sounds/185058/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "patio2",
+    "desde": 0.08,
+    "hasta": 5.1
+   }
+  ],
+  "usada_en": [
+   "amb_ucv_tarde"
+  ]
+ },
+ {
+  "id": "151773",
+  "titulo": "Pájaros Palenque.wav",
+  "autor": "universildo",
+  "url": "https://freesound.org/people/universildo/sounds/151773/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "palenque",
+    "desde": 1.5,
+    "hasta": 21.6
+   }
+  ],
+  "usada_en": [
+   "amb_ucv_tarde"
+  ]
+ }
+]

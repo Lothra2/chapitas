@@ -3,15 +3,17 @@
  "key": "chapa_techo",
  "entry": {
   "file": "chapa_techo_1.mp3",
-  "duration": 1.1654,
+  "duration": 1.1592,
   "gain": 0.9,
   "variants": [
    "chapa_techo_1.mp3",
-   "chapa_techo_2.mp3"
+   "chapa_techo_2.mp3",
+   "chapa_techo_3.mp3"
   ],
   "durations": [
-   1.1654,
-   1.07
+   1.1592,
+   1.0757,
+   1.1701
   ]
  }
 }

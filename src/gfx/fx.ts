@@ -387,6 +387,7 @@ export class Fx {
     this.time += dt;
     for (const o of this.pozos) this.brota(o, dt);
     if (this.pozos.length) this.pozos = this.pozos.filter((o) => o.t < CHORRO.dura);
+    if (wallDt > 0) this.gpu.obtura.value += (Math.min(1, Math.max(0.24, dt / wallDt)) - this.gpu.obtura.value) * Math.min(1, wallDt * 20);
     this.gpu.update(dt, wallDt);
     const cp = cam.position;
 

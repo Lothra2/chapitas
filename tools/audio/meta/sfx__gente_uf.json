@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "gente_uf",
+ "entry": {
+  "file": "gente_uf_1.mp3",
+  "duration": 1.1574,
+  "gain": 0.8,
+  "variants": [
+   "gente_uf_1.mp3",
+   "gente_uf_2.mp3",
+   "gente_uf_3.mp3"
+  ],
+  "durations": [
+   1.1574,
+   0.966,
+   1.2975
+  ]
+ }
+}

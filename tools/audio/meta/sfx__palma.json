@@ -3,15 +3,23 @@
  "key": "palma",
  "entry": {
   "file": "palma_1.mp3",
-  "duration": 0.1094,
+  "duration": 0.0711,
   "gain": 0.7,
   "variants": [
    "palma_1.mp3",
-   "palma_2.mp3"
+   "palma_2.mp3",
+   "palma_3.mp3",
+   "palma_4.mp3",
+   "palma_5.mp3",
+   "palma_6.mp3"
   ],
   "durations": [
-   0.1094,
-   0.1011
+   0.0711,
+   0.134,
+   0.1712,
+   0.1983,
+   0.1595,
+   0.2019
   ]
  }
 }

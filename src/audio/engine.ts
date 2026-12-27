@@ -16,6 +16,8 @@ export interface PlayOpts {
   offset?: number;
   /** Cuanto eco de calle lleva, 0..1. */
   wet?: number;
+  /** Una de las tomas en particular, no la que toque. */
+  variante?: number;
 }
 
 interface Entry {
@@ -224,7 +226,7 @@ export class AudioEngine {
       const ctx = this.ctx!;
       if (ctx.state !== 'running') void ctx.resume().catch(() => {});
       this.unlocked = true;
-      if (this.wantMusic && !this.curMusic) {
+      if (this.wantMusic && !this.curMusic && !this.amarrada) {
         const n = this.wantMusic;
         this.wantMusic = null;
         void this.music(n, 1.2, this.wantDesde);
@@ -636,7 +638,7 @@ export class AudioEngine {
     if (!ctx || !e) return;
     const files = e.variants && e.variants.length ? e.variants : e.file ? [e.file] : [];
     if (!files.length) return;
-    const file = files[this.pick('s:' + name, files.length)];
+    const file = files[o.variante ?? -1] ?? files[this.pick('s:' + name, files.length)];
     const when = ctx.currentTime + (o.delay ?? 0);
     const wet = o.wet ?? ECO.find(([re]) => re.test(name))?.[1] ?? 0.2;
     void this.load(file).then((buf) => {
@@ -849,6 +851,62 @@ export class AudioEngine {
     }
     this.enPausa = null;
     this.arranca(name, buf, e, fade, desde);
+  }
+
+  /** Viene en camino un tema amarrado a un segundo exacto: nadie mas lo arranca. */
+  private amarrada = false;
+
+  /**
+   * Un tema amarrado a un instante: el segundo `desde` del archivo suena dentro de `en`
+   * segundos. Si tarda en estar listo, entra ya empezado y no corrido. Suena una vez, y
+   * lo que venga despues lo releva como a cualquier musica.
+   */
+  async tema(name: string, en: number, desde = 0): Promise<void> {
+    const ctx = this.ctx;
+    const e = this.man.music[name];
+    if (!ctx || !e?.file) return;
+    const t = ctx.currentTime + en;
+    void this.music(null, 0.15);
+    this.wantMusic = name;
+    this.amarrada = true;
+    const buf = await this.load(e.file, true);
+    if (this.ctx !== ctx || this.wantMusic !== name || this.curMusic) return;
+    this.amarrada = false;
+    if (!buf) {
+      this.wantMusic = null;
+      return;
+    }
+    const ya = ctx.currentTime + 0.02;
+    const tarde = Math.max(0, ya - t);
+    if (desde + tarde >= buf.duration) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.value = e.gain ?? 1;
+    src.connect(gain).connect(this.musicBus);
+    src.start(t + tarde, desde + tarde);
+    const va: Sonando = { name, src, gain, t0: t + tarde, desde: desde + tarde };
+    this.curMusic = va;
+    src.onended = () => {
+      if (this.curMusic !== va) return;
+      this.curMusic = null;
+      this.wantMusic = null;
+      this.buffers.delete(e.file!);
+      this.alTerminar?.(name);
+    };
+  }
+
+  /** Por que segundo va el tema amarrado, negativo si todavia no entra. null si no hay reloj que seguir. */
+  vaElTema(name: string): number | null {
+    const m = this.curMusic;
+    if (!this.ctx || this.ctx.state !== 'running' || m?.name !== name) return null;
+    return m.desde + (this.ctx.currentTime - m.t0);
+  }
+
+  /** Va bajando un tema antes de que se pueda sonar. */
+  alista(name: string): void {
+    const file = this.man.music[name]?.file;
+    if (file && !this.bajadas.has(file)) void this.baja(file);
   }
 
   /** La misma cancion desde el principio, sin volver a bajarla. */

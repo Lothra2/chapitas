@@ -276,6 +276,13 @@ class Face {
     if (this.blinkPhase === 0) this.blinkPhase = 0.0001;
   }
 
+  /** Ojos abiertos por un rato: la camara esta en su cara. */
+  sinParpadear(t: number): void {
+    this.blinkT = Math.max(this.blinkT, t);
+    this.blinkPhase = 0;
+    this.blink = 0;
+  }
+
   update(dt: number): void {
     if (!this.has) return;
     if (this.holdT > 0) {

@@ -1,0 +1,18 @@
+{
+ "category": "sfx",
+ "key": "lento_sale",
+ "entry": {
+  "file": "lento_sale_1.mp3",
+  "duration": 0.86,
+  "gain": 0.8,
+  "variants": [
+   "lento_sale_1.mp3",
+   "lento_sale_2.mp3"
+  ],
+  "durations": [
+   0.86,
+   0.78
+  ],
+  "pico": 0.45
+ }
+}

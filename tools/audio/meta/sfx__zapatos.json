@@ -3,7 +3,7 @@
  "key": "zapatos",
  "entry": {
   "file": "zapatos_1.mp3",
-  "duration": 0.1726,
+  "duration": 0.2523,
   "gain": 0.55,
   "variants": [
    "zapatos_1.mp3",
@@ -11,15 +11,19 @@
    "zapatos_3.mp3",
    "zapatos_4.mp3",
    "zapatos_5.mp3",
-   "zapatos_6.mp3"
+   "zapatos_6.mp3",
+   "zapatos_7.mp3",
+   "zapatos_8.mp3"
   ],
   "durations": [
-   0.1726,
-   0.1546,
-   0.2305,
-   0.1646,
-   0.1511,
-   0.2428
+   0.2523,
+   0.2287,
+   0.2399,
+   0.222,
+   0.2112,
+   0.2895,
+   0.2448,
+   0.2888
   ]
  }
 }

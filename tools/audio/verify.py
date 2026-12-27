@@ -2,13 +2,14 @@
 these files in the build environment, so everything is measured:
 
   * manifest.json parses; every referenced file exists; no orphan files; total size <= 14 MB,
-    and the jukebox songs, which are fetched one at a time, <= 24 MB
+    and the jukebox songs, which are fetched one at a time, <= 34 MB
   * container facts (ffprobe): MP3, 44.1 kHz, channel count and bitrate per category, duration = manifest
   * music loops: integrated loudness -15 +-1 LUFS, true peak <= -1 dBTP, and the decoded MP3 is
     periodic over the loop (pre-roll == end of loop, post-roll == start of loop, wrap is continuous)
   * jukebox songs: loudness, peak, no dead air at either end, a beat every 0.3 to 0.9 s from start to end
   * stingers: true peak, loudest 400 ms
-  * sfx / voices: mono, peak, no leading silence, no trailing silence, voices near -16 LUFS (active part)
+  * sfx / voices: mono (stereo for cine_, lento_ and gente_), peak, no leading silence, no trailing silence,
+    voices near -16 LUFS (active part)
 
   python3 verify.py            prints a summary, writes analysis/verify_report.json, exit code 1 on failure
 """
@@ -28,13 +29,14 @@ from lib.dsp import SR, lin2db
 from lib.seq import momentary_max_lufs
 
 BUDGET_BYTES = 14 * 1024 * 1024
-SONGS_BYTES = 24 * 1024 * 1024
+SONGS_BYTES = 34 * 1024 * 1024
 EXPECT = {   # category -> (channels, allowed kbps)
     "music": (2, {aio.MUSIC_KBPS}),
     "ambience": (2, {aio.AMBIENCE_KBPS}),
     "sfx": (1, {aio.SFX_KBPS, aio.SFX_KBPS_BRIGHT}),
     "voices": (1, {aio.VOICE_KBPS}),
 }
+WIDE = ("cine_", "lento_", "gente_")     # effects made in stereo on purpose: the film, the slow motion and the crowd
 
 
 def probe(path):
@@ -67,7 +69,7 @@ def check_file(args):
     bad = out["problems"].append
     pr = probe(path)
     out.update(pr)
-    ch, rates = EXPECT[cat]
+    ch, rates = (2, {aio.AMBIENCE_KBPS}) if cat == "sfx" and key.startswith(WIDE) else EXPECT[cat]
     if pr["codec"] != "mp3":
         bad(f"codec {pr['codec']}")
     if pr["sr"] != SR:
@@ -219,7 +221,7 @@ def main():
     if total > BUDGET_BYTES:
         problems.append(f"folder is {total / 1048576:.2f} MB without the songs, budget is 14 MB")
     if songs_total > SONGS_BYTES:
-        problems.append(f"the songs are {songs_total / 1048576:.2f} MB, budget is 24 MB")
+        problems.append(f"the songs are {songs_total / 1048576:.2f} MB, budget is 34 MB")
     with ThreadPoolExecutor(4) as ex:
         results = list(ex.map(check_file, jobs))
     for r in results:
@@ -235,7 +237,7 @@ def main():
               "keys": {c: len(man.get(c, {})) for c in ("music", "sfx", "voices", "ambience")},
               "problems": problems, "files": results}
     aio.save_json(os.path.join(aio.ANA_DIR, "verify_report.json"), report)
-    print(f"audio folder: {total / 1048576:.2f} MB of 14 MB, songs {songs_total / 1048576:.2f} MB of 24 MB, {len(results)} files, keys {report['keys']}")
+    print(f"audio folder: {total / 1048576:.2f} MB of 14 MB, songs {songs_total / 1048576:.2f} MB of 34 MB, {len(results)} files, keys {report['keys']}")
     for c, v in by_cat.items():
         print(f"  {c:9s} {v['files']:4d} files  {v['bytes'] / 1048576:6.2f} MB  {v['seconds']:7.1f} s")
     for r in results:

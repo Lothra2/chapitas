@@ -11,6 +11,8 @@ import { Game } from './game/game';
 import { LugarId, lugarValido } from './game/lugares';
 
 const BASE = import.meta.env.BASE_URL;
+/** Ya vio el intro completo. Si el intro cambia, cambia el numero y se vuelve a ver. */
+const VISTO = 'chapitas.intro.v1';
 
 async function fontsReady(): Promise<void> {
   // Los rotulos de tiza y de las chapas se dibujan en lienzo: hace falta que
@@ -77,6 +79,23 @@ async function start(saved: unknown): Promise<void> {
     },
   };
 
+  // La primera vez el intro se ve completo. Despues entra directo al batazo.
+  let conIntro = false;
+  const abre = (): void => {
+    if (!conIntro) return ui.loadingDone();
+    conIntro = false;
+    ui.puerta(() => {
+      let visto = false;
+      try {
+        visto = localStorage.getItem(VISTO) === '1';
+        localStorage.setItem(VISTO, '1');
+      } catch {
+        /* sin almacenamiento se ve completo */
+      }
+      game.arrancaIntro(flags.intro === '1' || !visto);
+    });
+  };
+
   let frames = 0;
   const loop = new Loop({
     frame: (dt) => {
@@ -87,7 +106,7 @@ async function start(saved: unknown): Promise<void> {
       gfx.medida.cpu += (performance.now() - t0 - gfx.medida.cpu) * 0.03;
       frames++;
       w.__frames = frames;
-      if (frames === 2 || (tapado && !--tapado)) ui.loadingDone();
+      if (frames === 2 || (tapado && !--tapado)) abre();
       if ((frames === 20 || frames === 90) && gfx.info.webgpu && estaNegro(canvas) && motor.negro()) location.reload();
       if (frames === 240) motor.firme();
       if (gfx.ahogado) {
@@ -107,7 +126,11 @@ async function start(saved: unknown): Promise<void> {
       restored = false;
     }
   }
-  if (!restored) game.showMenu();
+  if (!restored) {
+    conIntro = flags.intro !== '0';
+    if (conIntro) game.alistaIntro();
+    else game.showMenu();
+  }
   loop.start();
   w.claude?.hot?.snapshot?.(() => game.snapshot());
 }

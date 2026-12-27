@@ -156,6 +156,8 @@ export class Particles {
   private now: Node = uniform(0);
   /** Reloj aparte para lo que siempre flota: no se congela con la camara lenta. */
   private wall: Node = uniform(0);
+  /** Cuanto se estira una chispa: en camara lenta la foto dura menos y salen cortas. */
+  readonly obtura: { value: number } = uniform(1) as Node;
   private motes: THREE.Mesh | null = null;
   private polillas: THREE.Mesh | null = null;
 
@@ -193,7 +195,8 @@ export class Particles {
     const iD: Node = attribute('iD', 'vec4');
     const iE: Node = attribute('iE', 'vec4');
     const corner: Node = positionGeometry.xy;
-    const t: Node = this.now.sub(iA.w);
+    // El fogonazo es luz: dura lo mismo aunque el mundo vaya lento.
+    const t: Node = select(abs(iE.x.sub(3)).lessThan(0.5), this.wall.sub(iE.w), this.now.sub(iA.w));
     const u: Node = t.div(max(iB.w, 0.001));
     const alive: Node = u.greaterThanEqual(0).and(u.lessThan(1));
     const vN: Node = varying(vec3(0, 1, 0), 'pN');
@@ -234,7 +237,7 @@ export class Particles {
       const sl: Node = length(vs).toVar();
       const dirS: Node = select(sl.greaterThan(0.05), vs.div(max(sl, 0.001)), U).toVar();
       const sideS: Node = unit(cross(dirS, F));
-      const spA: Node = sideS.mul(corner.x.mul(size)).add(dirS.mul(corner.y.mul(size.add(sl.mul(select(gota, float(0.021), float(0.014)))))));
+      const spA: Node = sideS.mul(corner.x.mul(size)).add(dirS.mul(corner.y.mul(size.add(sl.mul(select(gota, float(0.021), float(0.014))).mul(this.obtura as Node)))));
       // La mancha se abre de golpe y no crece mas.
       const abre: Node = size.mul(min(t.sub(iE.w).mul(16), 1).mul(2.4).add(1.6)).mul(seed.mul(0.8).add(0.7));
       const charco: Node = vec3(corner.x.mul(abre), seed.mul(0.012).add(0.008), corner.y.mul(abre).mul(-1));
@@ -274,9 +277,9 @@ export class Particles {
       const cP: Node = vD.xyz.mul(amb.add(sunL.mul(0.55)));
       const outP: Node = vec4(cP.mul(aP), aP);
       // Chispa: del blanco al rojo mientras se enfria.
-      const hot: Node = mix(vec3(1, 0.95, 0.8), vec3(1, 0.24, 0.04), smoothstep(0, 0.8, vU));
+      const hot: Node = mix(vec3(1, 0.74, 0.34), vec3(1, 0.24, 0.04), smoothstep(0, 0.8, vU));
       const aS: Node = smoothstep(1, 0.1, abs(vQ.x)).mul(smoothstep(1, 0.3, abs(vQ.y))).mul(float(1).sub(vU)).mul(vD.w);
-      const outS: Node = vec4(hot.mul(vD.xyz).mul(aS).mul(9), 0);
+      const outS: Node = vec4(hot.mul(vD.xyz).mul(aS).mul(6.5), 0);
       // Papel: mate, por los dos lados, con algo de luz que lo atraviesa.
       const nl: Node = dot(unit(vN), unit(vL));
       const lamb: Node = max(nl, 0).add(max(nl.negate(), 0).mul(0.55));
@@ -478,7 +481,7 @@ export class Particles {
     (this.B.array as Float32Array).set([o.vx ?? 0, o.vy ?? 0, o.vz ?? 0, o.life], i * 4);
     (this.C.array as Float32Array).set([o.size, o.grow ?? 0, o.drag ?? 1, o.grav ?? 0], i * 4);
     (this.D.array as Float32Array).set([o.r, o.g, o.b, o.a], i * 4);
-    (this.E.array as Float32Array).set([o.kind, Math.random(), o.spin ?? 0, o.cae ?? 0], i * 4);
+    (this.E.array as Float32Array).set([o.kind, Math.random(), o.spin ?? 0, o.kind === Kind.Destello ? this.wall.value : (o.cae ?? 0)], i * 4);
     if (this.dirtyFrom < 0) this.dirtyFrom = i;
     this.dirtyTo = i;
   }

@@ -3,7 +3,7 @@
  "key": "fildeada",
  "entry": {
   "file": "fildeada_1.mp3",
-  "duration": 0.1788,
+  "duration": 0.2363,
   "gain": 0.8,
   "variants": [
    "fildeada_1.mp3",
@@ -11,9 +11,9 @@
    "fildeada_3.mp3"
   ],
   "durations": [
-   0.1788,
-   0.1788,
-   0.1929
+   0.2363,
+   0.235,
+   0.2398
   ]
  }
 }

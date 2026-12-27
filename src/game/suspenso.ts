@@ -111,7 +111,7 @@ export class Suspenso {
     this.ui.momento(this.late || q.texto ? q.texto : '', q.v >= 0.75);
     if (this.late) {
       this.audio.tension(0.35 + 0.35 * q.v);
-      if (q.v >= 0.75) this.audio.sfx('cine_subida', { gain: 0.5 });
+      if (q.v >= 0.75) this.audio.sfx('cine_subida', { gain: 0.45, variante: 0 });
     }
   }
 

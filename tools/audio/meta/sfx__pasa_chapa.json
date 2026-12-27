@@ -1,0 +1,20 @@
+{
+ "category": "sfx",
+ "key": "pasa_chapa",
+ "entry": {
+  "file": "pasa_chapa_1.mp3",
+  "duration": 1.1173,
+  "gain": 0.7,
+  "variants": [
+   "pasa_chapa_1.mp3",
+   "pasa_chapa_2.mp3",
+   "pasa_chapa_3.mp3"
+  ],
+  "durations": [
+   1.1173,
+   1.1534,
+   1.1814
+  ],
+  "pico": 0.5
+ }
+}

@@ -132,6 +132,8 @@ export class PitcherRig extends CuerpoLibre {
   /** Lo que hay que hacer apenas termine de caer. */
   private alCaer: (() => void) | null = null;
   private moneda = -1;
+  /** La lanza una vez y no mas. */
+  private sola = false;
   private proxMoneda = 1;
   // --- caminar de vuelta a la raya
   private meta = V();
@@ -203,6 +205,17 @@ export class PitcherRig extends CuerpoLibre {
     this.viaje = null;
     this.pie = null;
     this.w = this.goal = 1;
+  }
+
+  /** Tranquilo, viendo al que batea, y con la chapa saltando en la mano como una moneda. */
+  luce(aguanta: number): void {
+    this.snap();
+    this.how = 'suelto';
+    this.cur.set(this.fig.suelto);
+    this.mark();
+    this.cambio = aguanta;
+    this.moneda = 0;
+    this.sola = true;
   }
 
   /** Fija una postura, para revisarla. */
@@ -429,7 +442,8 @@ export class PitcherRig extends CuerpoLibre {
       if (this.moneda > T + 0.3) {
         this.moneda = -1;
         this.vuelo = this.giro = 0;
-        this.proxMoneda = Math.random() < 0.6 ? 0.15 : 1.2 + Math.random();
+        this.proxMoneda = this.sola ? 60 : Math.random() < 0.6 ? 0.15 : 1.2 + Math.random();
+        this.sola = false;
       }
     }
   }

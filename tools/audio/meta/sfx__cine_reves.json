@@ -1,0 +1,10 @@
+{
+ "category": "sfx",
+ "key": "cine_reves",
+ "entry": {
+  "file": "cine_reves.mp3",
+  "duration": 1.5,
+  "gain": 0.7,
+  "pico": 1.5
+ }
+}

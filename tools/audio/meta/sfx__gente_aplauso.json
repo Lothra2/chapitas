@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "gente_aplauso",
+ "entry": {
+  "file": "gente_aplauso_1.mp3",
+  "duration": 2.5357,
+  "gain": 0.65,
+  "variants": [
+   "gente_aplauso_1.mp3",
+   "gente_aplauso_2.mp3"
+  ],
+  "durations": [
+   2.5357,
+   2.5311
+  ]
+ }
+}

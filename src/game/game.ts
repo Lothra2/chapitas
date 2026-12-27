@@ -8,6 +8,7 @@ import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
 import { Atajada } from './atajada';
 import { Suspenso } from './suspenso';
+import { Intro, TEMA } from './intro';
 import { World, TeamDef, Control } from './world';
 import { LUGARES, LugarId, abiertos, lugarValido } from './lugares';
 import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
@@ -27,7 +28,7 @@ import { Rng, mixSeed } from '../sim/rng';
 import type { SwingInput } from '../sim/swing';
 import type { NetSession, NetMsg } from '../net/session';
 
-type Phase = 'menu' | 'espera' | 'apunta' | 'impulso' | 'vivo' | 'muestra' | 'final';
+type Phase = 'intro' | 'menu' | 'espera' | 'apunta' | 'impulso' | 'vivo' | 'muestra' | 'final';
 
 interface Timer {
   t: number;
@@ -126,6 +127,7 @@ export class Game {
   /** Lo de agarrarla viva. En linea, hasta que paso se sabe lo que hizo la mano del otro. */
   private ata!: Atajada;
   private susp!: Suspenso;
+  private intro: Intro | null = null;
   private manoHasta = Infinity;
   /** En linea lo escoge quien abre la sala, y vale para los dos. */
   private netMano = false;
@@ -175,7 +177,7 @@ export class Game {
     window.addEventListener('keydown', (e) => this.onKey(e, true));
     window.addEventListener('keyup', (e) => this.onKey(e, false));
     const seFue = (fuera: boolean): void => {
-      if (fuera && this.phase !== 'menu' && this.phase !== 'final' && this.mode !== 'online') this.pause();
+      if (fuera && this.phase !== 'menu' && this.phase !== 'intro' && this.phase !== 'final' && this.mode !== 'online') this.pause();
       if (fuera) audio.salir();
       else audio.volver();
     };
@@ -209,7 +211,7 @@ export class Game {
       if (k > 0.03) this.audio.sfx('zapatos', { gain: k, pan: this.lado(p), rate: 0.94 + 0.12 * Math.random(), wet: 0.12 });
     };
     world.onStick = (what, k) => {
-      const g = this.phase === 'menu' ? 0.3 : 1;
+      const g = this.phase === 'menu' ? 0.3 : this.phase === 'intro' ? 0.45 : 1;
       if (what === 'piso') this.audio.sfx(this.audio.has('palo_piso') ? 'palo_piso' : 'hit_weak', { gain: k * g });
       else if (this.audio.has('palo_toque')) this.audio.sfx('palo_toque', { gain: k * g });
     };
@@ -328,6 +330,55 @@ export class Game {
   /** Palmas de la gente, desparejas como son de verdad. */
   private palmas(n: number, desde = 0): void {
     for (let i = 0; i < n; i++) this.audio.sfx('palma', { gain: 0.35 + Math.random() * 0.3, pan: Math.random() * 1.4 - 0.7, delay: desde + i * 0.13 + Math.random() * 0.16 });
+  }
+
+  // ----------------------------------------------------------------- intro
+
+  /** Detras de la pantalla de carga: la gente en su sitio y el batazo escogido, esperando el primer toque. */
+  alistaIntro(): void {
+    this.phase = 'intro';
+    this.mode = 'demo';
+    this.clearTimers();
+    this.sim = null;
+    this.ui.hudShow(false);
+    this.ui.controlsHide();
+    this.world.reticles.group.visible = false;
+    // Batean Los Panas, y de primero El Jefe.
+    this.teams = teamsFor('demo', true, this.world.lugar);
+    this.match = newMatch({ innings: 9 });
+    this.match.half = 1;
+    this.sideKey = '';
+    this.setSides(true);
+    this.intro = new Intro(this.gfx, this.audio, this.ui, this.world, () => {
+      this.intro = null;
+      this.simScale = 1;
+      this.rocola.presenta();
+      this.showMenu();
+      this.world.cam.go(SHOTS.menu, 0);
+    });
+    this.intro.prepara();
+    this.audio.alista(TEMA);
+  }
+
+  /** Primer toque. La primera vez se ve completo, despues entra directo al batazo. */
+  arrancaIntro(completo: boolean): void {
+    if (!this.intro) return this.showMenu();
+    this.audio.unlock();
+    this.audio.preload(
+      ['chapa_gira', 'cine_golpe', 'vidrio', 'gente_grito', 'cine_brillo', 'latido', 'barrido', 'cine_subida', 'lanzamiento', 'lento_entra', 'lento_sale', 'pasa_chapa', 'swing_fuerte', 'hit_clean', 'gente_uf', 'gente_aplauso'],
+      ['epa_chamo'],
+    );
+    void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
+    this.intro.arranca(completo);
+  }
+
+  /** Desde los ajustes: otra vez, completo. */
+  verIntro(): void {
+    if (this.phase !== 'menu') return;
+    this.ui.quitaMenu();
+    this.rocola.calla(0.3);
+    this.alistaIntro();
+    this.arrancaIntro(true);
   }
 
   // ------------------------------------------------------------------ menu
@@ -471,6 +522,7 @@ export class Game {
       (s) => this.guardaAjustes(s),
       () => this.ui.closeSheet(),
       this.ficha(),
+      () => this.verIntro(),
     );
   }
 
@@ -1684,7 +1736,7 @@ export class Game {
   // ------------------------------------------------------------------ pausa
 
   pause(): void {
-    if (this.paused || this.phase === 'menu' || this.phase === 'final') return;
+    if (this.paused || this.phase === 'menu' || this.phase === 'intro' || this.phase === 'final') return;
     if (this.ui.sheetOpen) return;
     this.paused = true;
     this.ui.cierraDisco();
@@ -1837,6 +1889,10 @@ export class Game {
     if (down) this.keys.add(k);
     else this.keys.delete(k);
     if (down && e.repeat) return;
+    if (this.phase === 'intro') {
+      if (down) this.intro?.salta();
+      return;
+    }
     if (down && k === 'escape') {
       if (this.paused) this.resume();
       else this.pause();
@@ -1903,7 +1959,13 @@ export class Game {
       this.charla();
       this.sigueRetrato(dt);
       this.stepPitchHold(dt);
-      if (this.repe) this.stepRepe(dt);
+      if (this.phase === 'intro') {
+        if (this.intro?.activo) this.simScale = this.intro.frame(dt);
+        else {
+          this.simScale = 1;
+          this.world.syncPlay(null, 0, dt);
+        }
+      } else if (this.repe) this.stepRepe(dt);
       else {
         this.susp.update(dt, this.sim, {
           fase: this.phase,

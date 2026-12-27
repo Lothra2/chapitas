@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "gente_ay",
+ "entry": {
+  "file": "gente_ay_1.mp3",
+  "duration": 1.4562,
+  "gain": 0.7,
+  "variants": [
+   "gente_ay_1.mp3",
+   "gente_ay_2.mp3"
+  ],
+  "durations": [
+   1.4562,
+   1.6336
+  ]
+ }
+}

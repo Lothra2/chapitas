@@ -1,0 +1,13 @@
+{
+ "category": "sfx",
+ "key": "zumbido_chapa",
+ "entry": {
+  "file": "zumbido_chapa.mp3",
+  "duration": 2.5,
+  "loop": {
+   "start": 0.25,
+   "end": 2.25
+  },
+  "gain": 0.4
+ }
+}

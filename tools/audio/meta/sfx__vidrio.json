@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "vidrio",
+ "entry": {
+  "file": "vidrio_1.mp3",
+  "duration": 0.5249,
+  "gain": 0.7,
+  "variants": [
+   "vidrio_1.mp3",
+   "vidrio_2.mp3",
+   "vidrio_3.mp3"
+  ],
+  "durations": [
+   0.5249,
+   0.4565,
+   0.4766
+  ]
+ }
+}

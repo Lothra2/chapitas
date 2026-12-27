@@ -39,6 +39,12 @@ STEPS = [
     ("music", ["music_radio_changa.py"]),
     ("voices", ["voices.py", "--offline"]),
 ]
+# After the others: it uses their synthesis as layers and replaces the effects and ambiences it knows with the
+# versions made from CC0 recordings (tools/audio/fuentes_cc0/).  Whoever runs sfx_core, sfx_world, sfx_powers or
+# ambience alone has to run `python3 sfx_reales.py --instala` afterwards.
+AFTER = [
+    ("sfx", ["sfx_reales.py", "--instala"]),
+]
 GROUPS = ("sfx", "ambience", "music", "stingers", "voices")
 
 
@@ -60,22 +66,14 @@ def write_credits():
         f"| {spk} | `{v['id']}` | {v['name']} | {v['author']} | {v['visibility']} | {v['source']} | {str(v['licensed']).lower()} | {', '.join(v['languages'])} |"
         for spk, v in voices.VOICES.items())
     from lib import registry
+    import sfx_reales
+    recorded_effects = "".join(sfx_reales.creditos())       # what is synthesized, what is recorded and by whom
     man, _ = registry.build_manifest()
     lista = sorted((e["cancion"] for e in man["music"].values() if e.get("cancion")), key=lambda c: c["n"])
     canciones = "| song | band | genre | seed |\n|---|---|---|---|\n" + "\n".join(f"| {c['titulo']} | {c['quien']} | {c['genero']} | {c['semilla']} |" for c in lista)
     text = f"""# Chapitas: audio credits
 
-## Music, sound effects and ambience
-
-Every backing track (`tema_menu`, `duelo_a`, `duelo_b`, `tension`, `radio_changa`, the `sting_*` stingers),
-every sound effect and the ambience loop in this folder is an original work made for this game. All of it
-is synthesized by the Python scripts in `tools/audio/` (oscillators, filters, physical and modal models,
-an offline sequencer and mixer). No samples, loops, MIDI files or recordings from anywhere were used, and
-no melody, riff, lyric or signature element of an existing song is quoted. The genres referenced
-(reggaeton and its dembow rhythm, salsa and bomba percussion patterns, bachata-style guitar arpeggios,
-Caracas "changa tuki") are stylistic conventions; the patterns, hooks and arrangements were written here.
-
-## Songs
+{recorded_effects}## Songs
 
 {canciones}
 
@@ -86,6 +84,9 @@ only genres, instruments, tempo and years. No existing song, artist or voice was
 imitated on purpose, and the singers do not exist. Several takes were compared with the Audiobox Aesthetics
 model (Meta, CC BY 4.0) and with a local speech recogniser that checked the lyrics. The masters are ours
 (`tools/audio/rocola/master.py`).
+
+The theme of the intro (`tema_intro.mp3`) is an instrumental generated the same way and with the same model,
+then cut so that its drop falls on the hit (`tools/audio/rocola/intro.py`).
 
 ## Voices
 
@@ -129,15 +130,17 @@ def main(argv):
         jobs = int(argv[argv.index("--jobs") + 1])
     groups = [a for a in argv if a in GROUPS] or list(GROUPS)
     steps = [s for s in STEPS if s[0] in groups]
+    after = [s for s in AFTER if s[0] in groups or "ambience" in groups]
     t0 = time.time()
     failed = []
     with ThreadPoolExecutor(jobs) as ex:
-        for group, name, code, dt, log in ex.map(run_step, steps):
-            print(f"  [{group:8s}] {name:24s} {'ok' if code == 0 else 'FAILED (%d)' % code}  {dt:6.1f} s", flush=True)
-            if code != 0:
-                failed.append(name)
-                with open(log, encoding="utf-8") as f:
-                    print("".join(f.readlines()[-15:]))
+        for phase in (steps, after):
+            for group, name, code, dt, log in ex.map(run_step, phase):
+                print(f"  [{group:8s}] {name:24s} {'ok' if code == 0 else 'FAILED (%d)' % code}  {dt:6.1f} s", flush=True)
+                if code != 0:
+                    failed.append(name)
+                    with open(log, encoding="utf-8") as f:
+                        print("".join(f.readlines()[-15:]))
     from lib import aio, registry
     man, missing = registry.build_manifest()
     write_credits()

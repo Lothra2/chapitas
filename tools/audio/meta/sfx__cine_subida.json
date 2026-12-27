@@ -1,0 +1,21 @@
+{
+ "category": "sfx",
+ "key": "cine_subida",
+ "entry": {
+  "file": "cine_subida_1.mp3",
+  "duration": 2.0,
+  "gain": 0.75,
+  "variants": [
+   "cine_subida_1.mp3",
+   "cine_subida_2.mp3"
+  ],
+  "durations": [
+   2.0,
+   4.0
+  ],
+  "picos": [
+   2.0,
+   4.0
+  ]
+ }
+}

@@ -3,15 +3,17 @@
  "key": "palo_toque",
  "entry": {
   "file": "palo_toque_1.mp3",
-  "duration": 0.085,
+  "duration": 0.1045,
   "gain": 0.45,
   "variants": [
    "palo_toque_1.mp3",
-   "palo_toque_2.mp3"
+   "palo_toque_2.mp3",
+   "palo_toque_3.mp3"
   ],
   "durations": [
-   0.085,
-   0.085
+   0.1045,
+   0.0837,
+   0.0785
   ]
  }
 }

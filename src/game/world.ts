@@ -709,6 +709,15 @@ export class World {
     }
   }
 
+  /** La chapa puesta a mano en la calle, de su tamano de verdad. */
+  posaChapa(p: THREE.Vector3, n: THREE.Vector3, giro: number, dt: number): void {
+    this.chapa.visible = true;
+    this.chapa.set(p, n, giro);
+    this.chapaProbe.update(this.stage.probes, p.x, 0.3, p.z, dt);
+    this.chapa.cerca = 0.25;
+    this.chapa.present(this.gfx.camera, this.stage.luzEn(p), 0, 0, dt);
+  }
+
   /** Coloca chapa y fildeadores segun la simulacion y le da el reloj al bateador. */
   syncPlay(sim: PlaySim | null, alpha: number, dt: number): void {
     const cam = this.gfx.camera;
@@ -753,6 +762,7 @@ export class World {
         this.fx.trailPoint(p, Math.hypot(c.v.x, c.v.y, c.v.z));
       }
       this.chapaProbe.update(this.stage.probes, this.chapa.pos.x, Math.max(0.3, this.chapa.pos.y), this.chapa.pos.z, dt);
+      this.chapa.cerca = this.cerca;
       this.chapa.present(cam, this.stage.luzEn(this.chapa.pos), (c.mode === 'air' ? 1.25 : 0.9) * (1 - 0.5 * this.cerca), (c.mode === 'air' ? 1 : 0.3) * (1 - 0.9 * this.cerca), dt);
     } else if (!this.heldBy) this.chapa.visible = false;
 

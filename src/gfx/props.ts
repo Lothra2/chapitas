@@ -330,6 +330,8 @@ export interface ChapaView {
   /** `glow` 1 en el aire. En la mano se deja en 0: solo brilla si el sol le pega de frente. */
   present(cam: THREE.Camera, sunDir: THREE.Vector3, boost: number, glow: number, dt: number): void;
   setBrand(i: number): void;
+  /** 0..1: la camara la lleva pegada. Se le baja el espejo para que se vea la chapa y no el sol. */
+  cerca: number;
   visible: boolean;
   readonly pos: THREE.Vector3;
 }
@@ -365,6 +367,11 @@ export async function buildChapa(base: string, stage: StageInfo, probe: ProbeLig
     disc.add(v);
   }
   variants[0].visible = true;
+  const latas: { m: THREE.MeshStandardMaterial; r: number }[] = [];
+  disc.traverse((o) => {
+    for (const m of [(o as THREE.Mesh).material ?? []].flat() as THREE.MeshStandardMaterial[]) if (m.roughness !== undefined && !latas.some((l) => l.m === m)) latas.push({ m, r: m.roughness });
+  });
+  let mate = 0;
 
   // Destello: se enciende cuando el disco refleja el sol hacia la camara.
   const glowMat = new THREE.SpriteNodeMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -387,6 +394,7 @@ export async function buildChapa(base: string, stage: StageInfo, probe: ProbeLig
 
   const view: ChapaView = {
     group,
+    cerca: 0,
     pos: group.position,
     get visible() {
       return group.visible;
@@ -412,7 +420,11 @@ export async function buildChapa(base: string, stage: StageInfo, probe: ProbeLig
       // Brillo especular del disco: vector medio entre sol y camara contra la normal.
       tmp.copy(cam.position).sub(group.position).normalize();
       half.copy(tmp).add(sunDir).normalize();
-      const spec = Math.pow(Math.abs(half.dot(nrm)), 24);
+      const spec = Math.pow(Math.abs(half.dot(nrm)), 24) * (1 - 0.85 * view.cerca);
+      if (Math.abs(mate - view.cerca) > 0.01) {
+        mate = view.cerca;
+        for (const l of latas) l.m.roughness = l.r * (1 + 1.5 * mate);
+      }
       const target = glowK * 0.22 + spec * (0.25 + glowK * 1.35);
       glint += (target - glint) * Math.min(1, dt * 30);
       glowGain.value = glint * boost;

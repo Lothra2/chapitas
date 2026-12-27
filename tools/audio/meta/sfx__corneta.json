@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "corneta",
+ "entry": {
+  "file": "corneta_1.mp3",
+  "duration": 0.8627,
+  "gain": 0.5,
+  "variants": [
+   "corneta_1.mp3",
+   "corneta_2.mp3"
+  ],
+  "durations": [
+   0.8627,
+   0.7166
+  ]
+ }
+}

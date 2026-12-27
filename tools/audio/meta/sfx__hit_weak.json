@@ -3,7 +3,7 @@
  "key": "hit_weak",
  "entry": {
   "file": "hit_weak_1.mp3",
-  "duration": 0.1964,
+  "duration": 0.3303,
   "gain": 0.85,
   "variants": [
    "hit_weak_1.mp3",
@@ -11,9 +11,9 @@
    "hit_weak_3.mp3"
   ],
   "durations": [
-   0.1964,
-   0.2031,
-   0.2096
+   0.3303,
+   0.2034,
+   0.3444
   ]
  }
 }

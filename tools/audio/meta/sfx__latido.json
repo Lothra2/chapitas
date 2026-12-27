@@ -1,0 +1,18 @@
+{
+ "category": "sfx",
+ "key": "latido",
+ "entry": {
+  "file": "latido_1.mp3",
+  "duration": 0.5239,
+  "gain": 1.0,
+  "variants": [
+   "latido_1.mp3",
+   "latido_2.mp3"
+  ],
+  "durations": [
+   0.5239,
+   0.4454
+  ],
+  "pico": 0.01
+ }
+}

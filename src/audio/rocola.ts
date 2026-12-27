@@ -60,9 +60,14 @@ export class Rocola {
   private iba = 0;
   private vuelta = 0;
   private oidas = new Set<string>();
+  private tema = false;
 
   constructor(private audio: AudioEngine) {
     audio.alTerminar = (n) => {
+      if (this.tema) {
+        this.tema = false;
+        return this.aplica(0.05);
+      }
       if (this.actual?.id !== n) return;
       this.elige();
       this.suena(0.05);
@@ -93,6 +98,11 @@ export class Rocola {
   }
 
   // ------------------------------------------------------- lo que pide el juego
+
+  /** Viene sonando el tema del intro: en el menu se deja hasta que se acabe o pidan otra cosa. */
+  presenta(): void {
+    this.tema = this.emisora !== 'nada';
+  }
 
   menu(): void {
     this.pasa('menu', 1.2);
@@ -245,6 +255,8 @@ export class Rocola {
   private arma(fade: number): void {
     const a = this.audio;
     const m = this.ahora;
+    if (this.tema && m === 'menu' && !this.escogiendo && !this.manda && !this.parada) return;
+    this.tema = false;
     if (this.parada) {
       if (this.actual) this.iba = a.vaLaMusica(this.actual.id) || this.iba;
       void a.music(null, fade, undefined, true);

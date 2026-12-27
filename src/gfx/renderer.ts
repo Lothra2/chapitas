@@ -413,6 +413,35 @@ export class Gfx {
     else this.renderer.render(this.scene, this.camera);
   }
 
+  private sombraEntera: { l: number; r: number; t: number; b: number; bias: number; normal: number } | null = null;
+
+  /**
+   * Junta todo el mapa de sombra del sol alrededor de un punto, para una toma muy de
+   * cerca: ahi un centimetro de sombra ya se ve cuadrado. Con null vuelve a la calle.
+   */
+  lupaSombra(p: THREE.Vector3 | null, radio = 0.5): void {
+    const sol = this.clave as THREE.DirectionalLight | null;
+    if (!sol?.isDirectionalLight) return;
+    const c = sol.shadow.camera as THREE.OrthographicCamera;
+    const s = sol.shadow;
+    const e = this.sombraEntera;
+    if (!p) {
+      if (!e) return;
+      Object.assign(c, { left: e.l, right: e.r, top: e.t, bottom: e.b });
+      s.bias = e.bias;
+      s.normalBias = e.normal;
+      this.sombraEntera = null;
+    } else {
+      this.sombraEntera ??= { l: c.left, r: c.right, t: c.top, b: c.bottom, bias: s.bias, normal: s.normalBias };
+      const q = p.clone().applyMatrix4(c.matrixWorldInverse);
+      Object.assign(c, { left: q.x - radio, right: q.x + radio, top: q.y + radio, bottom: q.y - radio });
+      s.bias = -0.00002;
+      s.normalBias = 0.0012;
+    }
+    c.updateProjectionMatrix();
+    s.needsUpdate = true;
+  }
+
   get renderScale(): number {
     return this.dyn;
   }
