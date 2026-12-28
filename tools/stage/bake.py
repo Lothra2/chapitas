@@ -192,6 +192,8 @@ def build_scene(B, samples):
     farol = getattr(B["meta"], "farol", None)
     if NIGHT and farol:
         sun = scene.lamp(sc, scene.farol_lamp(farol))            # the key lamp plays the part of the sun
+    elif sun is not None and getattr(B["meta"], "alcance", None):
+        sun = scene.beam(sc, sun, B["meta"].alcance)             # floodlights: the key light ends at the edge of the court
     if sun is not None:
         sun.visible_camera = False
     # Decals that borrow the lightmap of the surface they lie on (every vertex borrowed) take no part in the bake: their own

@@ -58,6 +58,18 @@ def farol_lamp(f):
                 cone_deg=2.0 * f.get("angulo", 66.0), penumbra=f.get("penumbra", 0.35), radius=f.get("radio", 0.05))
 
 
+def beam(sc, sun, al):
+    """A key light that stands for floodlights has an edge (stage.json sun.alcance, the engine uses the same formula): full inside r0,
+    nothing outside r1, measured from the line through `centro` toward the light.  A far spot lamp with that cone takes the place of the sun."""
+    far = 400.0
+    c = np.array(al["centro"], float)
+    ob = lamp(sc, dict(name="haz", type="spot", p=tuple(c + sun_dir_game() * far), hacia=tuple(c), color=tuple(sun.data.color), intensity=sun.data.energy * far * far,
+                       cone_deg=2.0 * math.degrees(math.atan(al["r1"] / far)), radius=1.85))
+    ob.data.spot_blend = 1.0 - (al["r0"] / al["r1"]) ** 2
+    bpy.data.objects.remove(sun)
+    return ob
+
+
 def lamps(sc, meta):
     """Every baked lamp of the stage.  Returns their objects."""
     return [lamp(sc, l) for l in meta.lights if l.get("baked") and l.get("type") in ("point", "spot", "area")]
@@ -70,6 +82,8 @@ def make(mb, lmuv=None, sky=None, sun_color=None, with_sun=not NIGHT, with_sky=T
     for key, ob in obs.items():
         if key[0] == "backdrop":
             # an unlit matte far away: it never shades the stage, but its glow is part of the light arriving from the valley
+            ob.visible_shadow = False
+        if key[0].startswith("torres_"):                     # the poles the key light stands for: they do not shade their own light
             ob.visible_shadow = False
         if key[1].startswith("halo_"):                       # painted glow, added on screen by the game: seen by the camera only
             ob.visible_shadow = ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = False

@@ -24,6 +24,8 @@ def main():
         scene.lamps(sc, B["meta"])
         if NIGHT and getattr(B["meta"], "farol", None):
             scene.lamp(sc, scene.farol_lamp(B["meta"].farol))
+        elif sun is not None and getattr(B["meta"], "alcance", None):
+            sun = scene.beam(sc, sun, B["meta"].alcance)
         for key, ob in obs.items():
             if scene.is_source(key[1]):
                 ob.visible_shadow = False

@@ -134,7 +134,10 @@ def blender_material(name, texdir=None, lm_image=None):
         em = nt.nodes.new("ShaderNodeEmission")
         nt.links.new(mul.outputs[2], em.inputs["Color"])
         em.inputs["Strength"].default_value = 1.0
-        if m.get("alpha", "OPAQUE") != "OPAQUE" and alpha_src is not None:
+        if name.startswith("halo_"):                                     # painted glow: added to what is behind, as in the game
+            tr = nt.nodes.new("ShaderNodeBsdfTransparent"); ad = nt.nodes.new("ShaderNodeAddShader")
+            nt.links.new(em.outputs[0], ad.inputs[0]); nt.links.new(tr.outputs[0], ad.inputs[1]); nt.links.new(ad.outputs[0], out.inputs["Surface"])
+        elif m.get("alpha", "OPAQUE") != "OPAQUE" and alpha_src is not None:
             tr = nt.nodes.new("ShaderNodeBsdfTransparent")
             mx = nt.nodes.new("ShaderNodeMixShader")
             nt.links.new(alpha_src, mx.inputs[0]); nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(em.outputs[0], mx.inputs[2])
