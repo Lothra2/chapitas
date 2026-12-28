@@ -1,7 +1,8 @@
 """Step (after the bake): what the puddles, the paint and the chrome reflect.
 
-The game reflects sky.hdr everywhere and shows fondo.hdr behind the painted shells.  The part of sky.hdr below 10 degrees gets the street: a panorama from the middle of the street with every lamp, neon and boot on, without the key lamp (its highlight is computed
-at run time).  Run sky.py again to get the plain sky back (the bake wants that one).
+The game reflects sky.hdr everywhere and shows fondo.hdr behind the painted shells.  The part of sky.hdr below
+10 degrees gets the street: a panorama from the middle of the street with every lamp, neon and boot on, without the
+key lamp (its highlight is computed at run time).  Run sky.py again to get the plain sky back (the bake wants that one).
 
     python3 reflejos.py [samples]        needs work/stage_build.pkl; rewrites sky.hdr and sky_1k.hdr, previews/reflejos.jpg"""
 import cfg

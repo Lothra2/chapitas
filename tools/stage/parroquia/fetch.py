@@ -26,7 +26,7 @@ def main():
     jobs, credits = [], []
     for aid, res, folder, use in HDRIS:
         url = f"https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/{folder}/{aid}_{res}.hdr"; jobs.append((url, os.path.join(DL, "hdri", f"{aid}_{res}.hdr")))
-        credits.append((aid, "HDRI", f"https://polyhaven.com/a/{aid}", url, use, "sky.hdr, sky_1k.hdr, lm_*.webp, backdrop textures in stage.glb"))
+        credits.append((aid, "HDRI", f"https://polyhaven.com/a/{aid}", url, use, "sky.hdr, sky_1k.hdr, fondo.hdr, lm_*.webp, backdrop textures in stage.glb"))
     for aid, res, use in TEXTURES:
         f = F.api(f"files/{aid}"); urls = []
         for key, short in (("Diffuse", "diff"), ("nor_gl", "nor_gl"), ("arm", "arm"), ("Displacement", "disp")):
