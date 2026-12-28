@@ -4865,6 +4865,11 @@
       "duration": 5.9559,
       "gain": 0.95
     },
+    "premio_maleta": {
+      "file": "premio_maleta.mp3",
+      "duration": 3.2037,
+      "gain": 0.95
+    },
     "swing": {
       "file": "swing_1.mp3",
       "duration": 0.2953,
@@ -6316,6 +6321,82 @@
         {
           "t": 43.85,
           "what": "shout on the other court"
+        }
+      ]
+    },
+    "amb_parroquia_noche": {
+      "file": "amb_parroquia_noche.mp3",
+      "duration": 48.5,
+      "loop": {
+        "start": 0.25,
+        "end": 48.25
+      },
+      "gain": 0.8,
+      "peakDb": -12.0,
+      "events": [
+        {
+          "t": 3.45,
+          "what": "a story by the hot dog cart"
+        },
+        {
+          "t": 6.65,
+          "what": "bottles in the ice"
+        },
+        {
+          "t": 8.35,
+          "what": "laughter"
+        },
+        {
+          "t": 9.45,
+          "what": "a cap comes off"
+        },
+        {
+          "t": 12.85,
+          "what": "joint of the viaduct"
+        },
+        {
+          "t": 16.05,
+          "what": "horn on the viaduct"
+        },
+        {
+          "t": 18.65,
+          "what": "motorcycle on the viaduct"
+        },
+        {
+          "t": 22.05,
+          "what": "dog"
+        },
+        {
+          "t": 25.45,
+          "what": "laughter"
+        },
+        {
+          "t": 28.95,
+          "what": "joint of the viaduct"
+        },
+        {
+          "t": 32.45,
+          "what": "bottles in the ice"
+        },
+        {
+          "t": 33.65,
+          "what": "a story by the blue car"
+        },
+        {
+          "t": 36.65,
+          "what": "horn far away"
+        },
+        {
+          "t": 38.85,
+          "what": "somebody closes a boot"
+        },
+        {
+          "t": 40.85,
+          "what": "joint of the viaduct"
+        },
+        {
+          "t": 42.25,
+          "what": "laughter"
         }
       ]
     },
