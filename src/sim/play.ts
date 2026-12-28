@@ -223,6 +223,8 @@ export interface Presagio {
   foul: boolean;
   /** Que canta el arbitro si no hubo golpe. */
   type: OutcomeType | null;
+  /** Por donde pasa la raya del jonron y a cuanto va, si la pasa en el aire. */
+  cruce?: { p: V3; v: V3 };
 }
 
 /**
@@ -260,6 +262,7 @@ export function presiente(cfg: PlayConfig, input: SwingInput | null): Presagio {
     if (toco) continue;
     if (z > FIELD.lines.jonron && c.p.z <= FIELD.lines.jonron && isFair(c.p)) {
       out.sale = true;
+      out.cruce = { p: { ...c.p }, v: { ...c.v } };
       break;
     }
     if (cfg.stage.landmarks.some((l) => dist(c.p, l.p) < l.r)) {

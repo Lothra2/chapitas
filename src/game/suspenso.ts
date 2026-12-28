@@ -14,6 +14,7 @@ import { PlaySim, Presagio, presiente } from '../sim/play';
 import type { SwingInput } from '../sim/swing';
 import { MatchState, batting, fielding } from '../sim/rules';
 import { DT, FIELD } from '../sim/field';
+import { LUGARES } from './lugares';
 
 /** Que tan grande es este pitcheo, de 0 a 1, y como se le dice. */
 export function loQueSeJuega(m: MatchState): { v: number; texto: string } {
@@ -73,6 +74,8 @@ export class Suspenso {
   private toma: Shot | null = null;
   private modo: 'cara' | 'chapa' | 'vuelta' | 'gavera' | 'cruza' | 'voltea' | null = null;
   private modoT = 0;
+  /** Donde se para la camara a ver venir el batazo, si en este lugar se ve de frente. */
+  private afuera: THREE.Vector3 | null = null;
   private actor: Actor | null = null;
   private otro: Actor | null = null;
   private lado = 1;
@@ -376,7 +379,8 @@ export class Suspenso {
     if (this.modo === 'cara') this.cuadraCara(this.toma!);
     else if (this.modo === 'voltea') this.cuadraVoltea(this.toma!);
     else if (sim) this.mueveToma(dt, sim);
-    const k = this.modo === 'chapa' || this.modo === 'cruza' || this.modo === 'gavera' ? 1 : 0;
+    // De lejos y de frente, un pelo mas grande y con mas brillo.
+    const k = this.afuera && this.modo === 'cruza' ? -0.35 : this.modo === 'chapa' || this.modo === 'cruza' || this.modo === 'gavera' ? 1 : 0;
     this.world.cerca += (k - this.world.cerca) * Math.min(1, dt * 12);
   }
 
@@ -431,8 +435,9 @@ export class Suspenso {
     this.modoT = 0;
     this.paso = false;
     this.quieta = false;
-    // La estela, vista desde atras, seria un tubo que tapa todo.
-    this.world.fx.estela = 0.06;
+    this.afuera = modo === 'cruza' && LUGARES[this.world.lugar].deFrente ? new THREE.Vector3() : null;
+    // La estela, vista desde atras, seria un tubo que tapa todo. De frente es el camino que trae.
+    this.world.fx.estela = this.afuera ? 0.8 : 0.06;
     this.world.reticles.group.visible = false;
     this.toma = shot(0, 1, -8, 0, 0.7, 1, 40, 0.5, 1.4, 1.2, 0.8);
     this.world.cam.stopTrack();
@@ -482,6 +487,10 @@ export class Suspenso {
       if (!sim.outcome) this.audio.lazo('zumbido_chapa', 0.7, 0.8);
       return;
     }
+    if (this.afuera) {
+      this.loVeVenir(dt, sim, S, this.afuera);
+      return;
+    }
     // Pegada detras de la chapa, un pelo arriba y a un lado.
     const cruza = this.modo === 'cruza';
     const v = this.tmp.set(c.v.x, c.v.y * 0.7, c.v.z);
@@ -520,6 +529,40 @@ export class Suspenso {
       this.paso = true;
       this.audio.sfx('pasa_chapa', { gain: 0.9, offset: 0.35, pan: -0.3 });
     }
+  }
+
+  /**
+   * El batazo visto desde afuera, para donde de noche no hay nada alumbrado detras de la raya: viene de
+   * frente, con la cancha prendida atras, y le pasa por encima a la camara, que se queda viendo la fiesta.
+   */
+  private loVeVenir(dt: number, sim: PlaySim, S: Shot, P: THREE.Vector3): void {
+    const c = sim.chapa;
+    const q = this.world.chapa.pos;
+    const llega = P.lengthSq() === 0;
+    if (llega) {
+      // En el hueco de la cerca mas cerca de donde le va a pasar, un poquito por debajo y sin meterse detras de la lona.
+      const k = this.presagio?.cruce ?? { p: c.p, v: c.v };
+      const z = FIELD.lines.jonron - 2.2;
+      const t = (z - k.p.z) / Math.min(-4, k.v.z);
+      const x = k.p.x + k.v.x * t;
+      const hueco = LUGARES[this.world.lugar].deFrente!.reduce((m, h) => (Math.abs(h - x) < Math.abs(m - x) ? h : m));
+      P.set(hueco, Math.max(5, Math.min(9, k.p.y + (k.v.y - 4.9 * t) * t - 0.55)), z);
+    }
+    // La mira va en la cancha y sube nada mas lo que haga falta para que la chapa no se salga del cuadro.
+    const cap = this.tmp.copy(q).sub(P).normalize();
+    const mira = this.tmp2.set(P.x * 0.25, 1.4, -13).sub(P).normalize();
+    const a = mira.angleTo(cap);
+    const sube = Math.min(0.62, Math.max(0, a - 0.24)) * Math.max(0, Math.min(1, (q.z - P.z - 0.3) / 1.4));
+    if (a > 0.01) mira.lerp(cap, sube / a).normalize();
+    mira.multiplyScalar(22).add(P);
+    S.pos.set(P.x, P.y - 0.14 * Math.min(2.5, this.modoT), P.z);
+    if (llega) S.look.copy(mira);
+    else S.look.lerp(mira, Math.min(1, dt * 6));
+    S.fov = 42;
+    S.range = 40;
+    S.bokeh = 0.35;
+    S.lejos = 0.5;
+    this.audio.lazo('zumbido_chapa', this.frenado && !sim.outcome ? 0.75 : 0, 0.9);
   }
 
   /** La camara vuelve a ser del juego. */

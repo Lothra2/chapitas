@@ -30,6 +30,8 @@ export interface Lugar {
   techo?: string;
   /** La copia de la pelicula: contraste, color y cuanto se desenfoca el fondo mientras se juega. */
   imagen?: { contraste?: number; color?: number; fondo?: number };
+  /** Donde de noche no hay nada alumbrado detras de la raya, el batazo que se va se ve venir desde afuera: por cuales huecos de la cerca (x). */
+  deFrente?: number[];
   rival: Rival;
   /** Acaba de abrir: lleva su calcomania hasta que se juegue ahi una vez. */
   nuevo?: boolean;
@@ -97,6 +99,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     perdida: 'se perdió entre los carros',
     // De noche mandan el farol y los neones. Atrás tienen que leerse el parqueadero y las torres del estadio.
     imagen: { contraste: 0.45, color: 1.12, fondo: 0.12 },
+    deFrente: [-2.8, 1.2, 4.6],
     rival: {
       name: 'Los de la Maleta',
       short: 'Maleta',
@@ -123,6 +126,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     perdida: 'se fue por la banda',
     techo: 'se fue a las gradas',
     imagen: { contraste: 0.4, color: 1.14, fondo: 0.3 },
+    deFrente: [-9.4, -3.4, 3.4, 9.4],
     rival: {
       name: 'Los Caimaneros',
       short: 'Caimán',

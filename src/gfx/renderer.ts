@@ -409,7 +409,10 @@ export class Gfx {
       if (this.paso.ahogado) this.ahogado = true;
     }
     this.pupila(Math.min(0.1, frameMs / 1000));
-    if (camaraCorto()) this.cine.corta();
+    const corte = camaraCorto();
+    if (corte) this.cine.corta();
+    // En el cuadro de un corte no hay recorrido que regar: el obturador va cerrado.
+    this.post.shutter.value = corte ? 0 : 0.8;
     this.cine.update(Math.min(0.05, frameMs / 1000), this.camera, this.sol, this.geom);
     trackCamera(this.camera);
     const apaga = this.frio ? this.prendeTodo() : null;
