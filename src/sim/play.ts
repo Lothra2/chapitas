@@ -95,6 +95,9 @@ export interface SimEvent {
   speed?: number;
 }
 
+/** El que apoya va al trote: que parte de su velocidad usa. */
+export const APOYA = 0.55;
+
 export type FielderState = 'listo' | 'reacciona' | 'corre' | 'ataja' | 'la_tiene' | 'falla' | 'apoya';
 
 /** Quien juega lleva la mano del que la va a buscar. */
@@ -1100,7 +1103,7 @@ export class PlaySim {
       const va = rodeo(E, f.p.x, f.p.z, f.target.x, f.target.z, this.terreno.tope);
       const to = v3(va.x - f.p.x, 0, va.z - f.p.z);
       const d = va.d;
-      const maxV = f.state === 'apoya' ? f.speed * 0.55 : f.speed;
+      const maxV = f.state === 'apoya' ? f.speed * APOYA : f.speed;
       // El que la va a agarrar con calma frena a tiempo; el que persigue sigue de largo.
       const llega = aMano ? Math.min(d / 0.1, Math.sqrt(16 * d)) : d / 0.12;
       const want = d > 0.05 || (aMano && d > 0.004) ? mul(to, Math.min(maxV, llega) / Math.max(1e-6, len(to))) : v3();
