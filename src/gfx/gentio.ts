@@ -78,6 +78,14 @@ interface Paso {
   off: [number, number, number];
 }
 
+interface Giro {
+  c: number;
+  s: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
 interface Persona {
   p: THREE.Vector3;
   /** Lo que se ve de su cuerpo de verdad para sombras y miradas. */
@@ -102,6 +110,10 @@ interface Persona {
   giro: number;
   cabeceo: number;
   calma: number;
+  /** Con quien baila, y de que lado del centro queda cuando se sueltan. */
+  pareja: Persona | null;
+  guia: boolean;
+  lado: number;
   /** Cuando se sienta, a que altura le queda el piso. */
   baja: number;
   yFuera: number;
@@ -147,7 +159,7 @@ const F_SH = 8;
 const F_NEON = 11;
 const F_FRANJA = 12;
 const FIJAS = 13;
-const VIVAS = 5;
+const VIVAS = 6;
 
 type Q4 = [number, number, number, number];
 
@@ -193,10 +205,12 @@ interface Molde {
   cuello: THREE.Vector3;
   /** Donde estan los pies y la cadera en cada instante. */
   pisa: Float32Array;
+  /** Y para donde apunta la cadera. */
+  frente: Float32Array;
 }
 
 /** Pone un movimiento en un cuerpo: de los giros guardados a donde queda cada hueso. */
-function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], filas: number, asiento: number, out: Uint16Array, columna: number, total: number): Float32Array {
+function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], filas: number, asiento: number, out: Uint16Array, columna: number, total: number): { pisa: Float32Array; frente: Float32Array } {
   const H = j.huesos.map((h) => new THREE.Vector3(h[0], h[1], h[2]));
   const medio = _a.clone().addVectors(H[14], H[18]).multiplyScalar(0.5);
   const cad = medio.y;
@@ -225,6 +239,7 @@ function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], fi
   }
   const mitad = THREE.DataUtils.toHalfFloat;
   const pisa = new Float32Array(filas * PISADA.length * 3);
+  const frente = new Float32Array(filas);
   const sentado = new Uint8Array(filas);
   for (const c of clips) if (c.sienta) sentado.fill(1, c.fila, c.fila + c.n);
   // Las piernas de quien se sienta se doblan lo que pida el asiento: se resuelven otra vez con el pie puesto en su piso.
@@ -273,6 +288,8 @@ function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], fi
       if (s < 0) for (let k = 0; k < 4; k++) D[i * 4 + k] = -D[i * 4 + k];
     }
     ante.set(D);
+    gira(D, 0, 0, 0, 1, o);
+    frente[r] = Math.atan2(o[0], o[2]);
     gira(D, 0, H[0].x - medio.x, H[0].y - medio.y, H[0].z - medio.z, o);
     P.set(o, 0);
     for (let i = 1; i < HUESOS; i++) {
@@ -311,10 +328,12 @@ function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], fi
     }
     for (let k = 0; k < PISADA.length; k++) for (let e = 0; e < 3; e++) pisa[(r * PISADA.length + k) * 3 + e] = P[PISADA[k] * 3 + e];
   }
-  return pisa;
+  return { pisa, frente };
 }
 
 const parecidos = (a: number, b: number): boolean => [16, 8, 0].reduce((d, k) => d + Math.abs(((a >> k) & 255) - ((b >> k) & 255)), 0) < 120;
+/** El mismo angulo por el camino corto. */
+const corto = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const toca = <T>(a: T[], r: () => number): T => a[Math.min(a.length - 1, Math.floor(r() * a.length))];
 
 export class Gentio {
@@ -333,6 +352,8 @@ export class Gentio {
   /** Lo que todos estan viendo, o null. */
   private foco = new THREE.Vector3();
   private hayFoco = false;
+  /** Vuelta y corrimiento de las dos poses de quien se este mirando. */
+  private giros: Giro[] = [0, 1].map(() => ({ c: 1, s: 0, x: 0, y: 0, z: 0 }));
   private tm = new THREE.Vector3();
   private tp = new THREE.Vector3();
 
@@ -368,9 +389,9 @@ export class Gentio {
     const asiento = altos[altos.length >> 1] ?? PISO_ASIENTO;
     mallas.forEach((m, i) => {
       const j = m.userData as MoldeJson;
-      const pisa = vistete(j, mov, ex.ancho, lista, filas, asiento, datos, i * HUESOS * 2, ancho);
+      const v = vistete(j, mov, ex.ancho, lista, filas, asiento, datos, i * HUESOS * 2, ancho);
       const h = j.huesos[CABEZA];
-      this.moldes.push({ geo: m.geometry, cuello: new THREE.Vector3(h[0], h[1], h[2]), pisa });
+      this.moldes.push({ geo: m.geometry, cuello: new THREE.Vector3(h[0], h[1], h[2]), ...v });
     });
     const huesos = new THREE.DataTexture(datos, ancho, filas, THREE.RGBAFormat, THREE.HalfFloatType);
     huesos.minFilter = huesos.magFilter = THREE.LinearFilter;
@@ -473,9 +494,11 @@ export class Gentio {
         p, rumbo: c ? rumbo : rumbo + (r() - 0.5) * 0.24, tam: c ? 1 : tam, molde, que: q.que, base,
         a: { c: c0, t: r() * c0.dura, off: [0, 0, 0] }, b: null, k: 0, cruce: 0.5,
         falta: 2 + r() * 14, desfase: desfase - 0.02 - (c ? 0 : r() * 0.05), vaso: q.que === 'brinda' || base[0] === 'suelto_b', luego: null,
+        pareja: null, guia: !!c?.guia, lado: 0,
         giro: 0, cabeceo: 0, calma: 2.2 + r() * 3, baja, yFuera: p.y - baja,
       });
     });
+    for (const [a, b] of pareja) this.gente[a].pareja = this.gente[b.con];
   }
 
   /** La ropa, la piel, el pelo y la luz que le llega a cada quien. */
@@ -554,6 +577,7 @@ export class Gentio {
       const offA: Node = vivo(2).toVar();
       const offB: Node = vivo(3).toVar();
       const cab: Node = vivo(4).toVar();
+      const vuelta: Node = vivo(5).toVar();
       const columna: Node = offA.w.mul(HUESOS * 2);
       const p0: Node = positionGeometry.toVar();
       const n0: Node = normalGeometry.toVar();
@@ -591,13 +615,13 @@ export class Gentio {
       };
       const a = pose(paso.x);
       const b = pose(paso.y);
-      const P: Node = mix(a.p.add(offA.xyz), b.p.add(offB.xyz), paso.z).mul(paso.w).toVar();
-      const N: Node = mix(a.n, b.n, paso.z).toVar();
+      const enY = (v: Node, co: Node, se: Node): Node => vec3(v.x.mul(co).add(v.z.mul(se)), v.y, v.z.mul(co).sub(v.x.mul(se)));
+      const P: Node = mix(enY(a.p, vuelta.x, vuelta.y).add(offA.xyz), enY(b.p, vuelta.z, vuelta.w).add(offB.xyz), paso.z).mul(paso.w).toVar();
+      const N: Node = mix(enY(a.n, vuelta.x, vuelta.y), enY(b.n, vuelta.z, vuelta.w), paso.z).toVar();
       const cy: Node = cos(lugar.w).toVar();
       const sy: Node = sin(lugar.w).toVar();
-      const mundo = (v: Node): Node => vec3(v.x.mul(cy).add(v.z.mul(sy)), v.y, v.z.mul(cy).sub(v.x.mul(sy)));
-      const pos: Node = mundo(P).add(lugar.xyz).toVar();
-      const nor: Node = normalize(mundo(N) as any).toVar() as any;
+      const pos: Node = enY(P, cy, sy).add(lugar.xyz).toVar();
+      const nor: Node = normalize(enY(N, cy, sy) as any).toVar() as any;
 
       // Lo que lleva puesto en esta parte del cuerpo. Lo que no lleva, no se dibuja.
       const z: Node = int(zona.x).toVar();
@@ -647,18 +671,13 @@ export class Gentio {
 
   private paso(n: string, p: Persona): Paso {
     const c = this.clips.get(n)!;
-    // El que se para de su silla sigue parado en el mismo piso donde tenia los pies.
-    const off: [number, number, number] = p.que === 'sienta' && !c.sienta ? [0, -p.baja / p.tam, PASO_AL_FRENTE] : [0, 0, 0];
+    // El que se para de su silla sigue parado en el mismo piso donde tenia los pies, y la pareja que se suelta queda lado a lado.
+    const off: [number, number, number] = p.que === 'sienta' && !c.sienta ? [0, -p.baja / p.tam, PASO_AL_FRENTE] : [c.golpes ? 0 : p.lado, 0, 0];
     return { c, t: c.vuelta ? Math.random() * c.dura : 0, off };
   }
 
   private pide(p: Persona, n: string, cruce: number): void {
     if (!this.clips.has(n)) return;
-    // Si iba a medio camino de otra cosa, arranca desde la que mas se nota.
-    if (p.b) {
-      if (p.k > 0.5) p.a = p.b;
-      p.b = null;
-    }
     p.b = this.paso(n, p);
     p.k = 0;
     p.cruce = cruce;
@@ -673,8 +692,18 @@ export class Gentio {
   /** Cada quien lo celebra cuando le cae la locha. */
   private celebra(fuerza: number): void {
     for (const p of this.gente) {
-      const pareja = p.base[0].startsWith('baila');
-      if (Math.random() > (pareja ? fuerza * 0.55 - 0.15 : 0.2 + fuerza * 0.8)) continue;
+      // La pareja se suelta junta, y solo por algo grande. Le toca a uno de los dos decidirlo.
+      if (p.pareja) {
+        if (p.guia && Math.random() < fuerza * 1.1 - 0.6) {
+          const t = Math.random() * 0.4;
+          // Cada quien se queda del lado donde lo agarro la vuelta.
+          p.lado = this.antes(p, p.pareja) ? -0.46 : 0.46;
+          p.pareja.lado = -p.lado;
+          for (const q of [p, p.pareja]) q.luego = { que: toca(['feliz_a', 'feliz_b'], Math.random), t };
+        }
+        continue;
+      }
+      if (Math.random() > 0.2 + fuerza * 0.8) continue;
       const que = fuerza > 0.55 ? toca(['feliz_a', 'feliz_b', 'feliz_b', 'salta_a'], Math.random) : toca(['feliz_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a'], Math.random);
       p.luego = { que: p.vaso && que.startsWith('aplaude') ? 'toma_a' : que, t: Math.random() * (0.75 - fuerza * 0.35) };
     }
@@ -710,16 +739,6 @@ export class Gentio {
     const V = this.V;
     const C = this.contacto;
     C?.empieza();
-    const fila = (s: Paso, p: Persona): number => {
-      const c = s.c;
-      let u: number;
-      if (c.golpes) {
-        const v = (this.compas + p.desfase) / c.golpes;
-        u = v - Math.floor(v);
-      } else if (c.vuelta) u = (s.t % c.dura) / c.dura;
-      else u = Math.min(1, s.t / c.dura);
-      return c.fila + u * (c.n - 1);
-    };
     for (let i = 0; i < n; i++) {
       const p = this.gente[i];
       p.a.t += dt;
@@ -733,14 +752,19 @@ export class Gentio {
         }
       }
       if (p.luego && (p.luego.t -= dt) <= 0) {
-        this.pide(p, p.luego.que, p.que === 'sienta' && !p.luego.que.endsWith('_s') ? 0.55 : 0.3);
-        p.luego = null;
+        // Si iba a medio camino de otra cosa, primero llega: se apura, pero no brinca.
+        if (p.b) p.cruce = Math.min(p.cruce, 0.28);
+        else {
+          this.pide(p, p.luego.que, p.que === 'sienta' && !p.luego.que.endsWith('_s') ? 0.55 : 0.3);
+          p.luego = null;
+        }
       }
       const c = p.a.c;
       if (!p.b) {
         const base = p.base.includes(c.nombre);
-        // Lo que se hace una vez se acaba, y aplaudir cansa.
-        if (!base && (c.vuelta ? p.a.t > 3.2 : p.a.t > c.dura - 0.45)) this.pide(p, p.base[0], p.que === 'sienta' && !c.sienta ? 0.75 : 0.45);
+        // Lo que se hace una vez se acaba, y aplaudir cansa. Los dos de una pareja vuelven a bailar en el mismo instante.
+        const listo = p.pareja ? p.a.t > 2.85 || (p.a.t > 2 && this.antes(p, p.pareja) === p.lado < 0) : p.a.t > (c.vuelta ? 3.2 : c.dura - 0.45);
+        if (!base && listo) this.pide(p, p.base[0], p.que === 'sienta' && !c.sienta ? 0.75 : p.pareja ? 0.6 : 0.45);
         else if (base && (p.falta -= dt) <= 0) {
           p.falta = 7 + Math.random() * 16;
           if (p.vaso && !c.golpes) this.pide(p, 'toma_a', 0.45);
@@ -754,8 +778,8 @@ export class Gentio {
       if (this.hayFoco && quiere > 0) {
         const dx = this.foco.x - p.p.x;
         const dz = this.foco.z - p.p.z;
-        let d = Math.atan2(dx, dz) - p.rumbo;
-        d = Math.atan2(Math.sin(d), Math.cos(d));
+        const mo = this.moldes[p.molde];
+        const d = corto(Math.atan2(dx, dz) - p.rumbo - this.frente(mo, this.fila(p.b && p.k > 0.5 ? p.b : p.a, p)));
         if (Math.abs(d) < 2.1) {
           gy = Math.max(-1.05, Math.min(1.05, d)) * quiere;
           gx = Math.max(-0.55, Math.min(0.3, -Math.atan2(this.foco.y - (p.p.y + (p.baja ? 0.75 : 1.55)), Math.hypot(dx, dz)))) * quiere;
@@ -765,41 +789,91 @@ export class Gentio {
       p.giro += (gy - p.giro) * kk;
       p.cabeceo += (gx - p.cabeceo) * kk;
 
-      const fa = fila(p.a, p);
-      const fb = p.b ? fila(p.b, p) : fa;
-      const x = p.k * p.k * (3 - 2 * p.k);
+      const fa = this.fila(p.a, p);
+      const fb = p.b ? this.fila(p.b, p) : fa;
+      const x = p.b ? p.k * p.k * (3 - 2 * p.k) : 0;
       const mo = this.moldes[p.molde];
-      const b = p.b ?? p.a;
+      this.voltea(p, mo, fa, fb, x);
       V.set([p.p.x, p.p.y, p.p.z, p.rumbo], i * 4);
-      V.set([fa, fb, p.b ? x : 0, p.tam], (n + i) * 4);
-      V.set([p.a.off[0], p.a.off[1], p.a.off[2], p.molde], (2 * n + i) * 4);
-      V.set([b.off[0], b.off[1], b.off[2], 0], (3 * n + i) * 4);
+      const G = this.giros;
+      V.set([fa, fb, x, p.tam], (n + i) * 4);
+      V.set([G[0].x, G[0].y, G[0].z, p.molde], (2 * n + i) * 4);
+      V.set([G[1].x, G[1].y, G[1].z, 0], (3 * n + i) * 4);
       V.set([p.giro, p.cabeceo, mo.cuello.y, mo.cuello.z], (4 * n + i) * 4);
-      if (C) this.pisa(p, mo, fa, fb, p.b ? x : 0);
+      V.set([G[0].c, G[0].s, G[1].c, G[1].s], (5 * n + i) * 4);
+      if (C) this.pisa(p, mo, fa, fb, x);
     }
     C?.termina();
     this.vivo.needsUpdate = true;
+  }
+
+  /** En que renglon va. Lo que se baila va con la musica y lo demas con su propio reloj. */
+  private fila(s: Paso, p: Persona): number {
+    const c = s.c;
+    let u: number;
+    if (c.golpes) {
+      const v = (this.compas + p.desfase) / c.golpes;
+      u = v - Math.floor(v);
+    } else if (c.vuelta) u = (s.t % c.dura) / c.dura;
+    else u = Math.min(1, s.t / c.dura);
+    return c.fila + u * (c.n - 1);
+  }
+
+  /** En este punto del baile, `p` esta a la izquierda de su pareja. */
+  private antes(p: Persona, q: Persona): boolean {
+    const x = (o: Persona): number => this.lee(this.moldes[o.molde], this.fila({ c: this.clips.get(o.base[0])!, t: 0, off: [0, 0, 0] }, o), 4, 0);
+    return x(p) < x(q);
+  }
+
+  /** Lo guardado de una pose entre dos renglones. */
+  private lee(mo: Molde, f: number, j: number, e: number): number {
+    const r = Math.floor(f);
+    const w = PISADA.length * 3;
+    const a = mo.pisa[r * w + j * 3 + e];
+    return f > r ? a + (mo.pisa[(r + 1) * w + j * 3 + e] - a) * (f - r) : a;
+  }
+
+  private frente(mo: Molde, f: number): number {
+    const r = Math.floor(f);
+    const a = mo.frente[r];
+    return f > r ? a + corto(mo.frente[r + 1] - a) * (f - r) : a;
+  }
+
+  /**
+   * Pasar de un gesto a otro que mira para otro lado: la persona se voltea completa alrededor
+   * de su cadera mientras cambia. Mezclar los dos cuerpos cruzados la dejaria hecha una lamina.
+   */
+  private voltea(p: Persona, mo: Molde, fa: number, fb: number, x: number): void {
+    const d = p.b ? corto(this.frente(mo, fb) - this.frente(mo, fa)) : 0;
+    const pasos = [p.a, p.b ?? p.a];
+    for (let i = 0; i < 2; i++) {
+      const g = this.giros[i];
+      const w = i ? -d * (1 - x) : d * x;
+      const f = i ? fb : fa;
+      g.c = Math.cos(w);
+      g.s = Math.sin(w);
+      const cx = this.lee(mo, f, 4, 0);
+      const cz = this.lee(mo, f, 4, 2);
+      const off = pasos[i].off;
+      g.x = off[0] + cx - (cx * g.c + cz * g.s);
+      g.y = off[1];
+      g.z = off[2] + cz - (cz * g.c - cx * g.s);
+    }
   }
 
   /** La sombra pegada a los zapatos, donde de verdad estan en este instante. */
   private pisa(p: Persona, mo: Molde, fa: number, fb: number, k: number): void {
     const cs = Math.cos(p.rumbo);
     const sn = Math.sin(p.rumbo);
+    const [A, B] = this.giros;
     const pt = (j: number, o: THREE.Vector3): THREE.Vector3 => {
-      const lee = (f: number, off: number[], e: number): number => {
-        const r = Math.floor(f);
-        const t = f - r;
-        const P = mo.pisa;
-        const w = PISADA.length * 3;
-        const a = P[r * w + j * 3 + e];
-        const b = t > 0 ? P[(r + 1) * w + j * 3 + e] : a;
-        return a + (b - a) * t + off[e];
+      const de = (f: number, g: Giro): number[] => {
+        const x = this.lee(mo, f, j, 0);
+        const z = this.lee(mo, f, j, 2);
+        return [x * g.c + z * g.s + g.x, this.lee(mo, f, j, 1) + g.y, z * g.c - x * g.s + g.z];
       };
-      const off2 = (p.b ?? p.a).off;
-      const v = [0, 1, 2].map((e) => {
-        const a = lee(fa, p.a.off, e);
-        return (k > 0 ? a + (lee(fb, off2, e) - a) * k : a) * p.tam;
-      });
+      const a = de(fa, A);
+      const v = (k > 0 ? de(fb, B).map((y, e) => a[e] + (y - a[e]) * k) : a).map((y) => y * p.tam);
       return o.set(p.p.x + v[0] * cs + v[2] * sn, p.p.y + v[1], p.p.z + v[2] * cs - v[0] * sn);
     };
     const C = this.contacto!;

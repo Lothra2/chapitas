@@ -1010,7 +1010,8 @@ export class World {
     }
     this.vida.update(dt, sdt);
     marcaRitmo(dt, this.golpeMusica);
-    this.gentio?.update(dt, this.golpeMusica);
+    // En camara lenta el gentio va con la jugada. Al volver, el baile agarra el golpe otra vez.
+    this.gentio?.update(dt * Math.max(0.1, simScale), simScale > 0.75 ? this.golpeMusica : null);
     this.cam.update(dt);
     this.noche.update(dt, this.gfx.camera);
     this.fx.update(sdt, dt, this.gfx.camera);
