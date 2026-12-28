@@ -29,7 +29,7 @@ MATS = {
     "techo":         dict(base=(1, 1, 1, 1), rough=1.0, tile=0.912, tex="p_techo", flat=(.80, .80, .80), double=True),
     "metal_pintado": dict(base=(1, 1, 1, 1), rough=1.0, metal=0.0, tile=1.0, tex="p_metal", flat=(.79, .79, .79)),
     "corteza":       dict(base=(1, 1, 1, 1), rough=1.0, tile=1.0, tex="p_corteza", flat=(.12, .09, .065)),
-    "malla":         dict(base=(1, 1, 1, 1), rough=0.6, metal=0.0, tile=0.34, tex="p_malla", alpha="MASK", cutoff=0.35, double=True, flat=(.3, .3, .3)),
+    "malla":         dict(base=(1, 1, 1, 1), rough=0.6, metal=0.0, tile=0.34, tex="p_malla", alpha="BLEND", double=True, flat=(.3, .3, .3)),
     "puas":          dict(base=(1, 1, 1, 1), rough=0.45, metal=0.0, tex="p_puas", alpha="MASK", cutoff=0.35, double=True, flat=(.4, .4, .4)),
     "tela":          dict(base=(1, 1, 1, 1), rough=0.95, double=True, tile=0.5, tex="tela"),
     "follaje":       dict(base=(1, 1, 1, 1), rough=0.86, tex="u_follaje", flat=(.07, .15, .03), alpha="MASK", cutoff=0.4, double=True, clamp=True),

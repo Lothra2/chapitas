@@ -60,7 +60,7 @@ def suelo(mb, fx0, fx1, d0, d1, nx, nd, h, col, chart="new"):
 
 def calle(mb, meta):
     def tinte(x, d):
-        n = .55 * vnoise(x + 9, d + 80, 3.3, 5) + .45 * vnoise(x + 9, d + 80, 1.1, 6); v = .58 + .40 * n
+        n = .55 * vnoise(x + 9, d + 80, 3.3, 5) + .45 * vnoise(x + 9, d + 80, 1.1, 6); v = .40 + .42 * n; v = v * (1 - .34 * ss(.52, .68, vnoise(x + 31, d + 97, 4.6, 77)))     # damp zones of the rain of the afternoon
         huella = np.exp(-((np.abs(x) - .85) / .45) ** 2); v = v * (1 + .16 * huella)                                  # polished by the wheels
         borde = ss(3.4, 6.8, np.abs(x)); v = v * (1 - .34 * borde * (.4 + .6 * vnoise(x, d + 60, 2.2, 8)))             # drips of the parked cars
         c = np.stack([v * (1.0 + .05 * n), v, v * (1.0 - .04 * n)], -1)
@@ -499,6 +499,8 @@ def build(merge=True, con=("todo",)):
     if merge:
         brillos(mb, meta)
     meta.farol = dict(cfg.FAROL_JSON)
+    if todo or "arboles" in con:
+        arboles.alumbra(mb, meta)
     if merge:
         merge_nodes(mb, FIJOS, "escena")
     return mb, meta

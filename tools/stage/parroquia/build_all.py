@@ -26,7 +26,7 @@ Steps (each one runs in its own process; the generic ones live in tools/stage an
     validate   ../validate.py parroquia    container, budget and contract checks, re-import in an empty Blender scene
 
 Outputs go to public/assets/stage/parroquia; everything else stays under tools/stage/parroquia (work/, previews/).
-The heavy steps are started with `nice -n 10`: the build machine is shared.  foto.webp is a screenshot of the game, see foto.py."""
+The heavy steps are started with `nice -n 10`: the build machine is shared.  foto.webp is a screenshot of the game, see foto.mjs."""
 import os, sys, time, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__)); GEN = os.path.dirname(HERE)

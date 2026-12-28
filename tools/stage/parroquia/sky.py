@@ -60,7 +60,8 @@ def grid(h, w):
     return np.meshgrid(el, az, indexing="ij")
 
 
-def save_hdr(p, im):
+def save_hdr(p, im, bits=6):
+    e = np.ceil(np.log2(np.maximum(im.max(2, keepdims=True), 1e-9))); s = 2.0 ** (bits - e); im = np.round(im * s) / s          # shorter mantissas: the file packs much better
     tmp = p[:-4] + ".tmp.hdr"; cv2.imwrite(tmp, np.ascontiguousarray(im[:, :, ::-1]).astype(np.float32)); os.replace(tmp, p)
 
 

@@ -65,9 +65,9 @@ def main():
         sl, h, w, X, Y, m = celda(k); f = np.zeros((h, w), np.float32)
         for x, y, a, b in bl_:
             f += np.exp(-(((X - x) / a) ** 2 + ((Y - y) / b) ** 2) * 1.35)
-        f += .34 * (ruido(h, w, 1.9, seed, 2, 14) - .5) + .10 * (ruido(h, w, 1.2, seed + 1, 10, 60) - .5); bor = ss(0, .10, np.minimum(np.minimum(X, m[0] - X), np.minimum(Y, m[1] - Y)))
-        pon(sl, (.55 * ss(.20, .44, f) + .12 * ss(.08, .22, f)) * bor, lin(.012, .0115, .011), .62); pon(sl, ss(.47, .56, f) * bor * .93, lin(.0075, .008, .0095), .05); sed = ss(.42, .47, f) * ss(.53, .48, f); pon(sl, sed * .30, lin(.10, .085, .06), .6)
-        agua = ss(.44, .52, f)[..., None]; N[sl] = N[sl] * (1 - agua) + np.array([1, .5, .5], np.float32) * agua; hoja(sl, m, np.random.RandomState(seed), 9 if k == "charco_a" else 5)
+        f += .40 * (ruido(h, w, 1.9, seed, 2, 14) - .5) + .22 * (ruido(h, w, 1.1, seed + 1, 10, 90) - .5); bor = ss(0, .10, np.minimum(np.minimum(X, m[0] - X), np.minimum(Y, m[1] - Y)))
+        hum = ss(.10, .46, f) * bor; pon(sl, .74 * hum, lin(.0085, .008, .0078), .90 - .52 * ss(.22, .56, f)); pon(sl, ss(.46, .74, f) * bor * .90, lin(.0065, .007, .0085), .34 - .28 * ss(.52, .72, f)); sed = ss(.42, .48, f) * ss(.56, .49, f); pon(sl, sed * .10, lin(.07, .06, .045), .6)      # damp asphalt first, a film of water next, a mirror only in the middle
+        agua = ss(.46, .66, f)[..., None]; N[sl] = N[sl] * (1 - agua) + np.array([1, .5, .5], np.float32) * agua; hoja(sl, m, np.random.RandomState(seed), 9 if k == "charco_a" else 5)
     # ---- wet asphalt around the coolers: drips and a trail
     sl, h, w, X, Y, m = celda("mojado"); f = np.exp(-(((X - .70) / .42) ** 2 + ((Y - .55) / .30) ** 2)) + .8 * np.exp(-(((X - 1.12) / .26) ** 2 + ((Y - .72) / .16) ** 2)) + .45 * (ruido(h, w, 1.7, 21, 3, 30) - .5)
     pon(sl, ss(.34, .60, f) * .66 * ss(0, .12, np.minimum(np.minimum(X, m[0] - X), np.minimum(Y, m[1] - Y))), lin(.011, .011, .0115), .30); rs = np.random.RandomState(4)

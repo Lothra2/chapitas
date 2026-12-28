@@ -14,10 +14,10 @@ import numpy as np
 import stage_export as SE
 import poda, gentio, flota
 
-EXPOSURE_HINT = 2.0             # toneMappingExposure for AgX, chosen in the real engine
+EXPOSURE_HINT = 1.88            # toneMappingExposure for AgX, chosen in the real engine
 PISO_ABIERTO = 0.10             # radiance of a surface that reflects its surroundings completely (see lighting.ts, SpecEnvNode)
 RELLENO = 1.15                  # bounce towards the camera: faces have to be read at night
-AIRE = dict(calima=1.6, azul=0.5, rayos=1.0, g=0.42)
+AIRE = dict(calima=0.7, azul=0.5, rayos=0.5, g=0.42)
 SONDA_TOPE = 0.34               # a probe beside a neon tube does not speak for the three metres around it: mean radiance it may have
 BUDGET = dict(tris=115000, draws=95, glb=9e6, lightmaps=1.2e6, sky=2e6)
 

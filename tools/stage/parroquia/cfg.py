@@ -158,7 +158,7 @@ PUESTOS = [(-3.55, -2.4, 0.0, False), (-3.70, 0.1, 0.0, True), (-3.60, 1.9, 0.0,
 # the bodies of the cars play like walls
 TERRENO = dict(media=3.0, tope=2.85, perdida=5.2, brocal=None, carroDoble=False, puestos=[[-0.9, -14.1], [1.2, -22.5], [-0.4, -30.5]])
 # light of the air for whoever walks here: also between the cars and behind the plate, where the people of the party are
-SONDAS = dict(x=[-8.0, -5.5, -3.2, -1.1, 1.1, 3.2, 5.5, 8.0], y=[0.5, 1.5], z=[9.0 - 3.0 * i for i in range(16)])
+SONDAS = dict(x=[-8.0, -5.5, -3.2, -1.1, 1.1, 3.2, 5.5, 8.0, 10.2], y=[0.5, 1.5], z=[18.0 - 3.0 * i for i in range(19)])
 
 LM_SPLIT_D = (-5.6, 17.0)            # lightmap atlas 0 = what surrounds the play between these distances
 

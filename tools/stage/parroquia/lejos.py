@@ -338,6 +338,7 @@ def compone(cual):
     else:
         gl = (np.exp(-(((A - 178) / 40.0) ** 2 + ((E - 1.5) / 4.0) ** 2)) * .075)[..., None] * np.array([1.0, .74, .54])
     T1 = np.where(At > .02, T / np.maximum(At, .02), .68); T1 = np.clip(T1, .02, 1); cerca = 1 - T1 ** .75                       # share of the glow in front of the object
+    vd = np.clip((C[..., 1:2] - np.maximum(C[..., :1], C[..., 2:3])) / np.maximum(C[..., 1:2], 1e-4) * 4.5, 0, 1); C = C * (1 - vd) + (C @ np.array([.2126, .7152, .0722]))[..., None] * np.array([.92, .80, .30]) * .62 * vd      # leaves under a sodium lamp: olive, there is no green in that light
     F = C * T1 ** .35 + gl * cerca * al; out = L * (1 - al) + gl * (1 - al) + F
     # ---- the top melts into the dome, the picture is kept in 8 bits with a little grain against banding
     a_ = np.ones((h, w)); top = v["el"][1]; a_ = 1 - ss(top - 3.2, top - .3, E) * (1 - al[..., 0]); a_ = np.maximum(a_, al[..., 0] * (1 - ss(top - .8, top - .1, E)))

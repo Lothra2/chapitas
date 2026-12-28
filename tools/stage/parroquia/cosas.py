@@ -299,7 +299,7 @@ def bajo_viaducto(mb, meta):
 
 # ------------------------------------------------------------------ on the ground
 def manchas(mb, meta):
-    D = load_json(os.path.join(WORK, "decals.json"))["cells"]; road = meta.anchors["road"]; V = cfg.vecino("ucv", "detail"); TONO = dict(parche_2=.42, cemento=.42, alcantarilla=.62, parche=.72, tapa=.62)
+    D = load_json(os.path.join(WORK, "decals.json"))["cells"]; road = meta.anchors["road"]; V = cfg.vecino("ucv", "detail"); TONO = dict(parche_2=.27, cemento=.30, alcantarilla=.46, parche=.44, tapa=.62)
     def suelo(name, x, d, rot=0.0, s=1.0, z=0.0, cs=road, col=None):
         c = D[name]; w, l = c["size"][0] * s, c["size"][1] * s; ca, sa = math.cos(math.radians(rot)), math.sin(math.radians(rot)); p = [(x + ca * a - sa * b, d + sa * a + ca * b) for a, b in ((-w / 2, -l / 2), (w / 2, -l / 2), (w / 2, l / 2), (-w / 2, l / 2))]
         a, b = min(q[1] for q in p), max(q[1] for q in p); ch = next((c_ for c_ in cs if c_["d0"] + .03 <= a and b <= c_["d1"] - .03), None)

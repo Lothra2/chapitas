@@ -38,3 +38,23 @@ def build(mb, meta, detail=1.0):
     for _ in range(26):
         d = rs.uniform(65, 78); x = rs.uniform(-26, -7.5); V.plant(mb, rs, F, "mata_a", (x, d, .1), rs.uniform(.5, 1.1), (.8, .85, .7), n=2)
     mb.set(nolm=False)
+
+
+def alumbra(mb, meta):
+    """The leaves have no lightmap.  What the baked lamps put on them goes in their vertex colours, relative to the light of the sky that the game does
+    give them.  Beside the lamp of the game (`farol`, the only light of the run time) it is the other way round: a leaf within reach of the bulb would be white."""
+    from follaje import CLARO
+    cielo = np.array([.056, .046, .055]); F = meta.farol; pf = np.array([F["p"][0], -F["p"][2], F["p"][1]]); hf = np.array([F["hacia"][0], -F["hacia"][2], F["hacia"][1]]); ef = (hf - pf) / np.linalg.norm(hf - pf); cf = np.array(F["color"])
+    for g in [g for k, g in mb.groups.items() if k[1] == "follaje"]:
+        Ns = g.extras.get("N") or [None] * len(g.P); assert len(Ns) == len(g.P), "leaves without normals"
+        for i, P in enumerate(g.P):
+            P = np.asarray(P, float); N = np.asarray(Ns[i], float); E = np.zeros((len(P), 3))
+            for l in meta.lights:
+                if not l.get("baked") or l["type"] == "area":
+                    continue
+                v = np.array([l["p"][0], -l["p"][2], l["p"][1]], float) - P; r = np.maximum(np.linalg.norm(v, axis=1), .9); w = np.clip(.30 + .70 * (v * N).sum(1) / r, 0, 1) / r ** 2 * l["intensity"]
+                if l["type"] == "spot":
+                    a = np.degrees(np.arccos(np.clip(v[:, 2] / r, -1, 1))); m = l["cone_deg"] / 2; w = w * BD.ss(m + 6, m * (1 - l["penumbra"] * .6), a)
+                E += w[:, None] * np.array(l["color"], float) * .42                      # part of it is lost in the crown
+            v = pf - P; r = np.maximum(np.linalg.norm(v, axis=1), .6); a = np.degrees(np.arccos(np.clip(-(v @ ef) / r, -1, 1))); w = np.clip((v * N).sum(1) / r, 0, 1) / r ** 2 * F["intensidad"] * BD.ss(F["angulo"], F["angulo"] * (1 - F["penumbra"]), a)
+            real = w[:, None] * cf; suave = w / (1 + w / 1.1); K = (cielo + E + suave[:, None] * cf) / (cielo + real); g.COL[i] = np.asarray(g.COL[i], float).copy(); g.COL[i][:, :3] = np.clip(g.COL[i][:, :3] * K / CLARO, 0, 1)

@@ -44,7 +44,7 @@ def filas(ev, uu, det):
 
 
 DET = dict(
-    cerca=dict(esp=.36, esp_r=.095, ang=17.0, esp_h=.24, ang_h=52.0, nv=(-1, -.74, 0, .74, 1), gesp=.30, gang=17.0, rueda=2, cono=20),
+    cerca=dict(esp=.36, esp_r=.095, ang=17.0, esp_h=.20, ang_h=30.0, nv=(-1, -.74, 0, .74, 1), gesp=.30, gang=17.0, rueda=2, cono=20),
     medio=dict(esp=.55, esp_r=.13, ang=24.0, esp_h=.32, ang_h=80.0, nv=(-1, -.7, 0, .7, 1), gesp=.42, gang=24.0, rueda=1, cono=14),
     lejos=dict(esp=.9, esp_r=.21, ang=36.0, esp_h=.45, ang_h=130.0, nv=(-1, 0, 1), gesp=.7, gang=34.0, rueda=0, cono=10),
 )

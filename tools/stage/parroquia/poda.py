@@ -92,9 +92,9 @@ class Podado:
 
     def __init__(self, g, ok):
         self.node, self.mat, self.lm = g.node, g.mat, g.lm; P, UV, COL, CH, ST, BO, T = g.arrays(); T = T[ok]; u, inv = np.unique(T, return_inverse=True); self.usados = u; T = inv.reshape(-1, 3); self._a = (P[u], UV[u], COL[u], CH[u], ST[u], BO[u], T); self.extras = {}
-        N = (g.extras or {}).get("N")
-        if N:
-            N = np.concatenate(N); assert len(N) == len(P); self.extras["N"] = [N[u]]
+        N = np.concatenate(g.extras["N"]) if (g.extras or {}).get("N") else ()
+        if len(N) == len(P):                                                    # like write_glb: half authored groups get computed normals
+            self.extras["N"] = [N[u]]
 
     def arrays(self):
         return self._a

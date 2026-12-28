@@ -43,7 +43,7 @@ def panorama(samples, W=1536, H=768):
 
 def main():
     s = int(sys.argv[1]) if len(sys.argv) > 1 else 72; t = time.time(); P = np.clip(panorama(s), 0, TOPE); print("panorama %.0f s, brightest %.2f" % (time.time() - t, P.max())); S = SK.Sky(); H0, W0 = P.shape[:2]
-    P = np.concatenate([P[:, -8:], P, P[:, :8]], 1)
+    P = np.exp(cv2.bilateralFilter(np.log(np.maximum(P, 1e-4)), 5, .30, 1.6)); P = np.concatenate([P[:, -8:], P, P[:, :8]], 1)
     for name, (w, h) in dict(sky=(1536, 768), sky_1k=(1024, 512)).items():
         old = cv2.imread(os.path.join(OUT_STAGE, name + ".hdr"), cv2.IMREAD_UNCHANGED)[:, :, ::-1]; EL, AZ = SK.grid(h, w); dx, dz = np.cos(AZ), np.sin(AZ)
         a = np.arctan2(-dx, dz); X = ((a + math.pi) / (2 * math.pi) * W0 - .5 + 8).astype(np.float32); Y = ((.5 - EL / math.pi) * H0 - .5).astype(np.float32); src = P if w >= W0 else cv2.GaussianBlur(P, (0, 0), .6)

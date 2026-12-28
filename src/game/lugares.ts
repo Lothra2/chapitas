@@ -89,12 +89,14 @@ export const LUGARES: Record<LugarId, Lugar> = {
   parroquia: {
     id: 'parroquia',
     nombre: 'La Parroquia',
-    hora: 'UCV, viernes en la noche',
+    hora: 'Calle Los Estadios, viernes en la noche',
     regla: 'En la maleta abierta: doble, caiga como caiga.',
     premios: { maleta: '¡En la maleta! Se le cortó la música' },
     ambiente: 'amb_parroquia_noche',
     cancion: 'viernes_en_la_parroquia',
     perdida: 'se perdió entre los carros',
+    // De noche mandan el farol y los neones. Atrás tienen que leerse el parqueadero y las torres del estadio.
+    imagen: { contraste: 0.45, color: 1.12, fondo: 0.12 },
     rival: {
       name: 'Los de la Maleta',
       short: 'Maleta',
