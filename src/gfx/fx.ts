@@ -102,6 +102,7 @@ class QuadBatch {
   }
   end(): void {
     this.geo.setDrawRange(0, this.n * 6);
+    this.mesh.visible = this.n > 0;
     (this.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (this.geo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
     (this.geo.getAttribute('uv') as THREE.BufferAttribute).needsUpdate = true;

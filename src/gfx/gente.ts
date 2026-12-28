@@ -365,7 +365,7 @@ export class GenteRig extends CuerpoLibre {
    * Sale a buscar un punto con la mano. `falta` es cuanto queda para que llegue la chapa.
    * Con `lado` la mano la lleva quien juega: va con esa, sin esperar, y salta si hace falta.
    */
-  busca(p: { x: number; y: number; z: number }, viene: { x: number; y: number; z: number }, falta: number, lado?: 'L' | 'R'): void {
+  busca(p: { x: number; y: number; z: number }, viene: { x: number; y: number; z: number }, falta: number, lado?: 'L' | 'R', deLado?: number): void {
     const A = this.alcance;
     A.p.set(p.x, p.y, p.z);
     A.viene.set(viene.x, viene.y, viene.z);
@@ -390,8 +390,9 @@ export class GenteRig extends CuerpoLibre {
     }
     if (A.meta === 0) {
       this.aLocal(A.p, this.local);
-      A.lado = this.local.x > 0.16 ? 'L' : 'R';
-      A.dos = Math.abs(this.local.x) < 0.42 && this.local.y > 0.5;
+      const x = deLado ?? this.local.x;
+      A.lado = x > 0.16 ? 'L' : 'R';
+      A.dos = Math.abs(x) < 0.42 && this.local.y > 0.5;
       A.junta = A.dos ? 1 : 0;
       A.meta = 1;
       A.ritmo = Math.min(14, 1.45 / Math.max(0.05, falta));

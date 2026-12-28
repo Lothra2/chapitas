@@ -14,6 +14,9 @@ import {
   firstBoxHit,
   isFair,
   basesForZ,
+  cabe,
+  rodeo,
+  saca,
 } from './field';
 import { Chapa, cloneChapa, stepAir, stepWorld, Impact, newChapa } from './chapa';
 import { Launch, PitchCall, RELEASE, solveLaunch } from './pitches';
@@ -150,6 +153,17 @@ export interface Fielder {
   catchY: number;
   isPitcher: boolean;
   stateT: number;
+}
+
+/** Donde y cuando alguien se va a encontrar con la chapa, y como viene corriendo. */
+export interface Encuentro {
+  p: V3;
+  v: V3;
+  t: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
 }
 
 export interface FielderSetup {
@@ -527,6 +541,21 @@ export class PlaySim {
     this.pathOk = true;
   }
 
+  /** Lo que hay que caminar de verdad hasta la chapa, rodeando lo que haya en el medio. */
+  private camina(de: V3, a: V3): number {
+    const E = this.cfg.stage.estorbos;
+    if (!E.length) return distXZ(de, a);
+    const q = rodeo(E, de.x, de.z, a.x, a.z, this.terreno.tope);
+    return q.d + (cabe(E, a.x, a.z) ? 0 : this.orilla(a));
+  }
+
+  /** De la orilla de un estorbo a la chapa que quedo adentro: eso lo pone el brazo. */
+  private orilla(a: V3): number {
+    let m = 0;
+    for (const o of this.cfg.stage.estorbos) m = Math.max(m, Math.min(a.x - o.x0, o.x1 - a.x, a.z - o.z0, o.z1 - a.z));
+    return m;
+  }
+
   /** Hasta donde llega alguien de lado. */
   private enCalle(x: number): number {
     const t = this.terreno.tope;
@@ -545,7 +574,7 @@ export class PlaySim {
         if (s.p.y > 2.35 || Math.abs(s.p.x) > tope + 0.6) continue;
         if (s.p.z > -1.5) continue; // nadie se mete encima del bateador
         const run = Math.max(0, s.t - f.react) * f.speed * 0.92;
-        if (distXZ(f.p, s.p) <= f.reach + run) {
+        if (distXZ(f.p, s.p) <= f.reach + run && this.camina(f.p, s.p) <= f.reach + run) {
           bestI = i;
           best = f.id;
           break;
@@ -616,6 +645,9 @@ export class PlaySim {
     const tope = this.terreno.tope;
     const solo = this.solos().type;
     if (solo !== 'hit' && solo !== 'jonron' && solo !== 'out_fly') return null;
+    const E = this.cfg.stage.estorbos;
+    /** Al lado de la chapa hay donde pararse. */
+    const hay = (s: PathSample, lado: number, falta: number): boolean => cabe(E, this.enCalle(s.p.x + lado * falta), s.p.z - ATRAS);
     let mejor: { f: Fielder; s: PathSample; sobra: number } | null = null;
     let nota = -Infinity;
     for (const f of this.fielders) {
@@ -625,12 +657,14 @@ export class PlaySim {
         const rapida = len(s.v);
         if (s.t < 0.34 || s.p.z > -5 || s.p.y > 2.1 || Math.abs(s.p.x) > tope || vz < 2 || Math.abs(s.v.x) > vz * 1.1) continue;
         if (s.touched && rapida < 3.4) continue;
+        if (E.length && !hay(s, 1, BRAZADA * 0.7) && !hay(s, -1, BRAZADA * 0.7)) continue;
         // Corriendo a donde la alcanza estirado, y a donde la espera comodo. Cuando el
         // tiempo se frene ya tiene que estar parado: el que vino corriendo tiene que frenar,
         // el que la tenia de frente, como el que lanza, nada mas saca la mano.
+        const vuelta = E.length ? rodeo(E, f.p.x, f.p.z, s.p.x, s.p.z - ATRAS, tope).d - Math.hypot(f.p.x - s.p.x, f.p.z - (s.p.z - ATRAS)) : 0;
         const sobra = (brazo: number): number => {
           const dx = Math.max(0, Math.abs(f.p.x - s.p.x) - brazo);
-          const corre = Math.hypot(dx, f.p.z - (s.p.z - ATRAS));
+          const corre = Math.hypot(dx, f.p.z - (s.p.z - ATRAS)) + Math.max(0, vuelta);
           return s.t - f.react - 0.16 - corre / (f.speed * 0.92) - 0.36 * Math.min(1, 0.2 + corre / 1.4);
         };
         if (sobra(BRAZADA * 0.86) < 0) continue;
@@ -652,6 +686,7 @@ export class PlaySim {
     let lado = Math.abs(f.p.x - s.p.x) > 0.25 ? Math.sign(f.p.x - s.p.x) : rng.chance(0.5) ? 1 : -1;
     const falta = clamp(sobra > 0 ? rng.range(0.55, 0.8) : BRAZADA * 0.86, 0.5, BRAZADA * 0.86);
     if (Math.abs(s.p.x + lado * falta) > tope - 0.05) lado = -lado;
+    if (!hay(s, lado, falta) && hay(s, -lado, falta)) lado = -lado;
     const base = this.enCalle(s.p.x + lado * falta);
     const tick = this.tick + Math.round(s.t / DT);
     const ang = rng.range(0, Math.PI * 2);
@@ -809,8 +844,9 @@ export class PlaySim {
         const t = (i - i0) * 4 * DT;
         if (t >= bt) break;
         if (i < this.path.length - 1 && (s.p.y > ALCANCE_Y || Math.abs(s.p.x) > this.terreno.tope + 0.6 || len(s.v) > 8)) continue;
-        if (distXZ(f.p, s.p) - f.reach * 0.7 <= Math.max(0, t - espera) * f.speed * 0.9 || i === this.path.length - 1) {
-          bt = i === this.path.length - 1 ? espera + distXZ(f.p, s.p) / f.speed + t : t;
+        const falta = this.camina(f.p, s.p);
+        if (falta - f.reach * 0.7 <= Math.max(0, t - espera) * f.speed * 0.9 || i === this.path.length - 1) {
+          bt = i === this.path.length - 1 ? espera + falta / f.speed + t : t;
           this.chaser = f.id;
           f.target = v3(this.enCalle(s.p.x), 0, s.p.z);
           break;
@@ -900,7 +936,7 @@ export class PlaySim {
    * va, y donde va a estar parado el (x, z). No toca la jugada: sirve para que el
    * cuerpo salga a buscarla con tiempo.
    */
-  encuentro(id: number, hasta = 1): { p: V3; v: V3; t: number; x: number; z: number } | null {
+  encuentro(id: number, hasta = 1): Encuentro | null {
     const f = this.fielders[id];
     const c = this.chapa;
     if (!f || id !== this.chaser || this.phase !== 'en_juego' || c.mode === 'held' || f.state === 'la_tiene') return null;
@@ -908,18 +944,23 @@ export class PlaySim {
     if (k && k.lejos < 0 && id === k.fielder) {
       // Esta la lleva quien juega: el brazo va a donde el dedo diga.
       const t = Math.max(0, (k.tick - this.tick) * DT);
-      return this.atajando ? { p: v3(this.mano.x, this.mano.y, k.z), v: { ...k.v }, t, x: f.p.x, z: f.p.z } : null;
+      return this.atajando ? { p: v3(this.mano.x, this.mano.y, k.z), v: { ...k.v }, t, x: f.p.x, z: f.p.z, vx: f.vel.x, vz: f.vel.z } : null;
     }
+    const E = this.cfg.stage.estorbos;
     const paso = 4 * DT;
     const i0 = ((this.tick - this.contactTick) * DT) / paso;
+    // La que ya pico y todavia viene dura no se deja agarrar en el aire.
+    let dura = false;
     const at = (t: number, out: V3): boolean => {
       if (this.pathOk) {
         const s = this.path[Math.min(this.path.length - 1, Math.round(i0 + t / paso))];
         out.x = s.p.x;
         out.y = s.p.y;
         out.z = s.p.z;
+        dura = s.touched && len(s.v) >= 9;
         return s.air;
       }
+      dura = this.touched && len(c.v) >= 9 && t < 0.1;
       // Ya se le cayo a alguien: de memoria, como caeria una moneda.
       out.x = c.p.x + c.v.x * Math.min(t, 0.5);
       out.z = c.p.z + c.v.z * Math.min(t, 0.5);
@@ -943,10 +984,9 @@ export class PlaySim {
       antes.z = q.z;
       const aire = at(t, q);
       const d = Math.hypot(x - q.x, z - q.z);
-      const rapida = this.touched && len(c.v) >= 9 && t < 0.1;
-      if (this.tick + t / DT >= this.fumbleUntil && espera <= 0 && !rapida && (aire ? d < f.reach && q.y < 2.4 && q.y > 0.05 && q.z < -1.2 : d < f.reach * 0.75 && q.y < ALCANCE_Y)) {
+      if (this.tick + t / DT >= this.fumbleUntil && espera <= 0 && (aire ? !dura && d < f.reach && q.y < 2.4 && q.y > 0.05 && q.z < -1.2 : d < f.reach * 0.75 && q.y < ALCANCE_Y)) {
         const v = t > 0 ? mul(sub(q, antes), 1 / paso) : { ...c.v };
-        return { p: { ...q }, v, t, x, z };
+        return { p: { ...q }, v, t, x, z, vx, vz };
       }
       if (espera > 0) {
         espera -= paso;
@@ -956,10 +996,10 @@ export class PlaySim {
         tx = this.enCalle(q.x);
         tz = q.z;
       }
-      const ex = tx - x;
-      const ez = tz - z;
-      const l = Math.hypot(ex, ez);
-      const k = l > 0.05 ? Math.min(f.speed, l / 0.12) / l : 0;
+      const r = rodeo(E, x, z, tx, tz, this.terreno.tope);
+      const ex = r.x - x;
+      const ez = r.z - z;
+      const k = r.d > 0.05 ? Math.min(f.speed, r.d / 0.12) / Math.max(1e-6, Math.hypot(ex, ez)) : 0;
       const ax = ex * k - vx;
       const az = ez * k - vz;
       const al = Math.hypot(ax, az);
@@ -968,12 +1008,22 @@ export class PlaySim {
       vz += az * m;
       x = this.enCalle(x + vx * paso);
       z += vz * paso;
+      if (E.length) {
+        const p = { x, z };
+        const v = { x: vx, z: vz };
+        saca(E, p, v);
+        x = p.x;
+        z = p.z;
+        vx = v.x;
+        vz = v.z;
+      }
     }
     return null;
   }
 
   private stepFielders(): void {
     const c = this.chapa;
+    const E = this.cfg.stage.estorbos;
     const dt = DT;
     for (const f of this.fielders) {
       f.stateT += dt;
@@ -1005,12 +1055,13 @@ export class PlaySim {
       if (f.id === this.chaser && !aMano && (c.mode !== 'air' || distXZ(f.p, c.p) < 2.5)) {
         f.target = v3(this.enCalle(c.p.x), 0, c.p.z);
       }
-      const to = v3(f.target.x - f.p.x, 0, f.target.z - f.p.z);
-      const d = len(to);
+      const va = rodeo(E, f.p.x, f.p.z, f.target.x, f.target.z, this.terreno.tope);
+      const to = v3(va.x - f.p.x, 0, va.z - f.p.z);
+      const d = va.d;
       const maxV = f.state === 'apoya' ? f.speed * 0.55 : f.speed;
       // El que la va a agarrar con calma frena a tiempo; el que persigue sigue de largo.
       const llega = aMano ? Math.min(d / 0.1, Math.sqrt(16 * d)) : d / 0.12;
-      const want = d > 0.05 || (aMano && d > 0.004) ? mul(to, Math.min(maxV, llega) / d) : v3();
+      const want = d > 0.05 || (aMano && d > 0.004) ? mul(to, Math.min(maxV, llega) / Math.max(1e-6, len(to))) : v3();
       // Aceleracion limitada: no arranca ni frena de golpe.
       const dv = sub(want, f.vel);
       const dvl = len(dv);
@@ -1018,6 +1069,7 @@ export class PlaySim {
       f.vel = dvl > maxDv ? addScaled(f.vel, dv, maxDv / dvl) : want;
       f.p = addScaled(f.p, f.vel, dt);
       f.p.x = this.enCalle(f.p.x);
+      if (E.length) saca(E, f.p, f.vel);
       const sp = len(f.vel);
       if (sp > 0.4) f.facing = Math.atan2(f.vel.x, f.vel.z);
 

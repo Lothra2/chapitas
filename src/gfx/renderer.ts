@@ -45,6 +45,7 @@ import { Paso } from '../core/paso';
 import { Air, volumen, lensBlur, lensAt, motionTiles, motionResolve, calima } from './air';
 import { Cine, porElLente, destello, animo } from './cine';
 import { MARGEN } from './lighting';
+import { pasada, sueltaPasadas } from './memoria';
 import type { StageGeom } from '../sim/field';
 
 type Node = any;
@@ -290,19 +291,20 @@ export class Gfx {
     if (this.pipeline) {
       this.pipeline.dispose?.();
       this.pipeline = null;
+      sueltaPasadas();
     }
     if (!t.post) return;
     const { scene, camera, renderer, post } = this;
     const pipeline = new THREE.RenderPipeline(renderer);
     pipeline.outputColorTransform = false;
 
-    const scenePass: Node = pass(scene, camera, t.msaa > 0 && !t.traa ? { samples: t.msaa } : undefined);
+    const scenePass: Node = pasada(pass(scene, camera, t.msaa > 0 && !t.traa ? { samples: t.msaa } : undefined));
     let hdr: Node;
     let vel: Node = null;
 
     if (t.traa || t.ao) {
       // Pasada previa: normales, velocidad y profundidad para oclusion y suavizado temporal.
-      const pre: Node = pass(scene, camera, { type: THREE.UnsignedByteType });
+      const pre: Node = pasada(pass(scene, camera, { type: THREE.UnsignedByteType }));
       pre.transparent = false; // el polvo no tiene normales ni tapa la luz
       pre.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
       const preNormal = sample((uvn: Node) => unpackRGBToNormal(pre.getTextureNode().sample(uvn)));
@@ -312,14 +314,14 @@ export class Gfx {
       vt.type = THREE.HalfFloatType;
       vt.format = THREE.RGFormat;
       if (t.ao) {
-        const aoPass: Node = ao(preDepth, preNormal, camera);
+        const aoPass: Node = pasada(ao(preDepth, preNormal, camera));
         aoPass.resolutionScale = 0.5;
         aoPass.radius.value = 0.35;
         aoPass.thickness.value = 0.6;
         aoPass.samples.value = 12;
         scenePass.contextNode = builtinAOContext(aoPass.getTextureNode().sample(screenUV).r);
       }
-      hdr = t.traa ? (traa(scenePass, preDepth, vel, camera) as Node).getTextureNode() : scenePass.getTextureNode('output');
+      hdr = t.traa ? (pasada(traa(scenePass, preDepth, vel, camera)) as Node).getTextureNode() : scenePass.getTextureNode('output');
     } else {
       if (t.motion) {
         scenePass.setMRT(mrt({ output, velocity }));
@@ -359,9 +361,9 @@ export class Gfx {
       return vec4(rgb, 1);
     })();
     if (t.bloom) {
-      const full: Node = rtt(joined, null, null, { type: THREE.HalfFloatType, depthBuffer: false } as any);
+      const full: Node = pasada(rtt(joined, null, null, { type: THREE.HalfFloatType, depthBuffer: false } as any));
       full.name = 'junta';
-      const b: Node = bloom(full, 0.32, 0.6, 1.0);
+      const b: Node = pasada(bloom(full, 0.32, 0.6, 1.0));
       b.strength = post.bloomStrength;
       hdr = porElLente(full, cine, t.traa ? 14 : 9).add(b.rgb).add(destello(cine));
       hdr = vec4(hdr, 1);

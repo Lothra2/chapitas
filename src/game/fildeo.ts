@@ -6,25 +6,23 @@
 // de agarrarla, la ensena y se devuelve trotando a su puesto.
 
 import type { Actor } from '../gfx/actor';
-import type { StageGeom } from '../sim/field';
-import type { Fielder, PlaySim } from '../sim/play';
+import { Estorbo, rodeo, saca } from '../sim/field';
+import type { Encuentro, Fielder, PlaySim } from '../sim/play';
 
-/** Algo que no se atraviesa: el carro, un poste. Ya trae el ancho de la persona. */
-export interface Estorbo {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-}
+const giro = (de: number, a: number): number => Math.atan2(Math.sin(a - de), Math.cos(a - de));
+const vira = (de: number, a: number, k: number): number => de + giro(de, a) * k;
+const suave = (u: number): number => {
+  const k = Math.max(0, Math.min(1, u));
+  return k * k * (3 - 2 * k);
+};
 
-export function estorbos(g: StageGeom): Estorbo[] {
-  const m = 0.3;
-  return g.boxes
-    .filter((b) => (b.tag === 'car' || /^poste/.test(b.name ?? '')) && Math.abs(b.c.x) < g.terreno.tope + 0.4)
-    .map((b) => ({ x0: b.c.x - b.h.x - m, x1: b.c.x + b.h.x + m, z0: b.c.z - b.h.z - m, z1: b.c.z + b.h.z + m }));
-}
+/** Con cuantos segundos de anticipacion sale el cuerpo a buscarla. */
+const CERCA = 0.5;
+/** La rapidez de `suave`. */
+const DU = (u: number): number => (u <= 0 || u >= 1 ? 0 : 6 * u * (1 - u));
 
-const vira = (de: number, a: number, k: number): number => de + Math.atan2(Math.sin(a - de), Math.cos(a - de)) * k;
+/** Hasta donde llega la mano de lado sin que el cuerpo se vea estirado de goma, segun el alto. */
+const comodo = (y: number): number => (y < 1.5 ? 0.5 : y < 2 ? 0.5 - (y - 1.5) * 0.36 : Math.max(0.12, 0.32 - (y - 2) * 0.6));
 
 export class Fildeador {
   private x = 0;
@@ -39,11 +37,14 @@ export class Fildeador {
   /** Lo que la mano acompana a la chapa al agarrarla. */
   private cede = { x: 0, y: 0, z: 0 };
   private casa = { x: 0, z: 0 };
+  /** Donde se van a encontrar, y lo que el cuerpo se arrima para que el brazo alcance. */
+  private va: Encuentro | null = null;
+  private arrima = { x: 0, z: 0 };
 
   constructor(
     readonly a: Actor,
     casa: { x: number; z: number },
-    private obst: Estorbo[],
+    private obst: readonly Estorbo[],
     /** Hasta donde puede irse de lado sin meterse en una pared. */
     private orilla: number,
   ) {
@@ -92,16 +93,18 @@ export class Fildeador {
       else if (this.antes === 'la_tiene') g.suelta(3);
       this.antes = estado;
     }
+    this.preve(estado, f, sim);
 
     // Hacia donde quiere ir y que tan rapido frena.
     let qx = 0;
     let qz = 0;
     let freno = 16;
     if (estado === 'puesto') {
-      const dx = this.casa.x - this.x;
-      const dz = this.casa.z - this.z;
+      const r = rodeo(this.obst, this.x, this.z, this.casa.x, this.casa.z, this.orilla);
+      const dx = r.x - this.x;
+      const dz = r.z - this.z;
       const d = Math.hypot(dx, dz);
-      const v = this.suelto > 0 || d < 0.12 ? 0 : Math.min(4.1, d / 0.38);
+      const v = this.suelto > 0 || r.d < 0.12 ? 0 : Math.min(4.1, r.d / 0.38);
       if (d > 0.01) {
         qx = (dx / d) * v;
         qz = (dz / d) * v;
@@ -114,6 +117,15 @@ export class Fildeador {
       qx = f!.vel.x + (f!.p.x - this.x) * 5;
       qz = f!.vel.z + (f!.p.z - this.z) * 5;
       if (estado === 'reacciona') freno = 9;
+      const e = this.va;
+      if (e) {
+        // Los ultimos pasos los da hacia la chapa: tiene que quedarle a la mano.
+        const u = suave(1 - e.t / CERCA);
+        const g = 5 + 6 * u;
+        qx = f!.vel.x + (f!.p.x + this.arrima.x * u - this.x) * g + (this.arrima.x * DU(1 - e.t / CERCA)) / CERCA;
+        qz = f!.vel.z + (f!.p.z + this.arrima.z * u - this.z) * g + (this.arrima.z * DU(1 - e.t / CERCA)) / CERCA;
+        freno = 22;
+      }
       // En camara lenta se ve todo: ahi no puede quedarse atras de lo que manda el dedo.
       if (estado === 'ataja') {
         qx = f!.vel.x + (f!.p.x - this.x) * 9;
@@ -133,27 +145,26 @@ export class Fildeador {
       this.x = Math.sign(this.x) * this.orilla;
       this.vx = 0;
     }
-    for (const o of this.obst) {
-      const l = this.x - o.x0;
-      const r = o.x1 - this.x;
-      const n = this.z - o.z0;
-      const s = o.z1 - this.z;
-      const m = Math.min(l, r, n, s);
-      if (m <= 0) continue;
-      // Lo rodea: se sale por el lado mas cercano y sigue resbalando por ahi.
-      if (m === l) this.x = o.x0;
-      else if (m === r) this.x = o.x1;
-      else if (m === n) this.z = o.z0;
-      else this.z = o.z1;
-      if (m === l || m === r) this.vx = 0;
-      else this.vz = 0;
+    if (this.obst.length) {
+      const p = { x: this.x, z: this.z };
+      const v = { x: this.vx, z: this.vz };
+      saca(this.obst, p, v);
+      this.x = p.x;
+      this.z = p.z;
+      this.vx = v.x;
+      this.vz = v.z;
     }
 
     // Para donde mira el cuerpo: corriendo, hacia donde va; parado, hacia la jugada.
     const v = Math.hypot(this.vx, this.vz);
     const c = sim && sim.chapa.mode !== 'held' ? sim.chapa.p : null;
     if (estado === 'ataja') this.rumbo = vira(this.rumbo, 0, 1 - Math.exp(-dt * 13));
-    else if (v > 0.9) this.rumbo = vira(this.rumbo, Math.atan2(this.vx, this.vz), 1 - Math.exp(-dt * (estado === 'puesto' ? 6 : 11)));
+    else if (v > 0.9) {
+      let a = Math.atan2(this.vx, this.vz);
+      const e = this.va;
+      if (e) a = this.encara(a, e.p.x - this.x, e.p.z - this.z, suave(1 - e.t / CERCA));
+      this.rumbo = vira(this.rumbo, a, 1 - Math.exp(-dt * (estado === 'puesto' ? 6 : 11)));
+    }
     else if (this.suelto <= 0) {
       const m = estado === 'reacciona' ? f!.target : estado !== 'puesto' && c ? c : { x: 0, z: 0 };
       const a = Math.atan2(m.x - this.x, m.z - this.z);
@@ -186,11 +197,38 @@ export class Fildeador {
     g.pide(quiere, { cruce: alerta ? 0.42 : 0.7 });
   }
 
+  /** Donde se van a encontrar y cuanto le falta al brazo para llegar desde donde la simulacion lo para. */
+  private preve(estado: string, f: Fielder | null, sim: PlaySim | null): void {
+    this.va = null;
+    if (!f || !sim || estado === 'puesto' || estado === 'la_tiene' || estado === 'falla' || estado === 'ataja') return;
+    const k0 = sim.chance;
+    if (k0 && k0.fielder === f.id && k0.lejos < 0) return;
+    const e = sim.encuentro(f.id, CERCA);
+    if (!e) return;
+    this.va = e;
+    const dx = e.p.x - e.x;
+    const dz = e.p.z - e.z;
+    const d = Math.hypot(dx, dz);
+    const k = d > 1e-3 ? Math.max(0, 1 - comodo(e.p.y) / d) : 0;
+    this.arrima.x = dx * k;
+    this.arrima.z = dz * k;
+    // Que por arrimarse no se meta en una pared.
+    this.arrima.x = Math.max(-this.orilla, Math.min(this.orilla, e.x + this.arrima.x)) - e.x;
+  }
+
+  /** Corriendo se mira para donde se va, pero a la chapa que se va a agarrar no se le da la espalda. */
+  private encara(rumbo: number, dx: number, dz: number, u: number): number {
+    if (u <= 0 || Math.hypot(dx, dz) < 0.05) return rumbo;
+    const g = giro(rumbo, Math.atan2(dx, dz));
+    const pasa = Math.abs(g) - 0.85;
+    return pasa > 0 ? rumbo + Math.sign(g) * pasa * u : rumbo;
+  }
+
   /** La mano sale antes de que llegue la chapa. */
   private sale(f: Fielder, sim: PlaySim): void {
     const g = this.a.gente;
     const k0 = sim.chance;
-    const e = sim.encuentro(f.id, 0.5);
+    const e = f.state === 'ataja' ? sim.encuentro(f.id, CERCA) : this.va;
     // Si la mano la va a llevar quien juega, hasta que le toque el solo corre: estirarse
     // antes seria escoger por el con cual mano.
     if (!e || (k0 && k0.fielder === f.id && k0.lejos < 0 && f.state !== 'ataja')) {
@@ -204,9 +242,13 @@ export class Fildeador {
     }
     // Primero corre y despues estira: la mano va a donde quedara la chapa respecto al
     // cuerpo cuando se encuentren, y solo al final apunta al sitio exacto.
-    const u = Math.min(1, e.t / 0.3);
-    const k = u * u * (3 - 2 * u);
-    g.busca({ x: e.p.x + (this.x - e.x) * k, y: e.p.y, z: e.p.z + (this.z - e.z) * k }, e.v, e.t);
+    const k = suave(e.t / 0.3);
+    const fx = e.x + this.arrima.x;
+    const fz = e.z + this.arrima.z;
+    // Con cual mano: la del lado donde le va a quedar cuando ya este ahi, no donde esta ahora.
+    const h = this.encara(Math.hypot(e.vx, e.vz) > 0.9 ? Math.atan2(e.vx, e.vz) : this.rumbo, e.p.x - fx, e.p.z - fz, 1);
+    const lado = (e.p.x - fx) * Math.cos(h) - (e.p.z - fz) * Math.sin(h);
+    g.busca({ x: e.p.x + (this.x - fx) * k, y: e.p.y, z: e.p.z + (this.z - fz) * k }, e.v, e.t, undefined, lado);
   }
 
   private agarro(f: Fielder, sim: PlaySim, agarra: (a: Actor, lado: 'L' | 'R') => void): void {

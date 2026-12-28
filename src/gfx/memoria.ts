@@ -25,7 +25,7 @@ export function sueltaCopia(t: THREE.Texture): void {
   };
 }
 
-function texturas(m: THREE.Material, on: (t: THREE.Texture) => void): void {
+export function texturas(m: THREE.Material, on: (t: THREE.Texture) => void): void {
   const o = m as unknown as Record<string, unknown>;
   for (const k of Object.keys(o)) {
     const v = o[k] as (THREE.Texture & { isNode?: boolean }) | null;
@@ -79,4 +79,16 @@ export function bota(root: THREE.Object3D, compartido = false): void {
     for (const t of texs) t.dispose();
   }
   for (const m of mats) m.dispose();
+}
+
+/** Las pasadas intermedias de la imagen final. three no las suelta al botar la cadena que las usa. */
+const pasadas: { dispose(): void }[] = [];
+
+export function pasada<T>(n: T): T {
+  pasadas.push(n as { dispose(): void });
+  return n;
+}
+
+export function sueltaPasadas(): void {
+  for (const n of pasadas.splice(0)) n.dispose();
 }

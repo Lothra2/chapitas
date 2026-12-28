@@ -113,13 +113,125 @@ export const CALLE: Terreno = {
   puestos: [v3(-1.15, 0, -14.1), v3(1.55, 0, -22.5), v3(-0.4, 0, -30.5)],
 };
 
+/** Algo que una persona no atraviesa: el carro, un poste, la malla del arco. Ya trae el ancho del que corre. */
+export interface Estorbo {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
 export interface StageGeom {
   boxes: Box[];
   terreno: Terreno;
+  /** Lo que hay que rodear para correr. */
+  estorbos: Estorbo[];
   /** Cosas a las que pegarles tiene premio (los zapatos del cable). */
   landmarks: Landmark[];
   /** Altura por encima de la cual una superficie plana cuenta como techo. */
   roofMinY: number;
+}
+
+export function estorbosDe(boxes: readonly Box[], tope: number): Estorbo[] {
+  const m = 0.3;
+  return boxes
+    .filter((b) => (b.tag === 'car' || /^poste/.test(b.name ?? '')) && Math.abs(b.c.x) < tope + 0.4)
+    .map((b) => ({ x0: b.c.x - b.h.x - m, x1: b.c.x + b.h.x + m, z0: b.c.z - b.h.z - m, z1: b.c.z + b.h.z + m }));
+}
+
+const adentro = (o: Estorbo, x: number, z: number): boolean => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1;
+
+/** Cabe alguien parado ahi. */
+export const cabe = (E: readonly Estorbo[], x: number, z: number): boolean => !E.some((o) => adentro(o, x, z));
+
+/** El camino derecho entre dos puntos se mete en `o`. Pegado al borde no cuenta. */
+function atraviesa(o: Estorbo, x: number, z: number, tx: number, tz: number): boolean {
+  const e = 0.001;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, d, a, b] of [
+    [x, tx - x, o.x0 + e, o.x1 - e],
+    [z, tz - z, o.z0 + e, o.z1 - e],
+  ]) {
+    if (Math.abs(d) < 1e-9) {
+      if (p <= a || p >= b) return false;
+      continue;
+    }
+    const u = (a - p) / d;
+    const w = (b - p) / d;
+    t0 = Math.max(t0, Math.min(u, w));
+    t1 = Math.min(t1, Math.max(u, w));
+    if (t0 >= t1) return false;
+  }
+  return true;
+}
+
+/**
+ * Hacia donde salir para llegar a (tx, tz) sin atravesar nada, y cuanto se camina en total.
+ * Con el camino libre es el mismo destino. Lo que quedo adentro se espera en la orilla.
+ */
+export function rodeo(E: readonly Estorbo[], x: number, z: number, tx: number, tz: number, tope: number): { x: number; z: number; d: number } {
+  for (const o of E) {
+    if (!adentro(o, tx, tz)) continue;
+    const l = o.x0 < -tope ? Infinity : tx - o.x0;
+    const r = o.x1 > tope ? Infinity : o.x1 - tx;
+    const n = tz - o.z0;
+    const s = o.z1 - tz;
+    const m = Math.min(l, r, n, s);
+    if (m === l) tx = o.x0;
+    else if (m === r) tx = o.x1;
+    else if (m === n) tz = o.z0;
+    else tz = o.z1;
+  }
+  const libre = Math.hypot(tx - x, tz - z);
+  for (const o of E) {
+    if (!atraviesa(o, x, z, tx, tz)) continue;
+    // Las cuatro esquinas, un pelo afuera y en ronda: cada una es vecina de la que sigue.
+    const g = 0.02;
+    const c = [
+      [o.x0 - g, o.z0 - g],
+      [o.x1 + g, o.z0 - g],
+      [o.x1 + g, o.z1 + g],
+      [o.x0 - g, o.z1 + g],
+    ];
+    let va = { x: tx, z: tz, d: Infinity };
+    for (let i = 0; i < 4; i++) {
+      const [cx, cz] = c[i];
+      if (Math.abs(cx) > tope || atraviesa(o, x, z, cx, cz)) continue;
+      const a = Math.hypot(cx - x, cz - z);
+      if (!atraviesa(o, cx, cz, tx, tz)) {
+        const d = a + Math.hypot(tx - cx, tz - cz);
+        if (d < va.d) va = { x: cx, z: cz, d };
+        continue;
+      }
+      for (const j of [(i + 1) % 4, (i + 3) % 4]) {
+        const [vx, vz] = c[j];
+        if (Math.abs(vx) > tope || atraviesa(o, vx, vz, tx, tz)) continue;
+        const d = a + Math.hypot(vx - cx, vz - cz) + Math.hypot(tx - vx, tz - vz);
+        if (d < va.d) va = { x: cx, z: cz, d };
+      }
+    }
+    if (va.d < Infinity) return va;
+  }
+  return { x: tx, z: tz, d: libre };
+}
+
+/** El que se metio en algo sale por el lado mas cercano y sigue resbalando por ahi. */
+export function saca(E: readonly Estorbo[], p: { x: number; z: number }, v: { x: number; z: number }): void {
+  for (const o of E) {
+    const l = p.x - o.x0;
+    const r = o.x1 - p.x;
+    const n = p.z - o.z0;
+    const s = o.z1 - p.z;
+    const m = Math.min(l, r, n, s);
+    if (m <= 0) continue;
+    if (m === l) p.x = o.x0;
+    else if (m === r) p.x = o.x1;
+    else if (m === n) p.z = o.z0;
+    else p.z = o.z1;
+    if (m === l || m === r) v.x = 0;
+    else v.z = 0;
+  }
 }
 
 export function makeBox(
@@ -175,6 +287,7 @@ export function defaultStage(): StageGeom {
   return {
     boxes,
     terreno: CALLE,
+    estorbos: estorbosDe(boxes, CALLE.tope),
     landmarks: [{ name: 'zapatos_cable', p: v3(0.4, 5.2, -36), r: 0.35, premio: 'napa' }],
     roofMinY: 2.4,
   };
@@ -239,7 +352,8 @@ export function stageFromJson(j: StageJson): StageGeom {
   };
   if (Array.isArray(lm)) for (const l of lm) pushLm(l.name, l);
   else if (lm) for (const k of Object.keys(lm)) pushLm(k, (lm as Record<string, unknown>)[k]);
-  return { boxes, terreno: terrenoDe(j.terreno), landmarks, roofMinY: 2.4 };
+  const terreno = terrenoDe(j.terreno);
+  return { boxes, terreno, estorbos: estorbosDe(boxes, terreno.tope), landmarks, roofMinY: 2.4 };
 }
 
 // ---------------------------------------------------------------- gavera

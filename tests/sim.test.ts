@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { describe, it, expect } from 'vitest';
 import { PlaySim, defaultFielders, Outcome } from '../src/sim/play';
-import { CALLE, DT, altoPiso, stageFromJson, terrenoDe, type StageGeom, type Terreno } from '../src/sim/field';
+import { CALLE, DT, altoPiso, cabe, rodeo, stageFromJson, terrenoDe, type StageGeom, type Terreno } from '../src/sim/field';
 import { newMatch, applyOutcome, batting, MatchState } from '../src/sim/rules';
 import { DIFFICULTY, cpuPitch, cpuSwing, Difficulty } from '../src/sim/ai';
 import { Rng } from '../src/sim/rng';
@@ -292,6 +292,45 @@ describe('el terreno de cada lugar', () => {
     };
     expect(perdidas(CALLE)).toBeGreaterThan(20);
     expect(perdidas(cancha)).toBeLessThan(6);
+  });
+
+  it('para llegar al otro lado de algo se rodea por el camino mas corto', () => {
+    const arco = [{ x0: -2, x1: 2, z0: -31, z1: -30 }];
+    expect(rodeo(arco, 1.6, -28, 5, -33, 9)).toEqual({ x: 5, z: -33, d: Math.hypot(3.4, 5) });
+    const atras = rodeo(arco, 1.6, -28, 0.5, -33, 9);
+    expect(atras.x).toBeCloseTo(2.02, 2);
+    expect(atras.z).toBeCloseTo(-29.98, 2);
+    expect(atras.d).toBeGreaterThan(5.1);
+    expect(atras.d).toBeLessThan(6.2);
+    // Lo que quedo adentro se espera en la orilla.
+    expect(rodeo(arco, 4, -28, 1.7, -30.4, 9)).toMatchObject({ x: 2, z: -30.4 });
+  });
+
+  it('nadie atraviesa el carro ni se para adentro a agarrarla', () => {
+    const d = DIFFICULTY.normal;
+    const E = stage.estorbos;
+    let cerca = 0;
+    let chances = 0;
+    for (let k = 0; k < 260; k++) {
+      const call = cpuPitch(newMatch({ innings: 9 }), d, new Rng(900 + k));
+      const s = new PlaySim({ stage, call, fielders: defaultFielders(0.8), batR: 0.05, timingAssist: 0, mano: k % 2 ? d.mano : null });
+      // Casi todas hacia el lado del carro.
+      s.queueSwing({ tick: s.idealSwingTick() - 3 + (k % 5), aimX: s.launch.cross.x, aimY: s.launch.cross.y - (k % 9) * 0.004, power: k % 3 === 0 });
+      while (s.phase !== 'listo' && s.tick < 9 / DT) {
+        s.step();
+        for (const f of s.fielders) {
+          if (!cabe(E, f.p.x, f.p.z)) throw new Error(`jugada ${k}: alguien adentro en ${f.p.x.toFixed(2)}, ${f.p.z.toFixed(2)}`);
+          if (f.state !== 'listo' && E.some((o) => o.x1 - o.x0 > 1.5 && f.p.x < o.x1 + 0.05 && f.p.z > o.z0 - 0.05 && f.p.z < o.z1 + 0.05)) cerca++;
+        }
+      }
+      if (s.chance) {
+        chances++;
+        expect(cabe(E, s.chance.base, s.chance.z - 0.36)).toBe(true);
+      }
+    }
+    // Que de verdad se haya jugado por ahi.
+    expect(cerca).toBeGreaterThan(100);
+    expect(chances).toBeGreaterThan(20);
   });
 });
 

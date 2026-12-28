@@ -17,7 +17,7 @@ import { bota } from '../gfx/memoria';
 import { LUGARES, type LugarId } from './lugares';
 import { buildCorotos, Corotos } from '../gfx/corotos';
 import { ASIENTO, cargaGente, tieneGesto } from '../gfx/gente';
-import { Fildeador, estorbos } from './fildeo';
+import { Fildeador } from './fildeo';
 import { DT, FIELD, PALO_LEN, PALO_R, altoPiso, makeBox, sueloEn } from '../sim/field';
 import { batPose, swingOver, swingTau } from '../sim/swing';
 import { estiloDe } from '../sim/bateo';
@@ -92,6 +92,8 @@ export class World {
   /** Salto entre donde se agarro la chapa y la mano, que se absorbe cerrando los dedos. */
   private capOff = new THREE.Vector3();
   private capAge = 1;
+  /** De 1 a 0: cuanto manda todavia el sitio donde la agarraron. */
+  private capK = 0;
   /** Los que fildean, con su peso. El pitcher entra aqui solo cuando le toca la chapa. */
   private fil = new Map<Actor, Fildeador>();
   private filP: Fildeador | null = null;
@@ -220,7 +222,8 @@ export class World {
   private desarma(): void {
     for (const a of this.actors.values()) a.dispose();
     this.actors.clear();
-    for (const g of [this.gavera.group, this.chapa.group, this.palo.group, this.reticles.group, this.tiza, this.corotos?.group, this.vida.group, this.noche.group, this.gentio?.group]) if (g) bota(g);
+    for (const g of [this.gavera.group, this.chapa.group, this.palo.group, this.reticles.group, this.tiza, this.corotos?.group, this.vida.group, this.noche.group]) if (g) bota(g);
+    this.gentio?.dispose();
     this.fx.group.removeFromParent();
     this.stage.dispose();
   }
@@ -366,7 +369,7 @@ export class World {
     this.pitcher.root.updateMatrixWorld(true);
     this.pitcher.pitch.snap();
     const geom = this.stage.geom;
-    const obst = estorbos(geom);
+    const obst = geom.estorbos;
     const orilla = geom.terreno.tope - 0.02;
     this.filP = new Fildeador(this.pitcher, { x: 0, z: FIELD.rubberZ }, obst, orilla);
     this.pFildea = this.pVuelve = false;
@@ -714,10 +717,11 @@ export class World {
     if (this.heldBy && (this.heldBy !== a || this.heldSide !== lado)) this.heldBy.setHand(this.heldSide, 'soft', 22);
     this.heldBy = a;
     this.heldSide = lado;
-    this.capAge = 1;
+    this.capK = 0;
     if (a && desde) {
-      this.capOff.copy(desde).sub(a.pinchPoint(lado, this.capPos));
+      this.capOff.copy(desde).sub(a.gente.alcance.p);
       this.capAge = 0;
+      this.capK = 1;
     }
     a?.setHand(lado, 'pinch', desde ? 30 : 14);
   }
@@ -794,9 +798,12 @@ export class World {
       this.chapa.visible = true;
       this.heldBy.pinchPoint(this.heldSide, this.capPos);
       this.heldBy.pinchNormal(this.heldSide, this.capN);
-      if (this.capAge < 0.4) {
+      if (this.capK > 0) {
         this.capAge += sdt;
-        this.capPos.addScaledVector(this.capOff, Math.exp(-this.capAge * 20));
+        const sitio = this.tmp.copy(this.capOff).multiplyScalar(Math.exp(-this.capAge * 30)).add(this.heldBy.gente.alcance.p);
+        // La chapa no vuela a la mano: si la mano todavia va por ella, la espera donde la agarraron.
+        if (this.capAge > 0.22 || sitio.distanceTo(this.capPos) < 0.09) this.capK = this.capK < 0.01 ? 0 : this.capK * Math.exp(-sdt * 24);
+        this.capPos.lerp(sitio, this.capK);
       }
       const P = this.heldBy.pitch;
       if (P.vuelo > 0) {

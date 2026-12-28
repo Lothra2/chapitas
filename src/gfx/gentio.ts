@@ -42,6 +42,7 @@ import { MARGEN, RELLENO, type StageLight, type ProbeGrid } from './lighting';
 import { RITMO } from './noche';
 import { cameraMotionOnly } from './motion';
 import { Contacto } from './contacto';
+import { bota, texturas } from './memoria';
 import { loadGLB } from './props';
 
 type Node = any;
@@ -342,6 +343,8 @@ export class Gentio {
   private clips = new Map<string, Clip>();
   private moldes: Molde[] = [];
   private vivo: THREE.DataTexture;
+  /** Las que hay que soltar al irse: viajan dentro de los nodos del material y nadie mas las ve. */
+  private texturas = new Set<THREE.Texture>();
   private V: Float32Array;
   private contacto: Contacto | null;
   private atlas: THREE.Texture;
@@ -381,6 +384,7 @@ export class Gentio {
     const filas = mov.length / ex.ancho;
     const mallas: THREE.Mesh[] = [];
     escena.traverse((o) => (o as THREE.Mesh).isMesh && mallas.push(o as THREE.Mesh));
+    for (const m of mallas) texturas(m.material as THREE.Material, (t) => this.texturas.add(t));
     const ancho = mallas.length * HUESOS * 2;
     const datos = new Uint16Array(ancho * filas * 4);
     const lista = [...this.clips.values()];
@@ -407,6 +411,7 @@ export class Gentio {
     this.vivo = new THREE.DataTexture(this.V, n, VIVAS, THREE.RGBAFormat, THREE.FloatType);
     const fijo = this.viste(sitios, probes);
     const mat = this.material(huesos, fijo, ancho, filas, L);
+    for (const t of [huesos, this.vivo, fijo]) this.texturas.add(t);
     this.moldes.forEach((mo, i) => {
       const quienes = this.gente.flatMap((p, k) => (p.molde === i ? [k] : []));
       if (!quienes.length) {
@@ -891,6 +896,7 @@ export class Gentio {
   }
 
   dispose(): void {
-    this.atlas.dispose();
+    bota(this.group);
+    for (const t of this.texturas) t.dispose();
   }
 }

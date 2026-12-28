@@ -48,6 +48,7 @@ import {
   tan,
   sqrt,
 } from 'three/tsl';
+import { pasada } from './memoria';
 
 type Node = any;
 
@@ -294,7 +295,7 @@ export function volumen(
     const L: Node = acc.mul(air.betaM).mul(air.phaseM(mu)).mul(air.shafts);
     return vec4(L, full.min(900), 0, 1);
   })();
-  const raw: Node = rtt(deFarol ? marchFarol : marchSol, null, null, { resolutionScale: o.scale, type: THREE.HalfFloatType, depthBuffer: false } as any);
+  const raw: Node = pasada(rtt(deFarol ? marchFarol : marchSol, null, null, { resolutionScale: o.scale, type: THREE.HalfFloatType, depthBuffer: false } as any));
   raw.name = 'rayos';
 
   // Borrado que respeta los bordes de profundidad.
@@ -314,7 +315,7 @@ export function volumen(
     });
     return vec4(sum.div(wsum), c.g, 0, 1);
   })();
-  const tex: Node = rtt(blurred, null, null, { resolutionScale: o.scale, type: THREE.HalfFloatType, depthBuffer: false } as any);
+  const tex: Node = pasada(rtt(blurred, null, null, { resolutionScale: o.scale, type: THREE.HalfFloatType, depthBuffer: false } as any));
   tex.name = 'rayos_suaves';
 
   const at = (uvn: Node, dist: Node): Node => {
@@ -399,7 +400,7 @@ export function lensBlur(color: Node, distAt: (uvn: Node) => Node, u: LensUnifor
     }
     return vec4(sum.div(ws), distAt(uvn).min(900));
   })();
-  const half: Node = rtt(small, null, null, { resolutionScale: scale, type: THREE.HalfFloatType, depthBuffer: false } as any);
+  const half: Node = pasada(rtt(small, null, null, { resolutionScale: scale, type: THREE.HalfFloatType, depthBuffer: false } as any));
   half.name = 'lente_chica';
   const node: Node = Fn(() => {
     const uvn: Node = uv();
@@ -437,7 +438,7 @@ export function lensBlur(color: Node, distAt: (uvn: Node) => Node, u: LensUnifor
     const amount: Node = max(smoothstep(0.06, 0.32, c0), cover).mul(smoothstep(0.3, 0.8, R));
     return vec4(sum.div(ws), amount);
   })();
-  const t: Node = rtt(node, null, null, { resolutionScale: scale, type: THREE.HalfFloatType, depthBuffer: false } as any);
+  const t: Node = pasada(rtt(node, null, null, { resolutionScale: scale, type: THREE.HalfFloatType, depthBuffer: false } as any));
   t.name = 'lente';
   return t;
 }
@@ -476,7 +477,7 @@ export function motionTiles(vel: Node, tile: number): Node {
     return vec4(best.mul(toUv), 0, 1);
   })();
   const optT: any = { resolutionScale: 1 / tile, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
-  const tMax: Node = rtt(tiles, null, null, optT);
+  const tMax: Node = pasada(rtt(tiles, null, null, optT));
   tMax.name = 'mov_cuadros';
   const neigh: Node = Fn(() => {
     const uvn: Node = uv();
@@ -493,7 +494,7 @@ export function motionTiles(vel: Node, tile: number): Node {
     });
     return vec4(best, 0, 1);
   })();
-  const nMax: Node = rtt(neigh, null, null, optT);
+  const nMax: Node = pasada(rtt(neigh, null, null, optT));
   nMax.name = 'mov_vecinos';
   return nMax;
 }

@@ -1672,6 +1672,8 @@ export class Actor {
   /** Sus materiales son propios; la geometria y las texturas son del molde y se quedan. */
   dispose(): void {
     this.mixer.stopAllAction();
+    // Cada quien tiene sus propios huesos, y cada juego de huesos su textura.
+    this.root.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).skeleton.dispose());
     bota(this.root, true);
   }
 }
