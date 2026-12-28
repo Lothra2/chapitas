@@ -134,11 +134,11 @@ ESC_S = [12.2, 0.0, -12.2]
 # The key light of the game is a directional one that stands for the floodlights behind the east stand.  A floodlight does not reach
 # the trees and the plaza: its beam is a round column of this radius around the line through `centro` (same formula in the engine and
 # in the bake).
-ALCANCE = dict(centro=[1.0, 0.0, -13.0], r0=17.0, r1=29.0)
+ALCANCE = dict(centro=[1.0, 0.0, -13.0], r0=11.0, r1=27.0)
 TORRES_CLAVE = [(21.6, -13.0, 21.0), (21.6, -1.0, 21.0), (21.6, 11.0, 21.0)]     # x, d, height of the three poles it stands for
 
 # ------------------------------------------------------------------ play field of the simulation
-TERRENO = dict(media=10.0, tope=9.6, perdida=10.4, brocal=None, carroDoble=False, puestos=[[-4.4, -18.2], [4.3, -18.4], [2.4, -29.2]])
+TERRENO = dict(media=10.0, tope=9.4, perdida=9.9, brocal=None, carroDoble=False, puestos=[[-4.8, -20.2], [4.4, -19.4], [1.6, -28.2]])
 
 LM_SPLIT_D = (-8.4, 34.2)            # lightmap atlas 0 = the court and what stands on it
 

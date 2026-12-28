@@ -404,6 +404,7 @@ def bake_probes(B, sc=None, obs=None):
     grid = dict(x=[-2.0, 0.0, 2.0], y=[0.5, 1.5], z=[3.0 - 3.0 * i for i in range(17)])
     grid.update(getattr(meta, "probe_grid", None) or {})
     direct = probe_lamps(sc, meta) if DARK else None
+    piso = getattr(meta, "probe_piso", None) or {}                                # (x, z) -> height of the steps there: no probe is taken inside them
     probes = []
     path = os.path.join(BK, "probe.exr")
     t = time.time()
@@ -413,14 +414,15 @@ def bake_probes(B, sc=None, obs=None):
                 inside = abs(x - cx) < cw / 2 + 0.25 and abs(-z - cd) < cl / 2 + 0.25 and y < chh + 0.25
                 for ob in car:
                     ob.hide_render = inside
-                co.location = tuple(g2b((x, y, z)))
+                yy = max(y, piso.get((x, z), 0.0) + 0.55) if (x, z) in piso else y
+                co.location = tuple(g2b((x, yy, z)))
                 sc.render.filepath = path
                 bpy.ops.render.render(write_still=True)
                 img = bl.read_image(path)[..., :3]
                 img = np.minimum(img, 40.0)
                 sh = np.einsum("hwc,hwk->kc", img * dom, Y)
                 if direct is not None:
-                    sh = sh + direct(np.array([x, y, z], float))
+                    sh = sh + direct(np.array([x, yy, z], float))
                 probes.append(dict(p=[x, y, z], sh=[[round(float(v), 5) for v in row] for row in sh]))
     for ob in car:
         ob.hide_render = False

@@ -4855,6 +4855,11 @@
       "duration": 1.0922,
       "gain": 0.8
     },
+    "premio_arco": {
+      "file": "premio_arco.mp3",
+      "duration": 4.4324,
+      "gain": 0.95
+    },
     "premio_balancin": {
       "file": "premio_balancin.mp3",
       "duration": 5.9559,
@@ -6251,6 +6256,66 @@
         {
           "t": 43.05,
           "what": "bird"
+        }
+      ]
+    },
+    "amb_honor_noche": {
+      "file": "amb_honor_noche.mp3",
+      "duration": 48.5,
+      "loop": {
+        "start": 0.25,
+        "end": 48.25
+      },
+      "gain": 0.8,
+      "peakDb": -12.0,
+      "events": [
+        {
+          "t": 3.25,
+          "what": "chachalacas"
+        },
+        {
+          "t": 8.85,
+          "what": "ball"
+        },
+        {
+          "t": 11.65,
+          "what": "whistle"
+        },
+        {
+          "t": 13.45,
+          "what": "crowd rises"
+        },
+        {
+          "t": 21.65,
+          "what": "horns of the stadium"
+        },
+        {
+          "t": 23.85,
+          "what": "drum of the stadium"
+        },
+        {
+          "t": 27.25,
+          "what": "parakeets going to sleep"
+        },
+        {
+          "t": 32.05,
+          "what": "horn on the avenue"
+        },
+        {
+          "t": 34.25,
+          "what": "crowd explodes"
+        },
+        {
+          "t": 39.45,
+          "what": "chachalacas"
+        },
+        {
+          "t": 41.85,
+          "what": "ball"
+        },
+        {
+          "t": 43.85,
+          "what": "shout on the other court"
         }
       ]
     },

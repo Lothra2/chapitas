@@ -21,7 +21,7 @@ import numpy as np, cv2
 
 SRC = os.path.join(DL, "hdri", "belfast_sunset_puresky_8k.hdr")
 SOL_SRC, SOL_JUEGO, ESPEJO = 37.0, -42.0, True      # azimuth of the glow in the source and in the game
-E_OBJ = float(os.environ.get("SKY_E", "0.24"))      # luminance of the horizontal illuminance of the finished sky
+E_OBJ = float(os.environ.get("SKY_E", "0.20"))      # luminance of the horizontal illuminance of the finished sky
 KEY = np.array([1.0, 0.935, 0.83])                  # colour of the floodlights (metal halide, a little warm next to the blue)
 LUMW = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
@@ -35,12 +35,14 @@ def grade(c, el, daz):
     """c = source radiance, el = elevation (deg), daz = distance in azimuth from the glow (deg)."""
     Y = np.maximum(c @ LUMW, 1e-5); ch = c / Y[..., None]
     t = np.log2(Y / 0.92)
-    Yc = np.minimum(0.92 * 2 ** np.where(t > 0, t * 0.42, t * 1.25), 3.2)
+    Yc = np.minimum(0.92 * 2 ** np.where(t > 0, t * 0.38, t * 1.25), 3.2)
     rb = ch[..., 0] / np.maximum(ch[..., 2], 1e-3)
-    ch = np.maximum(1 + (ch - 1) * 1.4, 0.02)
-    warm = ss(0.84, 1.20, rb)[..., None]
-    hot = (ss(1.0, 2.8, t) * ss(20, 1.0, el))[..., None]
-    cool = np.array([0.36, 0.66, 1.75], np.float32); mag = np.array([1.42, 0.50, 1.10], np.float32); ora = np.array([1.95, 0.66, 0.26], np.float32)
+    oeste = np.exp(-(daz / 40.0) ** 2) * np.exp(-(np.maximum(el, 0) / 11.5) ** 2)      # where the sun went down: the only warm part of the sky
+    ch = np.maximum(1 + (ch - 1) * (1.0 + 0.35 * oeste)[..., None], 0.02)
+    warm = (ss(0.84, 1.24, rb) * (0.36 + 0.64 * oeste))[..., None]                      # elsewhere the lit clouds are a dusty mauve on blue
+    hot = (ss(1.0, 2.8, t) * ss(13, 0.5, el) * (0.10 + 0.90 * oeste))[..., None]
+    cool = np.array([0.36, 0.66, 1.75], np.float32); ora = np.array([1.95, 0.66, 0.26], np.float32)
+    mag = np.array([1.10, 0.84, 1.10], np.float32) * (1 - oeste[..., None]) + np.array([1.46, 0.66, 0.66], np.float32) * oeste[..., None]
     tint = cool * (1 - warm) + mag * warm
     tint = tint * (1 - hot) + ora * hot
     o = ch * tint

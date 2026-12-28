@@ -12,6 +12,7 @@ import {
   vec4,
   sin,
   cos,
+  exp,
   abs,
   sign,
   min,
@@ -681,6 +682,77 @@ class Zapatos {
   }
 }
 
+/**
+ * La malla del arco del fondo. La chapa la infla por donde entra, la onda corre
+ * hasta los tubos y la malla se queda temblando. Lo de adelante va amarrado al
+ * travesaño y a los postes: mientras mas atras, mas suelta.
+ */
+class Red {
+  /** Por donde entro (x, y), cuanto esta inflada y cuanto tiembla. */
+  private golpeN = uniform(new THREE.Vector4(0, 1, 0, 0));
+  /** Por donde va la onda y su fase. */
+  private onda = uniform(new THREE.Vector2(0, 0));
+  private infla = 0;
+  private vel = 0;
+  private edad = 9;
+  private espera = -1;
+
+  constructor(mesh: THREE.Mesh, t: Node) {
+    const g = mesh.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const mat: any = (mesh.material as THREE.Material).clone();
+    const G: Node = this.golpeN;
+    const O: Node = this.onda;
+    const p: Node = positionLocal;
+    const suelta: Node = smoothstep(0, 0.8, float(g.boundingBox!.max.z).sub(p.z));
+    const d: Node = p.xy.sub(G.xy).length();
+    const bolsa: Node = exp(d.mul(d).mul(-2.6));
+    const cerca: Node = d.sub(O.x);
+    const anillo: Node = exp(cerca.mul(cerca).mul(-5)).mul(sin(d.mul(8).sub(O.y)));
+    const aire: Node = sin(t.mul(1.3).add(p.x.mul(1.9)).add(p.y.mul(2.7))).mul(0.01);
+    const k: Node = bolsa.mul(G.z).add(anillo.mul(G.w)).add(aire);
+    mat.positionNode = p.add(vec3(0, k.mul(0.2), k.negate()).mul(suelta));
+    mesh.material = mat;
+  }
+
+  golpe(p: { x: number; y: number } | undefined, espera = 0): void {
+    if (p) {
+      this.golpeN.value.x = p.x;
+      this.golpeN.value.y = p.y;
+    }
+    this.espera = espera;
+  }
+
+  limpia(): void {
+    this.infla = this.vel = 0;
+    this.edad = 9;
+    this.espera = -1;
+    this.pon();
+  }
+
+  update(dt: number): void {
+    if (this.espera >= 0 && (this.espera -= dt) < 0) {
+      this.vel = 4.6;
+      this.edad = 0;
+    }
+    if (this.edad > 8) return;
+    this.edad += dt;
+    const n = Math.max(1, Math.ceil(dt / 0.01));
+    for (let i = 0; i < n; i++) {
+      const h = dt / n;
+      this.vel += (-64 * this.infla - 5.2 * this.vel) * h;
+      this.infla += this.vel * h;
+    }
+    this.pon();
+  }
+
+  private pon(): void {
+    this.golpeN.value.z = this.infla;
+    this.golpeN.value.w = 0.085 * Math.exp(-this.edad * 1.7) * Math.min(1, this.edad * 9);
+    this.onda.value.set(this.edad * 2.4, this.edad * 21);
+  }
+}
+
 // ------------------------------------------------------------------- todo junto
 
 export class Detalle {
@@ -693,6 +765,8 @@ export class Detalle {
   /** El del premio: el que queda en la direccion de la calle. */
   private premiado: Balancin | null = null;
   private pozo: Pozo | null = null;
+  private red: Red | null = null;
+  private marcas: StageInfo['landmarks'];
 
   constructor(stage: StageInfo, tier: TierSpec, probe: ProbeLight, canto: () => void, cruje: (p: THREE.Vector3) => void) {
     const bajo = tier.id === 'bajo';
@@ -719,6 +793,9 @@ export class Detalle {
     if (!bajo) brisa(stage.group, this.t);
     const z = stage.group.getObjectByName('zapatos_tela');
     if (z) this.zapatos = new Zapatos(z);
+    this.marcas = stage.landmarks;
+    const red = stage.group.getObjectByName('red_norte') as THREE.Mesh | undefined;
+    if (red?.isMesh) this.red = new Red(red, this.t);
     this.balancines = Balancin.busca(stage.animados, stage.group);
     for (const o of this.balancines.values()) o.alCrujir = cruje;
     const b = stage.landmarks.balancin;
@@ -742,6 +819,7 @@ export class Detalle {
   /** La chapa le dio a algo con premio: que se note. Si era un pozo, devuelve por donde revienta. */
   golpea(name: string, v: { x: number; z: number }, espera?: number): THREE.Vector3 | null {
     if (name === 'zapatos_cable') this.zapatos?.golpe(v);
+    if (name.startsWith('arco')) this.red?.golpe(this.marcas[name], espera);
     if (name !== 'balancin' || !this.premiado) return null;
     this.premiado.golpe();
     this.pozo?.revienta(espera);
@@ -751,6 +829,7 @@ export class Detalle {
   /** Corte de escena: el pozo se cierra. */
   limpia(): void {
     this.pozo?.limpia();
+    this.red?.limpia();
   }
 
   /** `sdt` es el tiempo de la jugada: lo que se golpea va en camara lenta con ella. */
@@ -761,5 +840,6 @@ export class Detalle {
     this.zapatos?.update(sdt);
     for (const b of this.balancines.values()) b.update(sdt);
     this.pozo?.update(sdt);
+    this.red?.update(sdt);
   }
 }

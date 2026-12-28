@@ -70,6 +70,7 @@ def main():
         piso_abierto=round(float(np.dot(E, [0.2126, 0.7152, 0.0722]) / math.pi) + 0.10, 3),
         vida=dict(guacamayas=False, papagayos=False, zamuros=False),
         animados=meta.animados,
+        gentio=__import__("gentio").lugares(),
         notes=notes,
         stats=st,
     )

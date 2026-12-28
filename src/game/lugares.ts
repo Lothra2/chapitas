@@ -26,6 +26,8 @@ export interface Lugar {
   cancion?: string;
   /** Adonde se pierde la chapa que se va por un lado. */
   perdida: string;
+  /** Y la que se embarca arriba, si arriba no hay un techo. */
+  techo?: string;
   /** La copia de la pelicula: contraste, color y cuanto se desenfoca el fondo mientras se juega. */
   imagen?: { contraste?: number; color?: number; fondo?: number };
   rival: Rival;
@@ -116,7 +118,9 @@ export const LUGARES: Record<LugarId, Lugar> = {
     premios: { arco: '¡Golazo! Con ñapa' },
     ambiente: 'amb_honor_noche',
     cancion: 'cancha_de_honor',
-    perdida: 'se fue a las gradas',
+    perdida: 'se fue por la banda',
+    techo: 'se fue a las gradas',
+    imagen: { contraste: 0.3, color: 1.08, fondo: 0.35 },
     rival: {
       name: 'Los Caimaneros',
       short: 'Caimán',

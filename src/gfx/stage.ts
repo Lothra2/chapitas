@@ -3,7 +3,7 @@
 // no estan, arma una calle de respaldo para que el juego siempre abra.
 
 import * as THREE from 'three/webgpu';
-import { vec3, uniform, positionWorld } from 'three/tsl';
+import { vec3, uniform, positionWorld, renderGroup, smoothstep } from 'three/tsl';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Gfx } from './renderer';
 import { Air, AirOpts } from './air';
@@ -82,7 +82,8 @@ interface FullStageJson extends StageJson {
   /** Rebote hacia la camara para que se lean las caras, en veces lo normal. */
   relleno?: number;
   /** `disco` en false: la luz viene de los reflectores, no hay sol que pintar en el cielo ni en el lente. */
-  sun?: { dir_to_sun: number[]; color: number[]; intensity: number; disco?: boolean };
+  /** `alcance`: cuando la clave es un banco de reflectores, el haz pasa por `centro`, esta completo hasta r0 y se acaba en r1. */
+  sun?: { dir_to_sun: number[]; color: number[]; intensity: number; disco?: boolean; alcance?: Alcance };
   sky?: string;
   exposure_hint?: number;
   lightmaps?: { files: string[]; Lmax: number; encoding?: string };
@@ -246,7 +247,7 @@ async function buildBaked(
   if (farol) {
     setupFarol(gfx, farol, group, json.farol!);
     light.sol = (air.farolP as Node).sub(positionWorld).normalize();
-  } else setupSun(gfx, sunDir, sunColor, sunIntensity, json.shadow_hint);
+  } else setupSun(gfx, sunDir, sunColor, sunIntensity, json.shadow_hint, json.sun?.alcance);
   setupAir(gfx, air, sunDir, sunColor, sunIntensity, skyAverage(env), json.aire, farol);
   RELLENO.value = 0.62 * (json.relleno ?? 1);
   const haySol = !farol && json.sun?.disco !== false;
@@ -325,7 +326,8 @@ function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked:
       return staticMaterial(m, lm, light);
     };
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(conv) : conv(mesh.material);
-    mesh.castShadow = !far && !(mesh.material as any).transparent;
+    // Las torres de los reflectores estan delante de su propia luz: su sombra no existe.
+    mesh.castShadow = !far && !(mesh.material as any).transparent && !name.startsWith('torres_');
     if (mesh.userData?.decal ?? mesh.parent?.userData?.decal) {
       // Manchas y letreros van pegados a la pared o al piso: un pelo adelante para que no parpadeen.
       const m = mesh.material as THREE.Material;
@@ -389,8 +391,28 @@ function setupFarol(gfx: Gfx, farol: Farol, group: THREE.Group, j: FarolJson): v
  * El sol. Es uno solo para todo el juego: al cambiar de lugar se mueve y se
  * vuelve a pintar, asi los rayos y las particulas siguen leyendo el mismo mapa.
  */
-function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity: number, caja?: { min: number[]; max: number[] }): void {
+interface Alcance {
+  centro: number[];
+  r0: number;
+  r1: number;
+}
+
+/** El haz de la clave. El sol alumbra todo; un banco de reflectores, solo el pedazo de mundo al que apunta. */
+const HAZ = { centro: uniform(new THREE.Vector3()), hacia: uniform(new THREE.Vector3(0, 1, 0)), borde: uniform(new THREE.Vector2(1e9, 2e9)) };
+
+function colorDeClave(sun: THREE.DirectionalLight): Node {
+  for (const u of Object.values(HAZ)) (u as Node).setGroup(renderGroup);
+  const color: Node = (uniform(new THREE.Color()) as Node).setGroup(renderGroup).onRenderUpdate((_: any, self: any) => self.value.copy(sun.color).multiplyScalar(sun.intensity));
+  const lado: Node = (positionWorld as Node).sub(HAZ.centro).cross(HAZ.hacia);
+  return color.mul((smoothstep((HAZ.borde as Node).x, (HAZ.borde as Node).y, lado.dot(lado)) as Node).oneMinus());
+}
+
+function setupSun(gfx: Gfx, sunDir: THREE.Vector3, color: THREE.Color, intensity: number, caja?: { min: number[]; max: number[] }, alcance?: Alcance): void {
   const sun = (gfx.clave as THREE.DirectionalLight | null)?.isDirectionalLight ? (gfx.clave as THREE.DirectionalLight) : new THREE.DirectionalLight();
+  if (!(sun as Node).colorNode) (sun as Node).colorNode = colorDeClave(sun);
+  HAZ.hacia.value.copy(sunDir);
+  HAZ.centro.value.fromArray(alcance?.centro ?? [0, 0, 0]);
+  HAZ.borde.value.set((alcance?.r0 ?? 3e4) ** 2, (alcance?.r1 ?? 4e4) ** 2);
   sun.color.copy(color);
   sun.intensity = intensity;
   sun.name = 'sol';

@@ -3,7 +3,7 @@
 // pintada: ninguna alumbra a nadie. Lo que alumbra viene horneado o es el farol.
 
 import * as THREE from 'three/webgpu';
-import { uniform, uv, vec2, vec3, float, floor, fract, hash, smoothstep, step, mix, materialEmissive } from 'three/tsl';
+import { uniform, uniformArray, uv, varying, vec2, vec3, float, floor, fract, exp2, hash, smoothstep, step, mix, materialEmissive } from 'three/tsl';
 
 type Node = any;
 
@@ -50,6 +50,23 @@ export function marcaRitmo(dt: number, golpe: number | null): void {
   v.x = Math.exp(-f * 4.2) * v.z;
 }
 
+/** Bombillos prendidos de cada numero del marcador: arriba, los dos de la derecha, abajo, los dos de la izquierda y el del medio. */
+const SIETE = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
+const NUMEROS = uniformArray([0, 63, 0, 63, 6], 'float');
+
+/** El marcador de la cancha, si el lugar tiene uno: carreras de cada quien y la entrada. */
+export function ponMarcador(local: number, visita: number, entrada: number): void {
+  const a = (NUMEROS as any).array as number[];
+  const dos = (n: number, i: number) => {
+    const v = Math.max(0, Math.min(99, Math.round(n)));
+    a[i] = v > 9 ? SIETE[Math.floor(v / 10)] : 0;
+    a[i + 1] = SIETE[v % 10];
+  };
+  dos(local, 0);
+  dos(visita, 2);
+  a[4] = SIETE[Math.max(0, Math.round(entrada)) % 10];
+}
+
 /** Neones y bombillos de las cornetas: respiran con el golpe. */
 const lateSuave = (): Node => float(0.78).add((RITMO as Node).x.mul(0.5));
 
@@ -57,8 +74,18 @@ const lateSuave = (): Node => float(0.78).add((RITMO as Node).x.mul(0.5));
  * Los materiales del escenario que tienen vida propia, por su nombre:
  *   luz_r_*   prendido que late con la musica
  *   luz_eq*   vumetro del equipo: diez columnas de lucecitas, usa el uv de 0 a 1
+ *   luz_led*  numeros de un marcador, siete bombillos por numero: uv = (numero + 0.5, bombillo + 0.5) / 8
  */
 export function lateConLaMusica(mat: any, name: string): void {
+  if (name.startsWith('luz_led')) {
+    // El archivo trae el uv de arriba hacia abajo.
+    const p: Node = floor(vec2((uv() as Node).x, (uv() as Node).y.oneMinus()).mul(8));
+    const M = NUMEROS as Node;
+    const cual: Node = p.x.lessThan(1).select(M.element(0), p.x.lessThan(2).select(M.element(1), p.x.lessThan(3).select(M.element(2), p.x.lessThan(4).select(M.element(3), M.element(4)))));
+    const on: Node = fract(floor(cual.div(exp2(p.y)).add(0.001)).mul(0.5)).greaterThan(0.25).select(float(1), float(0.012));
+    mat.emissiveNode = (materialEmissive as Node).mul(varying(on) as Node);
+    return;
+  }
   if (name.startsWith('luz_r_')) mat.emissiveNode = (materialEmissive as Node).mul(lateSuave());
   else if (name.startsWith('luz_eq')) {
     const R = RITMO as Node;

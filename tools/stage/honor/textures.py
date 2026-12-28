@@ -99,11 +99,11 @@ def gen_desgaste(S=1024):
     velo = 0.16 * ss(0.38, 0.66, a1)                                                        # paint worn thin
     al = np.clip(np.maximum(np.maximum(placa * 0.95, chispa * 0.85), raya * 0.7) + velo, 0, 1)
     borde = np.clip(wrap_blur(placa, 2.0) - placa, 0, 1) * 2.5
-    Y = 0.225 * f * (0.86 + 0.28 * a2)
+    Y = 0.185 * f * (0.86 + 0.28 * a2)
     lin = Y[..., None] * np.array([1.0, 0.965, 0.90], np.float32) * (1 - 0.35 * np.clip(borde, 0, 1))[..., None]
     nrm = blend_normals(n, normal_from_height(-2.0 * wrap_blur(placa, 1.0), 1.0))
     rgba = np.dstack([srgb_oetf(np.clip(lin, 0, 1)), al])
-    save_webp(os.path.join(TEXDIR, "h_desgaste_base.webp"), rgba, 84)
+    save_webp(os.path.join(TEXDIR, "h_desgaste_base.webp"), rgba, 72)
     save_webp(os.path.join(TEXDIR, "h_desgaste_nrm.webp"), renorm(resize(nrm, 512)), 88)
     print("  h_desgaste   coverage %.3f" % al.mean())
 
@@ -321,8 +321,82 @@ SETS = dict(
     h_tierra=gen_tierra, h_cesped=gen_cesped, h_corteza=gen_corteza, h_ladrillo=gen_ladrillo, h_lona=gen_lona, h_malla=gen_malla,
     h_red_alta=lambda: _red("h_red_alta", 512, 10, 0.017, (0.16, 0.165, 0.17)),
     h_red_arco=lambda: _red("h_red_arco", 512, 8, 0.040, (0.86, 0.86, 0.82), nudo=1.9),
-    h_halo=gen_halo,
+    h_halo=gen_halo, h_manchas=lambda: gen_manchas(),
 )
+
+
+MANCHAS = dict(size=(1024, 512), cells=dict(charco_a=((0, 0, 448, 288), (2.8, 1.8)), charco_b=((448, 0, 736, 288), (1.7, 1.7)), parche=((736, 0, 1024, 288), (1.25, 1.25)),
+                                            grieta_a=((0, 288, 1024, 400), (8.2, 0.9)), grieta_b=((0, 400, 640, 512), (5.0, 0.875)), cinta=((640, 400, 1024, 512), (1.5, 0.4375))))
+
+
+def gen_manchas():
+    """What lies on the floor: puddles left by the hose, cracks, a cement repair, strips of old tape.  Atlas with roughness: water shines."""
+    from signs import fbm
+    W, H = MANCHAS["size"]; Q = 2
+    rgb = np.zeros((H * Q, W * Q, 3), np.float32) + 0.05; al = np.zeros((H * Q, W * Q), np.float32); ro = np.full((H * Q, W * Q), 0.85, np.float32)
+    rng = np.random.default_rng(77)
+
+    def sl(name):
+        x0, y0, x1, y1 = [v * Q for v in MANCHAS["cells"][name][0]]
+        return (slice(y0, y1), slice(x0, x1)), y1 - y0, x1 - x0
+
+    # ---- puddles: a mirror in the middle, a damp halo that dries at the edge
+    for name, seed in (("charco_a", 5), ("charco_b", 9)):
+        s, h, w = sl(name)
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32); u, v = (xx / w - 0.5) / 0.40, (yy / h - 0.5) / 0.40
+        n = fbm((h, w), 60 * Q, seed, 5); n2 = fbm((h, w), 14 * Q, seed + 1, 4)
+        r = np.sqrt(u * u + v * v) - 1.35 * (n - 0.5) - 0.25 * (n2 - 0.5)
+        borde = np.clip(1.24 - np.maximum(np.abs(u), np.abs(v)), 0, 1) * 5
+        agua = ss(0.80, 0.66, r); mojado = ss(1.18, 0.72, r) * np.clip(borde, 0, 1)
+        al[s] = np.clip(mojado * 0.46 + agua * 0.20, 0, 0.72)
+        rgb[s] = np.array([0.012, 0.012, 0.014], np.float32)
+        ro[s] = 0.62 - 0.56 * agua - 0.10 * mojado
+    # ---- cement repair: a square cut, trowelled, paler than the old floor
+    s, h, w = sl("parche")
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32); m = np.maximum(np.abs(xx / w - 0.5), np.abs(yy / h - 0.5))
+    n = fbm((h, w), 26 * Q, 21, 4); n2 = fbm((h, w), 5 * Q, 22, 3)
+    cuerpo = ss(0.452, 0.440, m + 0.018 * (n - 0.5)); linea = ss(0.012, 0.004, np.abs(m + 0.018 * (n - 0.5) - 0.446))
+    al[s] = np.clip(cuerpo * 0.90 + linea * 0.9, 0, 0.94)
+    rgb[s] = (0.165 * (0.75 + 0.5 * n) * (0.92 + 0.16 * n2))[..., None] * np.array([1.0, 0.97, 0.91], np.float32) * (1 - 0.8 * linea)[..., None]
+    ro[s] = 0.80
+    # ---- cracks
+    def camina(im, p, a, n, paso, ancho, rama, giro=0.35, centro=None):
+        for i in range(n):
+            a += rng.normal(0, giro); a = float(np.clip(a * 0.86, -0.8, 0.8)) if centro is not None else a
+            if centro is not None:
+                a += -0.012 * (p[1] - centro) / Q
+            q = (p[0] + math.cos(a) * paso, p[1] + math.sin(a) * paso)
+            cv2.line(im, (int(p[0] * 8), int(p[1] * 8)), (int(q[0] * 8), int(q[1] * 8)), 1.0, max(1, int(round(ancho * rng.uniform(0.6, 1.4)))), cv2.LINE_AA, 3)
+            if rng.random() < rama:
+                camina(im, q, a + rng.choice([-1, 1]) * rng.uniform(0.6, 1.2), int(rng.integers(4, 13)), paso * 0.8, ancho * 0.6, 0.0, 0.4)
+            p = q
+    for name, seed in (("grieta_a", 1), ("grieta_b", 2)):
+        s, h, w = sl(name)
+        im = np.zeros((h, w), np.float32)
+        camina(im, (6 * Q, h * 0.5), 0.0, int((w - 12 * Q) / (8 * Q)), 8 * Q, 1.0 * Q, 0.13, 0.40, h * 0.5)
+        im[:, :3 * Q] = 0; im[:2 * Q] = 0; im[-2 * Q:] = 0
+        halo_ = cv2.GaussianBlur(im, (0, 0), 4.5 * Q) * 1.4
+        al[s] = np.clip(np.maximum(cv2.GaussianBlur(im, (0, 0), 0.6 * Q) * 1.5, 0) * 0.90 + 0.30 * np.clip(halo_, 0, 1), 0, 0.95)
+        rgb[s] = 0.016; ro[s] = 0.95
+    # ---- cloth tape: strips of an old home plate, dirty, half torn
+    s, h, w = sl("cinta")
+    im = np.zeros((h, w), np.float32)
+    for (x0, y0, x1, y1) in ((0.05, 0.30, 0.44, 0.24), (0.52, 0.22, 0.94, 0.34), (0.10, 0.74, 0.60, 0.70), (0.68, 0.80, 0.93, 0.74)):
+        a = math.atan2((y1 - y0) * h, (x1 - x0) * w); t = 6.5 * Q
+        p = [(x0 * w - math.sin(a) * t, y0 * h + math.cos(a) * t), (x1 * w - math.sin(a) * t, y1 * h + math.cos(a) * t), (x1 * w + math.sin(a) * t, y1 * h - math.cos(a) * t), (x0 * w + math.sin(a) * t, y0 * h - math.cos(a) * t)]
+        cv2.fillPoly(im, [np.int32(np.array(p) * 8)], 1.0, cv2.LINE_AA, 3)
+    n = fbm((h, w), 9 * Q, 31, 4); n2 = fbm((h, w), 3 * Q, 32, 2)
+    al[s] = im * ss(0.30, 0.40, n + 0.1 * n2) * 0.92
+    rgb[s] = (0.42 * (0.55 + 0.7 * n))[..., None] * np.array([1.0, 0.96, 0.88], np.float32); ro[s] = 0.8
+    f = lambda q: cv2.resize(q, (W, H), interpolation=cv2.INTER_AREA)
+    a = f(al); c = np.clip(f(rgb * al[..., None]) / np.maximum(a, 1e-3)[..., None], 0, 1)
+    from scipy import ndimage
+    idx = ndimage.distance_transform_edt(a < 0.02, return_distances=False, return_indices=True)
+    save_webp(os.path.join(TEXDIR, "h_manchas_base.webp"), np.dstack([srgb_oetf(c[idx[0], idx[1]]), a]), 84)
+    o = np.zeros((H, W, 3), np.float32); o[..., 0] = 1; o[..., 1] = f(ro)
+    save_webp(os.path.join(TEXDIR, "h_manchas_orm.webp"), o, 84)
+    save_json(os.path.join(WORK, "manchas.json"), dict(rects={k: dict(uv=[r[0] / W, 1 - r[3] / H, r[2] / W, 1 - r[1] / H], size=list(z)) for k, (r, z) in MANCHAS["cells"].items()}))
+    print("  h_manchas    coverage %.3f" % a.mean())
 
 
 def sheet():

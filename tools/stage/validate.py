@@ -37,9 +37,9 @@ SPECS = dict(
                    landmarks=("radio",) + tuple("spot_%d" % i for i in range(8)),
                    corridor=(2.9, 4.0, -36.0), road_z=(-36.0, 4.0)),
     honor=dict(stage_glb=8e6, lightmaps=1.2e6, draws=85, tris=90000, sky=2e6, props=False,
-               nodes=("escena", "follaje", "backdrop_fondo"),
-               landmarks=("arco_1", "arco_2", "radio") + tuple("spot_%d" % i for i in range(8)),
-               corridor=(9.5, 4.0, -33.0), road_z=(-33.0, 4.0)),
+               nodes=("escena", "mallas", "red_norte", "red_sur", "marcador_led", "ropa", "follaje_norte", "follaje_sur", "backdrop"),
+               landmarks=("arco_1", "arco_2", "radio", "marcador") + tuple("spot_%d" % i for i in range(10)),
+               corridor=(3.1, 4.0, -29.3), road_z=(-29.3, 4.0)),
 )
 SPEC = SPECS[STAGE]
 BUDGET = dict(stage_glb=SPEC["stage_glb"], lightmaps=SPEC["lightmaps"], draws=SPEC["draws"])

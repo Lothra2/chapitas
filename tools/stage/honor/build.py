@@ -21,8 +21,8 @@ S0, S1 = LM_SPLIT_D
 
 # ------------------------------------------------------------------ paint (linear, it multiplies a near white base)
 # To repaint the court in blue change these three lines, nothing else.
-VINO = rgb("8f2f28")
-VERDE = rgb("167274")
+VINO = rgb("862a22")
+VERDE = rgb("14666a")
 RAYA = rgb("dcd8ca")
 
 CRUDO = (0.31, 0.30, 0.28)              # raw concrete of the strip around the paint
@@ -200,10 +200,10 @@ def pista(mb, meta):
     mb.set(node="cancha", col=(1, 1, 1))
     xs = np.linspace(-MEDIA - BORDE, MEDIA + BORDE, 19); ds = np.linspace(LINEA_S - BORDE, LINEA_N + BORDE, 31)
     G = np.zeros((len(ds), len(xs), 3)); G[..., 0] = xs[None, :]; G[..., 1] = ds[:, None]; G[..., 2] = 0.003
-    a = 0.10 + 0.62 * vnoise(G[..., 0] + 11, G[..., 1] + 3, 3.7, 21) ** 1.4
-    a += 0.40 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - LINEA_N + 1.5) / 3.2) ** 2) + 0.40 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - LINEA_S - 1.5) / 3.2) ** 2)
-    a += 0.25 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - CENTRO) / 3.0) ** 2)
-    C = np.ones(G.shape[:2] + (4,)); C[..., 3] = np.clip(a, 0.08, 0.95)
+    a = 0.05 + 0.50 * vnoise(G[..., 0] + 11, G[..., 1] + 3, 3.7, 21) ** 1.9
+    a += 0.42 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - LINEA_N + 1.5) / 3.2) ** 2) + 0.40 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - LINEA_S - 1.5) / 3.2) ** 2)
+    a += 0.18 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - CENTRO) / 3.0) ** 2)
+    C = np.ones(G.shape[:2] + (4,)); C[..., 3] = np.clip(a, 0.04, 0.92)
     M(mb, "desgaste")
     Gv = G.reshape(-1, 3); T2 = K.grid_tris(len(ds), len(xs))
     mb.raw(Gv, T2, Gv[:, :2] * mb.uvs, Gv[:, :2], ch, C.reshape(-1, 4), borrow=True)
@@ -666,19 +666,19 @@ def postes(mb, meta):
         halo((x, d - 0.5, hd), 2.3, "bateo", (0.55, 0.58, 0.62))
         halo((x, d - 0.4, hd), 0.85, "bateo", (1.0, 0.98, 0.92))
         meta.box((x - 0.1, d - 0.1, 0.0), (x + 0.1, d + 0.1, hd), "pole", "luminaria")
-        meta.lights.append(dict(name="esquina_%s" % ("o" if sx < 0 else "e"), type="spot", p=[x, hd - 0.1, -(d - 0.45)], hacia=[sx * 3.0, 0.0, -15.0], color=[1.0, 0.95, 0.86],
-                                intensity=170.0, cone_deg=112.0, penumbra=0.7, radius=0.25, baked=True))
+        meta.lights.append(dict(name="esquina_%s" % ("o" if sx < 0 else "e"), type="spot", p=[x, hd - 0.1, -(d - 0.45)], hacia=[sx * 4.0, 0.0, -23.0], color=[1.0, 0.93, 0.82],
+                                intensity=1100.0, cone_deg=86.0, penumbra=0.75, radius=0.16, baked=True))
     # ---- the edge of the west roof
     for d in (31.2, 21.2, 11.2, 1.2):
         c = (TECHO["xf"] + 0.42, d, TECHO["hf"] + 0.52)
-        mira = (-1.0, d * 0.55 + 5.0, 0.0)
+        mira = (-6.0, 2.5 + (d - 1.2) * 0.86, 0.0)
         M(mb, "metal_pintado", node="postes", lm=1, nolm=False, dens=0.4, col=(0.30, 0.31, 0.32))
         K.beam(mb, (TECHO["xf"], d, c[2] - 0.1), (c[0] - 0.12, d, c[2]), 0.06, 0.06)
         cabeza(c, mira, 0.72, 0.42)
         halo((c[0] + 0.3, d, c[2] - 0.12), 1.7, "bateo", (0.5, 0.55, 0.62))
         halo((c[0] + 0.3, d, c[2] - 0.12), 0.7, "bateo", (1.0, 1.0, 0.96))
-        meta.lights.append(dict(name="borde_%d" % int(d), type="spot", p=[c[0] + 0.25, c[2] - 0.05, -d], hacia=[mira[0], 0.0, -mira[1]], color=[0.93, 0.98, 1.0],
-                                intensity=230.0, cone_deg=100.0, penumbra=0.7, radius=0.25, baked=True))
+        meta.lights.append(dict(name="borde_%d" % int(d), type="spot", p=[c[0] + 0.25, c[2] - 0.05, -d], hacia=[mira[0], 0.0, -mira[1]], color=[1.0, 0.955, 0.88],
+                                intensity=780.0, cone_deg=66.0, penumbra=0.75, radius=0.16, baked=True))
     # ---- the three tall poles behind the east stand: the key light of the game stands for them
     for (x, d, h) in TORRES_CLAVE:
         M(mb, "metal_pintado", node="torres_clave", lm=1, nolm=False, dens=0.25, col=(0.60, 0.61, 0.60))      # they are the light: no shadow
@@ -704,7 +704,7 @@ def postes(mb, meta):
         halo((x, d + 1.0, h - 0.2), 1.5, "norte", (0.75, 0.42, 0.16), "halo_ambar")
         halo((x, d + 1.0, h - 0.15), 0.5, "norte", (1.0, 0.8, 0.5), "halo_ambar")
         meta.lights.append(dict(name="plaza_%s" % ("o" if sx < 0 else "e"), type="spot", p=[x, h - 0.2, -(d + 1.0)], hacia=[x * 0.8, 0.0, -(d + 7.0)], color=[1.0, 0.60, 0.26],
-                                intensity=60.0, cone_deg=140.0, penumbra=0.7, radius=0.12, baked=True))
+                                intensity=110.0, cone_deg=140.0, penumbra=0.7, radius=0.12, baked=True))
 
 
 def tubos_techo(mb, meta):
@@ -830,8 +830,8 @@ def tribuna_olimpica(mb, meta):
     ch = mb.new_chart()
     for (qa, ha), (qb, hb_) in zip(grad[:-1], grad[1:]):
         K.fquad(mb, P(0.4, (qa, 0)), P(0.4, (qb, 0)), P(0.4, (qb, ha)), P(0.4, (qa, ha)), -u, chart=ch, st=[[qa + 5, 0], [qb + 5, 0], [qb + 5, ha], [qa + 5, ha]])
-    # lamps under the shell: warm, one every other bay
-    for i in range(0, 12, 1):
+    # lamps under the shell: warm, a few big ones
+    for i in (0, 3, 6, 9):
         s = i * paso + 2.6
         c = P(s, (-1.2, 13.3))
         M(mb, "luz_ambar", nolm=True, col=(1, 1, 1))
@@ -839,10 +839,8 @@ def tribuna_olimpica(mb, meta):
         K.fquad(mb, c - r * e - u * 0.2, c + r * e - u * 0.2, c + r * e + u * 0.2, c - r * e + u * 0.2, -up, chart=None)
         K.fquad(mb, c - r * e - u * 0.2 - up * 0.3, c + r * e - u * 0.2 - up * 0.3, c + r * e - u * 0.2, c - r * e - u * 0.2, -u, chart=None)
         mb.set(nolm=False)
-        if i < 8:
-            meta.lights.append(dict(name="tribuna_%d" % i, type="point", p=[float(c[0]), float(c[2] - 0.7), float(-c[1])], color=[1.0, 0.70, 0.40], intensity=26.0, radius=0.3, baked=True))
-    c = P(0.0, (-1.2, 13.0)) - u * 0.8
-    HALOS.append((c, 3.4, "bateo", (0.55, 0.30, 0.12), "halo_ambar"))
+        meta.lights.append(dict(name="tribuna_%d" % i, type="point", p=[float(c[0]), float(c[2] - 0.9), float(-c[1])], color=[1.0, 0.70, 0.40], intensity=70.0, radius=0.35, baked=True))
+        HALOS.append((c - u * 0.8 - up * 0.3, 2.6 - 0.12 * i, "bateo", tuple(k * (0.62 - 0.035 * i) for k in (1.0, 0.56, 0.24)), "halo_ambar"))
     # the small lamp on the top of the shell
     c = P(3.0, (0.5, 15.0))
     M(mb, "metal_pintado", lm=1, dens=0.2, col=(0.4, 0.4, 0.4))
@@ -995,6 +993,29 @@ SPOTS = [(-3.72, -2.4, False), (-3.86, -0.2, True), (-3.80, 2.0, False), (-3.72,
          (3.72, -2.4, False), (3.86, 0.7, True), (3.80, 2.9, False), (3.86, 5.2, True), (3.72, 7.4, False)]
 
 
+def piso_en(x, d):
+    """Height of the ground or of the step of a stand at (x, d)."""
+    h = 0.0
+    baja, pasillo, alta = filas_oeste()
+    if GO["d0"] <= d <= GO["d1"]:
+        for a, b, hk in baja + [pasillo] + alta:
+            if b <= x <= a:
+                h = max(h, hk)
+        for a, b, hk in filas_este():
+            if a <= x <= b:
+                h = max(h, hk)
+        if x > filas_este()[-1][1]:
+            h = PLAZA_H
+    baja, pasillo, alta = filas_sur()
+    if d < GS["d"]:
+        for a, b, hk in baja + [pasillo] + alta:
+            if b <= d <= a:
+                h = max(h, hk)
+        if d < alta[-1][1]:
+            h = PLAZA_H
+    return h
+
+
 def finish_meta(mb, meta):
     meta.mark("home", (0, 0, 0))
     meta.mark("pitcher", (0, 10.0, 0))
@@ -1027,7 +1048,10 @@ def finish_meta(mb, meta):
     # rolled caps and weeds that the game scatters by itself
     meta.menudo = dict(chapas=[[-3.9, 1.6, 1.5], [3.9, -1.4, 1.5], [-13.0, -9.0, 2.4], [12.6, -4.0, 2.4], [-12.8, -27.0, 2.6], [12.9, -30.0, 2.2]],
                        monte=[[-13.42, 0.0, 6.0, -33.6, 1.0], [13.44, 0.0, 6.0, -33.4, 1.0], [-12.1, 0.0, 7.8, -32.2, 0.25], [12.1, 0.0, 7.8, -32.2, 0.25]])
-    meta.probe_grid = dict(x=[-8.4, -4.2, 0.0, 4.2, 8.4], y=[0.6, 1.8], z=[6.0, 3.0, 0.0, -3.0, -6.0, -9.0, -12.0, -16.0, -20.0, -24.0, -28.0, -32.0])
+    # the people of the stands take their light from the probes too: the grid covers them, and a probe that would fall inside the steps
+    # is taken just above them (meta.probe_piso: floor under each column of the grid)
+    meta.probe_grid = dict(x=[-23.0, -18.0, -13.0, -8.4, -4.2, 0.0, 4.2, 8.4, 13.0, 18.0], y=[0.6, 1.8, 4.4], z=[12.0, 6.0, 3.0, 0.0, -3.0, -6.0, -9.0, -12.0, -16.0, -20.0, -25.0, -32.0])
+    meta.probe_piso = {(x, z): piso_en(x, -z) for x in meta.probe_grid["x"] for z in meta.probe_grid["z"]}
 
 
 STATIC = ("cancha", "gradas", "valla", "arcos", "postes", "alrededor", "tribuna", "sur", "cosas", "arboles", "letreros")

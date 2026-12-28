@@ -15,6 +15,7 @@ import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
 import { Rocola } from '../audio/rocola';
 import { SHOTS, closeUp, Shot } from '../gfx/camera';
+import { ponMarcador } from '../gfx/noche';
 import type { Actor } from '../gfx/actor';
 import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
 import { MatchState, newMatch, applyOutcome, batting, fielding, spendPower, inningLabel, RuleEvent } from '../sim/rules';
@@ -301,6 +302,7 @@ export class Game {
   private updateHud(): void {
     const pt = this.myTeam === -1 ? this.fldTeam : (this.myTeam as 0 | 1);
     this.ui.hudUpdate(this.match, this.views(), pt, this.myTeam === -1 ? 'poder ' + this.teams[pt].short : 'poder');
+    ponMarcador(this.match.score[1], this.match.score[0], this.match.inning);
   }
 
   private voice(key: string, speaker?: string): void {
@@ -1531,7 +1533,7 @@ export class Game {
       case 'out_fly':
       case 'out_rolin':
       case 'out_techo': {
-        const sub = o.viva ? (o.robo ? '¡jonrón robado!' : o.type === 'out_fly' ? 'agarrada de aire' : 'agarrada viva') : o.type === 'out_fly' ? 'atrapada de aire' : o.type === 'out_rolin' ? (o.corta ? 'no pasó la raya' : 'rolin recogido') : (o.where?.y ?? 9) < 1 ? LUGARES[w.lugar].perdida : 'se embarcó en el techo';
+        const sub = o.viva ? (o.robo ? '¡jonrón robado!' : o.type === 'out_fly' ? 'agarrada de aire' : 'agarrada viva') : o.type === 'out_fly' ? 'atrapada de aire' : o.type === 'out_rolin' ? (o.corta ? 'no pasó la raya' : 'rolin recogido') : (o.where?.y ?? 9) < 1 ? LUGARES[w.lugar].perdida : (LUGARES[w.lugar].techo ?? 'se embarcó en el techo');
         this.ui.banner('¡Out!', { kind: goodFor(fld), size: o.robo ? 'grande' : undefined, sub, ms: o.viva ? 1900 : 1500 });
         this.voice('out', 'narrador');
         if (o.viva) {

@@ -58,39 +58,42 @@ def make():
             P.append(p)
         return P, a
 
-    def pluma(d, w, base, joven):
-        """A side twig with its two rows of leaflets."""
-        VERDE, VERDE_D, ORO = (92, 122, 40), (44, 70, 26), (150, 142, 48)
+    def pluma(d, w, base, joven, ralo=0.16):
+        """A side twig with its two rows of leaflets; some of them already fell."""
+        VERDE, VERDE_D, ORO, NARANJA = (98, 126, 42), (50, 76, 28), (158, 146, 48), (176, 112, 38)
         P, a = base
         n = len(P) - 1
         largo = sum(math.dist(P[i], P[i + 1]) for i in range(n))
-        m = max(7, int(largo / (0.0145 * w)))
+        d.line(P, fill=(78, 66, 44, 255), width=max(1, int(1.3 * SS)))
+        m = max(5, int(largo / (0.0205 * w)))
         for k in range(m):
             t = (k + 0.5) / m * n
             i = min(n - 1, int(t)); f = t - i
             x = P[i][0] + (P[i + 1][0] - P[i][0]) * f; y = P[i][1] + (P[i + 1][1] - P[i][1]) * f
             ang = math.atan2(P[i + 1][1] - P[i][1], P[i + 1][0] - P[i][0])
-            tam = 0.052 * w * (0.65 + 0.55 * math.sin(math.pi * min(1, (k + 1.5) / m)))
+            tam = 0.054 * w * (0.65 + 0.55 * math.sin(math.pi * min(1, (k + 1.5) / m)))
             for s in (-1, 1):
-                col = ORO if rng.random() < joven else (VERDE if rng.random() < 0.72 else VERDE_D)
-                d.polygon(hoja((x, y), ang + s * rng.uniform(0.75, 1.15), tam * rng.uniform(0.8, 1.15), 0.0105 * w * rng.uniform(0.85, 1.2), n=4), fill=tono(col, rng.uniform(0.72, 1.28)))
-        d.line(P, fill=(74, 66, 40, 255), width=max(1, int(1.2 * SS)))
+                if rng.random() < ralo:
+                    continue
+                q = rng.random()
+                col = (NARANJA if q < 0.30 * joven else ORO) if q < joven else (VERDE if rng.random() < 0.70 else VERDE_D)
+                d.polygon(hoja((x, y), ang + s * rng.uniform(0.7, 1.2), tam * rng.uniform(0.75, 1.15), 0.0115 * w * rng.uniform(0.85, 1.2), n=4), fill=tono(col, rng.uniform(0.70, 1.30)))
 
-    for name, joven in (("pluma_a", 0.10), ("pluma_b", 0.52)):
+    # sprays: a crooked main twig, side twigs of uneven length, air between them
+    for name, joven, k0 in (("pluma_a", 0.12, 0.16), ("pluma_b", 0.62, -0.14)):
         c, d, o, w, h = celda(name)
-        P, a = curva((w / 2, h - 2), -math.pi / 2 + rng.normal(0, 0.03), h * 0.82, 12, 0.16 if joven < 0.3 else -0.14, 0.035)
-        orden = list(range(2, 13))
-        for i in orden:
-            for s in ((-1, 1) if i % 2 else (1, -1)):
-                ang = math.atan2(P[min(i + 1, 12)][1] - P[i - 1][1], P[min(i + 1, 12)][0] - P[i - 1][0])
-                L = w * (0.375 * math.sin(math.pi * min(1.0, 0.16 + 0.80 * i / 12)) + 0.07) * rng.uniform(0.82, 1.1)
-                b = curva(P[i], ang + s * rng.uniform(0.62, 1.0), L, 6, -s * rng.uniform(0.1, 0.5) + 0.10)
+        P, a = curva((w / 2, h - 2), -math.pi / 2 + rng.normal(0, 0.03), h * 0.80, 12, k0, 0.07)
+        d.line(P, fill=(84, 68, 48, 255), width=int(2.8 * SS))
+        for i in range(2, 13):
+            ang = math.atan2(P[min(i + 1, 12)][1] - P[i - 1][1], P[min(i + 1, 12)][0] - P[i - 1][0])
+            for s in ((-1, 1) if i % 3 else ((1,) if i % 2 else (-1,))):
+                L = w * (0.36 * math.sin(math.pi * min(1.0, 0.16 + 0.80 * i / 12)) + 0.07) * rng.uniform(0.62, 1.12)
+                b = curva(P[i], ang + s * rng.uniform(0.55, 1.1), L, 6, -s * rng.uniform(0.0, 0.6) + 0.10, 0.09)
+                b = ([(min(max(x, 0.03 * w), 0.97 * w), max(y, 0.03 * h)) for x, y in b[0]], b[1])
                 pluma(d, w, b, joven)
-                if L > 0.26 * w:                                              # a second order twig in the gap
-                    q = b[0][3]
-                    pluma(d, w, curva(q, b[1] + s * 0.7, L * 0.42, 4, 0.0), joven)
+                if L > 0.27 * w and rng.random() < 0.7:                       # a second order twig in the gap
+                    pluma(d, w, curva(b[0][3], b[1] + s * 0.8, L * 0.40, 4, 0.0), joven)
         pluma(d, w, curva(P[11], a, 0.13 * h, 4, 0.0), joven)
-        d.line(P, fill=(80, 66, 46, 255), width=int(2.6 * SS))
         im.paste(c, o)
 
     # ------------------------------------------------------------------ broad leaves in bunches
