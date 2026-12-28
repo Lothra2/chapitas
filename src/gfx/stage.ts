@@ -10,6 +10,7 @@ import { Air, AirOpts } from './air';
 import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson, RELLENO, MARGEN } from './lighting';
 import { Farol, FarolJson, luzDeFarol } from './farol';
 import { halo, type NocheJson } from './noche';
+import type { SitioJson } from './gentio';
 import { bota, sueltaCopia } from './memoria';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
 import { V3, v3 } from '../sim/vec';
@@ -67,6 +68,8 @@ export interface StageInfo {
   menudo: MenudoJson;
   /** Las luces que se mueven solas: carros que pasan lejos y camaras en la tribuna. */
   noche: NocheJson;
+  /** Donde se para la gente que no juega, los mejores sitios de primeros. */
+  gentio: SitioJson[];
   /** Lo desarma y suelta su memoria. */
   dispose(): void;
 }
@@ -77,6 +80,7 @@ interface FullStageJson extends StageJson {
   animados?: unknown;
   menudo?: MenudoJson;
   noche?: NocheJson;
+  gentio?: SitioJson[];
   aire?: AirOpts;
   farol?: FarolJson;
   /** Rebote hacia la camara para que se lean las caras, en veces lo normal. */
@@ -282,6 +286,7 @@ async function buildBaked(
     luzEn: haciaLaLuz(sunDir, farol),
     vida: json.vida ?? { guacamayas: haySol, papagayos: haySol, zamuros: haySol },
     noche: json.noche ?? {},
+    gentio: json.gentio ?? [],
     animados: json.animados,
     menudo: json.menudo ?? {},
     dispose: () => desarma(gfx, group, disco, [...lightmaps, env]),
@@ -687,6 +692,7 @@ function buildFallback(gfx: Gfx): StageInfo {
     animados: null,
     menudo: {},
     noche: {},
+    gentio: [],
     dispose: () => desarma(gfx, group, disco, [sky]),
   };
 }

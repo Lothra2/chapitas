@@ -4,7 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import { attribute, texture, uv, vec3, float, uniform } from 'three/tsl';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { FIELD, CHAPA_R, PALO_LEN, GaveraGeom } from '../sim/field';
 import { strikeWindow } from '../sim/pitches';
 import type { StageInfo } from './stage';
@@ -48,13 +48,13 @@ loader.register((parser) => {
   return { name: 'texturas_en_memoria' } as any;
 });
 
-export async function loadGLB(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] } | null> {
+export async function loadGLB(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[]; parser: GLTFParser } | null> {
   try {
     const buf = await binario(url);
     if (!buf) return null;
     const g = await loader.parseAsync(buf, url.slice(0, url.lastIndexOf('/') + 1));
     sueltaCopias(g.scene);
-    return { scene: g.scene as THREE.Group, animations: g.animations };
+    return { scene: g.scene as THREE.Group, animations: g.animations, parser: g.parser };
   } catch (e) {
     console.warn('[props] no cargo', url, e);
     return null;

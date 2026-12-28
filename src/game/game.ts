@@ -1467,6 +1467,7 @@ export class Game {
       if (o.type === 'strike_abanicado' && Math.abs(this.lee.ritmo) > 0.016) this.ui.timing(this.lee.ritmo < 0 ? '¡Lo adelantaste con la lenta!' : '¡No llegó a la rápida!', 1500);
       else if ((o.type === 'hit' || o.type === 'jonron') && this.lee.error < 0.8) this.ui.timing('Se la sabía. Cambia el pitcheo', 1800);
     }
+    this.at(0.12, () => w.gentio?.reacciona(o.type === 'jonron' ? 1 : o.type === 'hit' ? 0.3 + o.bases * 0.17 : o.viva ? (o.robo ? 0.95 : 0.6) : o.type.startsWith('out') ? 0.3 : has('ponche') ? -1 : 0));
     switch (o.type) {
       case 'strike_cantado':
       case 'strike_abanicado': {

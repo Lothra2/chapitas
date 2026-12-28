@@ -18,9 +18,9 @@ https://github.com/drivelineresearch/openbiomechanics).
 Cita, tal como la piden sus autores: Driveline Baseball Research and Development y Kyle Boddy.
 *The OpenBiomechanics Project (OBP)*. Conjunto de datos. https://openbiomechanics.org
 
-## Movimiento de la banca, los fildeadores y las reacciones
+## Movimiento de la banca, los fildeadores, las reacciones y el gentío
 
-`src/data/gente.ts` sale de la base de datos de captura de movimiento de Carnegie Mellon University,
+`src/data/gente.ts` y el movimiento que viene dentro de `public/assets/gente/gentio.glb` salen de la base de datos de captura de movimiento de Carnegie Mellon University,
 de uso libre. Reconocimiento, tal como lo piden:
 
 > The data used in this project was obtained from mocap.cs.cmu.edu.
@@ -32,6 +32,7 @@ clavados al piso, escalados a un cuerpo común y remuestreados. Los datos origin
 ## Lo demás
 
 - Personajes y ropa: `public/assets/chars/CREDITS.md`
+- El gentío: `public/assets/gente/CREDITS.md`
 - Escenario: `public/assets/stage/lasminas/CREDITS.md`
 - Música, efectos y voces: `public/assets/audio/CREDITS.md`
 - Tipografías: paquetes de Fontsource, cada una con su licencia abierta.

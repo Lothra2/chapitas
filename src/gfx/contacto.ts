@@ -9,21 +9,22 @@ import { cameraMotionOnly } from './motion';
 
 type Node = any;
 
-const MAX = 40;
-
 export class Contacto {
   readonly mesh: THREE.Mesh;
   /** El piso de este lugar. */
   terreno: Terreno = CALLE;
-  private pos = new Float32Array(MAX * 12);
-  private alfa = new Float32Array(MAX * 4);
+  private pos: Float32Array;
+  private alfa: Float32Array;
   private geo = new THREE.BufferGeometry();
   private n = 0;
 
-  constructor() {
-    const uvs = new Float32Array(MAX * 8);
-    const idx = new Uint16Array(MAX * 6);
-    for (let i = 0; i < MAX; i++) {
+  /** `max` son las manchas que caben: tres por persona. */
+  constructor(private max = 40) {
+    this.pos = new Float32Array(max * 12);
+    this.alfa = new Float32Array(max * 4);
+    const uvs = new Float32Array(max * 8);
+    const idx = new Uint16Array(max * 6);
+    for (let i = 0; i < max; i++) {
       uvs.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8);
       const k = i * 4;
       idx.set([k, k + 2, k + 1, k, k + 3, k + 2], i * 6);
@@ -47,16 +48,16 @@ export class Contacto {
   }
 
   /** Una mancha ovalada en el piso. (ux, uz) es hacia donde va lo largo, y las medidas son desde el centro. */
-  private mancha(x: number, z: number, ux: number, uz: number, largo: number, ancho: number, a: number): void {
-    if (this.n >= MAX || a < 0.01) return;
+  private mancha(x: number, z: number, ux: number, uz: number, largo: number, ancho: number, a: number, piso?: number): void {
+    if (this.n >= this.max || a < 0.01) return;
     // Que no quede colgando por fuera del borde de la acera.
-    const borde = this.terreno.brocal === null ? Infinity : Math.abs(x) - this.terreno.brocal;
+    const borde = this.terreno.brocal === null || piso !== undefined ? Infinity : Math.abs(x) - this.terreno.brocal;
     if (Math.abs(borde) < largo) {
       const k = Math.max(0.35, Math.abs(borde) / largo);
       largo *= k;
       ancho *= k;
     }
-    const y = altoPiso(x, this.terreno) + 0.006;
+    const y = (piso ?? altoPiso(x, this.terreno)) + 0.006;
     const o = this.n * 12;
     const lx = ux * largo;
     const lz = uz * largo;
@@ -75,9 +76,9 @@ export class Contacto {
     this.n = 0;
   }
 
-  /** Un zapato: del tobillo a la punta. Al levantarlo se le va la sombra. */
-  zapato(tobillo: THREE.Vector3, punta: THREE.Vector3): void {
-    const piso = altoPiso(tobillo.x, this.terreno);
+  /** Un zapato: del tobillo a la punta. Al levantarlo se le va la sombra. `alto` es el piso, si no es el de la calle. */
+  zapato(tobillo: THREE.Vector3, punta: THREE.Vector3, alto?: number): void {
+    const piso = alto ?? altoPiso(tobillo.x, this.terreno);
     const h = Math.max(0, Math.min(tobillo.y - 0.1, punta.y - 0.035) - piso);
     let ux = punta.x - tobillo.x;
     let uz = punta.z - tobillo.z;
@@ -85,17 +86,18 @@ export class Contacto {
     ux /= l;
     uz /= l;
     const k = Math.exp(-(h * h) / 0.0049);
-    this.mancha((tobillo.x + punta.x) / 2 + ux * 0.015, (tobillo.z + punta.z) / 2 + uz * 0.015, ux, uz, 0.25 + h, 0.145 + h, 0.78 * k);
+    this.mancha((tobillo.x + punta.x) / 2 + ux * 0.015, (tobillo.z + punta.z) / 2 + uz * 0.015, ux, uz, 0.25 + h, 0.145 + h, 0.78 * k, alto);
   }
 
   /** Lo que tapa el cuerpo entero, mas ancho y mas claro. */
-  cuerpo(cadera: THREE.Vector3): void {
-    const h = cadera.y - altoPiso(cadera.x, this.terreno);
-    this.mancha(cadera.x, cadera.z, 1, 0, 0.62, 0.62, 0.34 * Math.min(1, Math.max(0, 1.75 - h)));
+  cuerpo(cadera: THREE.Vector3, alto?: number): void {
+    const h = cadera.y - (alto ?? altoPiso(cadera.x, this.terreno));
+    this.mancha(cadera.x, cadera.z, 1, 0, 0.62, 0.62, 0.34 * Math.min(1, Math.max(0, 1.75 - h)), alto);
   }
 
   termina(): void {
     this.geo.setDrawRange(0, this.n * 6);
+    this.mesh.visible = this.n > 0;
     this.geo.getAttribute('position').needsUpdate = true;
     this.geo.getAttribute('alfa').needsUpdate = true;
   }

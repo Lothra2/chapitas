@@ -1,0 +1,814 @@
+// El gentio: la gente que no juega pero hace la noche. Bailan, echan cuentos,
+// toman, se sientan a ver y brincan con lo que pasa en la calle.
+//
+// Son cuatro cuerpos livianos que se dibujan muchas veces, un solo dibujo por
+// cuerpo. Los huesos no los mueve el telefono uno por uno: cada movimiento esta
+// guardado en una textura (un renglon por instante) y el vertice lee ahi donde
+// le toca. Al telefono le queda decidir quien hace que, y desde cuando.
+//
+// Los cuerpos salen de tools/chars/06_gentio.py y el movimiento, de personas de
+// verdad (mocap.cs.cmu.edu), de tools/gente/gentio.py.
+
+import * as THREE from 'three/webgpu';
+import {
+  Fn,
+  attribute,
+  cameraPosition,
+  cross,
+  dot,
+  float,
+  int,
+  ivec2,
+  mix,
+  normalWorld,
+  normalize,
+  positionGeometry,
+  normalGeometry,
+  positionWorld,
+  select,
+  smoothstep,
+  texture,
+  textureLoad,
+  transformNormalToView,
+  uv,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+  sin,
+  cos,
+} from 'three/tsl';
+import { MARGEN, RELLENO, type StageLight, type ProbeGrid } from './lighting';
+import { RITMO } from './noche';
+import { cameraMotionOnly } from './motion';
+import { Contacto } from './contacto';
+import { loadGLB } from './props';
+
+type Node = any;
+
+/** Un sitio donde se para alguien: lo pone el escenario. */
+export interface SitioJson {
+  /** El piso entre los pies. Si se sienta, el centro del asiento, arriba. */
+  p: number[];
+  /** Hacia donde mira: un punto [x, z]. */
+  mira: number[];
+  que: 'baila' | 'charla' | 'mira' | 'sienta' | 'brinda';
+  /** Color de la luz que tiene al lado, si late con la musica. */
+  neon?: number[];
+  /** Alto del piso donde apoya los pies el que se sienta. */
+  pies?: number;
+}
+
+interface Clip {
+  nombre: string;
+  fila: number;
+  n: number;
+  dura: number;
+  vuelta: boolean;
+  /** Cuantos golpes de la musica dura una vuelta. */
+  golpes: number;
+  sienta: boolean;
+}
+
+/** Una cosa que alguien esta haciendo y por donde va. */
+interface Paso {
+  c: Clip;
+  t: number;
+  /** Corrimiento en el marco de la persona: pararse de la silla es dar un paso al frente. */
+  off: [number, number, number];
+}
+
+interface Persona {
+  p: THREE.Vector3;
+  /** Lo que se ve de su cuerpo de verdad para sombras y miradas. */
+  rumbo: number;
+  tam: number;
+  molde: number;
+  que: SitioJson['que'];
+  /** Lo que hace cuando no pasa nada. */
+  base: string[];
+  a: Paso;
+  b: Paso | null;
+  k: number;
+  cruce: number;
+  /** Segundos para cambiar de cosa o para el proximo trago. */
+  falta: number;
+  /** Entra un pelo tarde al golpe, y va por otro compas. */
+  desfase: number;
+  vaso: boolean;
+  /** Reaccion que viene en camino. */
+  luego: { que: string; t: number } | null;
+  /** Hacia donde tiene la cabeza, y con cuanta calma la mueve. */
+  giro: number;
+  cabeceo: number;
+  calma: number;
+  /** Cuando se sienta, a que altura le queda el piso. */
+  baja: number;
+  yFuera: number;
+}
+
+const HUESOS = 22;
+const PADRE = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 16, 0, 18, 19, 20];
+const CABEZA = 5;
+/** Lo que se guarda por instante para las sombras de los zapatos: dos tobillos, dos puntas y la cadera. */
+const PISADA = [16, 17, 20, 21, 0];
+const PISO_ASIENTO = 0.4;
+const PASO_AL_FRENTE = 0.42;
+
+/** Cuanto sigue la jugada con la cabeza mientras hace cada cosa. */
+const MIRA: Record<string, number> = { para: 1, vaso: 0.95, sienta: 1, oye: 0.45, aplaude: 0.9, habla: 0.3, feliz: 0.35, suelto: 0.35, toma: 0.2 };
+
+const BASES: Record<SitioJson['que'], string[]> = {
+  baila: ['suelto_a', 'suelto_b', 'suelto_c'],
+  charla: ['habla_a', 'oye_a'],
+  mira: ['para_b', 'para_c', 'para_a'],
+  sienta: ['sienta_a', 'sienta_b', 'sienta_c'],
+  brinda: ['vaso_a', 'vaso_b'],
+};
+
+const CAMISAS = [0xe9e6df, 0x17171b, 0xb3231d, 0x1c2a4f, 0x7fb2d6, 0xd9772a, 0xd9b23a, 0xc9567d, 0x5b6236, 0x8e9196, 0x2b8f86, 0x5e1a2a, 0x3c7a45, 0x6d4a8c, 0x9fb8a0, 0x274b8f];
+const JEANS = [0x24324e, 0x33486b, 0x1a2338, 0x4d6486, 0x151518, 0x2b3a58];
+const PANTALONES = [0x9a8560, 0x6f6245, 0x1c1c20, 0x3f4636, 0x77716a];
+const PIELES = [0xd2a184, 0xbf8a68, 0xa9734f, 0x8f5d3f, 0x6f4530, 0x553424];
+const CABELLOS = [0x14100e, 0x1d1511, 0x2b1d15, 0x3a261a, 0x241a16];
+const ZAPATOS = [0xdedbd4, 0x1b1b1e, 0x5a5f6a, 0x8a2c26, 0x2b3c63];
+const VASOS = [0xc02a20, 0xc02a20, 0xe8e4da, 0x2456a0];
+
+/** Filas de color: una por cada cosa que lleva puesta, en el orden de las zonas del molde. */
+const Z_PIEL = 0;
+const Z_PELO_A = 1;
+const Z_PELO_B = 2;
+const Z_CAMISA = 3;
+const Z_PANTALON = 4;
+const Z_ZAPATO = 5;
+const Z_OJOS = 6;
+const Z_VASO = 7;
+const F_SH = 8;
+const F_NEON = 11;
+const F_FRANJA = 12;
+const FIJAS = 13;
+const VIVAS = 5;
+
+type Q4 = [number, number, number, number];
+
+function qmul(a: ArrayLike<number>, ao: number, b: ArrayLike<number>, bo: number, o: Float64Array, oo: number): void {
+  const ax = a[ao], ay = a[ao + 1], az = a[ao + 2], aw = a[ao + 3];
+  const bx = b[bo], by = b[bo + 1], bz = b[bo + 2], bw = b[bo + 3];
+  o[oo] = aw * bx + ax * bw + ay * bz - az * by;
+  o[oo + 1] = aw * by - ax * bz + ay * bw + az * bx;
+  o[oo + 2] = aw * bz + ax * by - ay * bx + az * bw;
+  o[oo + 3] = aw * bw - ax * bx - ay * by - az * bz;
+}
+
+/** v girado por el cuaternion que empieza en q[i]. */
+function gira(q: ArrayLike<number>, i: number, x: number, y: number, z: number, o: number[]): void {
+  const qx = q[i], qy = q[i + 1], qz = q[i + 2], qw = q[i + 3];
+  const tx = 2 * (qy * z - qz * y);
+  const ty = 2 * (qz * x - qx * z);
+  const tz = 2 * (qx * y - qy * x);
+  o[0] = x + qw * tx + qy * tz - qz * ty;
+  o[1] = y + qw * ty + qz * tx - qx * tz;
+  o[2] = z + qw * tz + qx * ty - qy * tx;
+}
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+
+/** Giro minimo que lleva la direccion de `d` a la de `h`. */
+function entre(d: THREE.Vector3, x: number, y: number, z: number): Q4 {
+  _q.setFromUnitVectors(_a.copy(d).normalize(), _b.set(x, y, z));
+  return [_q.x, _q.y, _q.z, _q.w];
+}
+
+interface MoldeJson {
+  huesos: number[][];
+  manos: number[][][];
+  alto: number;
+}
+
+interface Molde {
+  geo: THREE.BufferGeometry;
+  /** Articulacion de la cabeza parado, para voltearla. */
+  cuello: THREE.Vector3;
+  /** Donde estan los pies y la cadera en cada instante. */
+  pisa: Float32Array;
+}
+
+/** Pone un movimiento en un cuerpo: de los giros guardados a donde queda cada hueso. */
+function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], filas: number, asiento: number, out: Uint16Array, columna: number, total: number): Float32Array {
+  const H = j.huesos.map((h) => new THREE.Vector3(h[0], h[1], h[2]));
+  const medio = _a.clone().addVectors(H[14], H[18]).multiplyScalar(0.5);
+  const cad = medio.y;
+  // Del cuerpo con los brazos a media asta a la cruz en que estan medidos los giros.
+  const A = new Float64Array(HUESOS * 4);
+  for (let i = 0; i < HUESOS; i++) A[i * 4 + 3] = 1;
+  const pon = (i: number, q: Q4): void => A.set(q, i * 4);
+  const d = new THREE.Vector3();
+  for (const [h, p, s] of [[7, 14, 1], [11, 18, -1]] as const) {
+    pon(h, entre(d.subVectors(H[h + 1], H[h]), s, 0, 0));
+    pon(h + 1, entre(d.subVectors(H[h + 2], H[h + 1]), s, 0, 0));
+    // La mano: los dedos hacia afuera y el pulgar al frente.
+    const [f, u] = j.manos[s > 0 ? 0 : 1].map((v) => new THREE.Vector3(v[0], v[1], v[2]));
+    const de = new THREE.Matrix4().makeBasis(f, u, new THREE.Vector3().crossVectors(f, u));
+    const X = new THREE.Vector3(s, 0, 0);
+    const Z = new THREE.Vector3(0, 0, 1);
+    const a = new THREE.Matrix4().makeBasis(X, Z, new THREE.Vector3().crossVectors(X, Z));
+    _q.setFromRotationMatrix(a.multiply(de.transpose()));
+    pon(h + 2, [_q.x, _q.y, _q.z, _q.w]);
+    pon(p, entre(d.subVectors(H[p + 1], H[p]), 0, -1, 0));
+    pon(p + 1, entre(d.subVectors(H[p + 2], H[p + 1]), 0, -1, 0));
+    d.subVectors(H[p + 3], H[p + 2]);
+    const g = -Math.atan2(d.x, d.z) / 2;
+    pon(p + 2, [0, Math.sin(g), 0, Math.cos(g)]);
+    pon(p + 3, [0, Math.sin(g), 0, Math.cos(g)]);
+  }
+  const mitad = THREE.DataUtils.toHalfFloat;
+  const pisa = new Float32Array(filas * PISADA.length * 3);
+  const sentado = new Uint8Array(filas);
+  for (const c of clips) if (c.sienta) sentado.fill(1, c.fila, c.fila + c.n);
+  // Las piernas de quien se sienta se doblan lo que pida el asiento: se resuelven otra vez con el pie puesto en su piso.
+  const muslo = [15, 19].map((i) => H[i].distanceTo(H[i - 1]));
+  const pierna = [16, 20].map((i) => H[i].distanceTo(H[i - 1]));
+  const V = [0, 1, 2, 3, 4].map(() => new THREE.Vector3());
+  const dobla = (s: number, alza: number): void => {
+    const i = s ? 18 : 14;
+    const [h, k, a, k2, eje] = V;
+    h.fromArray(P, i * 3);
+    k.fromArray(P, i * 3 + 3).sub(h);
+    a.fromArray(P, i * 3 + 6).sub(h);
+    const k0 = k.clone();
+    const t0 = a.clone().sub(k);
+    const sube = H[i + 2].y + alza - (h.y + a.y);
+    a.y += sube;
+    const L1 = muslo[s];
+    const L2 = pierna[s];
+    const d = Math.min(a.length(), (L1 + L2) * 0.995);
+    eje.copy(a).setLength(1);
+    const x = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+    // La rodilla se queda del mismo lado que estaba.
+    k2.copy(k).addScaledVector(eje, -k.dot(eje)).setLength(Math.sqrt(Math.max(1e-6, L1 * L1 - x * x))).addScaledVector(eje, x);
+    const q1 = _q.setFromUnitVectors(k0.normalize(), _a.copy(k2).normalize()).toArray() as Q4;
+    const q2 = _q.setFromUnitVectors(t0.normalize(), _a.copy(eje).multiplyScalar(d).sub(k2).normalize()).toArray() as Q4;
+    qmul(q1, 0, D.slice(i * 4, i * 4 + 4), 0, D, i * 4);
+    qmul(q2, 0, D.slice(i * 4 + 4, i * 4 + 8), 0, D, i * 4 + 4);
+    k2.add(h).toArray(P, i * 3 + 3);
+    for (const j of [2, 3]) P[(i + j) * 3 + 1] += sube;
+  };
+  const D = new Float64Array(HUESOS * 4);
+  const q = new Float64Array(4);
+  const P = new Float64Array(HUESOS * 3);
+  const o = [0, 0, 0];
+  const ante = new Float64Array(HUESOS * 4);
+  for (let r = 0; r < filas; r++) {
+    const m = r * ancho;
+    for (let i = 0; i < HUESOS; i++) {
+      for (let k = 0; k < 4; k++) q[k] = mov[m + i * 4 + k] / 32767;
+      const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+      for (let k = 0; k < 4; k++) q[k] /= l;
+      qmul(q, 0, A, i * 4, D, i * 4);
+      // El mismo giro se puede escribir con dos signos: siempre el mas cercano al renglon anterior.
+      let s = 0;
+      for (let k = 0; k < 4; k++) s += D[i * 4 + k] * ante[i * 4 + k];
+      if (s < 0) for (let k = 0; k < 4; k++) D[i * 4 + k] = -D[i * 4 + k];
+    }
+    ante.set(D);
+    gira(D, 0, H[0].x - medio.x, H[0].y - medio.y, H[0].z - medio.z, o);
+    P.set(o, 0);
+    for (let i = 1; i < HUESOS; i++) {
+      const p = PADRE[i];
+      gira(D, p * 4, H[i].x - H[p].x, H[i].y - H[p].y, H[i].z - H[p].z, o);
+      for (let k = 0; k < 3; k++) P[i * 3 + k] = P[p * 3 + k] + o[k];
+    }
+    const cx = (mov[m + 88] / 16384) * cad;
+    const cy = (mov[m + 89] / 16384) * cad;
+    const cz = (mov[m + 90] / 16384) * cad;
+    const al = (mov[m + 91] / 16384) * cad;
+    const ar = (mov[m + 92] / 16384) * cad;
+    let y: number;
+    if (sentado[r]) {
+      // Aqui el piso es el de los pies, para saber cuanto les falta.
+      y = cy + 0.113 * cad + asiento;
+      for (let i = 0; i < HUESOS; i++) P[i * 3 + 1] += y;
+      dobla(0, al);
+      dobla(1, ar);
+      for (let i = 0; i < HUESOS; i++) P[i * 3 + 1] -= y;
+      y -= asiento;
+    } else {
+      // Manda el pie que esta apoyado.
+      const wl = Math.exp(-al / 0.025);
+      const wr = Math.exp(-ar / 0.025);
+      y = ((H[16].y + al - P[16 * 3 + 1]) * wl + (H[20].y + ar - P[20 * 3 + 1]) * wr) / (wl + wr);
+    }
+    for (let i = 0; i < HUESOS; i++) {
+      P[i * 3] += cx;
+      P[i * 3 + 1] += y;
+      P[i * 3 + 2] += cz;
+      gira(D, i * 4, H[i].x, H[i].y, H[i].z, o);
+      const w = (r * total + columna + i * 2) * 4;
+      for (let k = 0; k < 4; k++) out[w + k] = mitad(D[i * 4 + k]);
+      for (let k = 0; k < 3; k++) out[w + 4 + k] = mitad(P[i * 3 + k] - o[k]);
+    }
+    for (let k = 0; k < PISADA.length; k++) for (let e = 0; e < 3; e++) pisa[(r * PISADA.length + k) * 3 + e] = P[PISADA[k] * 3 + e];
+  }
+  return pisa;
+}
+
+const parecidos = (a: number, b: number): boolean => [16, 8, 0].reduce((d, k) => d + Math.abs(((a >> k) & 255) - ((b >> k) & 255)), 0) < 120;
+const toca = <T>(a: T[], r: () => number): T => a[Math.min(a.length - 1, Math.floor(r() * a.length))];
+
+export class Gentio {
+  readonly group = new THREE.Group();
+  readonly gente: Persona[] = [];
+  private clips = new Map<string, Clip>();
+  private moldes: Molde[] = [];
+  private vivo: THREE.DataTexture;
+  private V: Float32Array;
+  private contacto: Contacto | null;
+  private atlas: THREE.Texture;
+  /** Por que golpe va el baile: sigue a la cancion sin brincos. */
+  private compas = 0;
+  private tempo = 1.6;
+  private golpeAntes: number | null = null;
+  /** Lo que todos estan viendo, o null. */
+  private foco = new THREE.Vector3();
+  private hayFoco = false;
+  private tm = new THREE.Vector3();
+  private tp = new THREE.Vector3();
+
+  /** Trae los cuerpos y pone a cada quien en su sitio. Sin sitios no hay gentio. */
+  static async crea(base: string, sitios: SitioJson[], tope: number, probes: ProbeGrid, L: StageLight, sombra: boolean): Promise<Gentio | null> {
+    if (!sitios.length || tope <= 0) return null;
+    const g = await loadGLB(base + 'assets/gente/gentio.glb');
+    const ex = g?.parser?.json?.extras as { mov: number; ancho: number; clips: Record<string, Omit<Clip, 'nombre'>> } | undefined;
+    if (!g || !ex) return null;
+    const mov = (await g.parser.getDependency('accessor', ex.mov)) as THREE.BufferAttribute;
+    return new Gentio(g.scene, mov.array as Int16Array, ex, sitios.slice(0, tope), probes, L, sombra);
+  }
+
+  private constructor(
+    escena: THREE.Group,
+    mov: Int16Array,
+    ex: { ancho: number; clips: Record<string, Omit<Clip, 'nombre'>> },
+    sitios: SitioJson[],
+    probes: ProbeGrid,
+    L: StageLight,
+    sombra: boolean,
+  ) {
+    this.group.name = 'gentio';
+    for (const [nombre, c] of Object.entries(ex.clips)) this.clips.set(nombre, { nombre, ...c });
+    const filas = mov.length / ex.ancho;
+    const mallas: THREE.Mesh[] = [];
+    escena.traverse((o) => (o as THREE.Mesh).isMesh && mallas.push(o as THREE.Mesh));
+    const ancho = mallas.length * HUESOS * 2;
+    const datos = new Uint16Array(ancho * filas * 4);
+    const lista = [...this.clips.values()];
+    // En cada lugar los asientos son del mismo alto, pelos mas pelos menos.
+    const altos = sitios.filter((q) => q.que === 'sienta').map((q) => (q.pies === undefined ? PISO_ASIENTO : q.p[1] - q.pies)).sort((a, b) => a - b);
+    const asiento = altos[altos.length >> 1] ?? PISO_ASIENTO;
+    mallas.forEach((m, i) => {
+      const j = m.userData as MoldeJson;
+      const pisa = vistete(j, mov, ex.ancho, lista, filas, asiento, datos, i * HUESOS * 2, ancho);
+      const h = j.huesos[CABEZA];
+      this.moldes.push({ geo: m.geometry, cuello: new THREE.Vector3(h[0], h[1], h[2]), pisa });
+    });
+    const huesos = new THREE.DataTexture(datos, ancho, filas, THREE.RGBAFormat, THREE.HalfFloatType);
+    huesos.minFilter = huesos.magFilter = THREE.LinearFilter;
+    huesos.generateMipmaps = false;
+    huesos.needsUpdate = true;
+    this.atlas = (mallas[0].material as THREE.MeshStandardMaterial).map!;
+    this.atlas.anisotropy = 4;
+
+    this.reparte(sitios);
+    const n = this.gente.length;
+    this.V = new Float32Array(n * VIVAS * 4);
+    this.vivo = new THREE.DataTexture(this.V, n, VIVAS, THREE.RGBAFormat, THREE.FloatType);
+    const fijo = this.viste(sitios, probes);
+    const mat = this.material(huesos, fijo, ancho, filas, L);
+    this.moldes.forEach((mo, i) => {
+      const quienes = this.gente.flatMap((p, k) => (p.molde === i ? [k] : []));
+      if (!quienes.length) {
+        mo.geo.dispose();
+        return;
+      }
+      const g = new THREE.InstancedBufferGeometry();
+      g.index = mo.geo.index;
+      for (const [k, a] of Object.entries(mo.geo.attributes)) g.setAttribute(k, a);
+      g.setAttribute('quien', new THREE.InstancedBufferAttribute(new Float32Array(quienes), 1));
+      g.instanceCount = quienes.length;
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+      mo.geo = g;
+      const malla = new THREE.Mesh(g, mat);
+      malla.name = 'gentio_' + i;
+      malla.frustumCulled = false;
+      malla.castShadow = sombra;
+      malla.receiveShadow = true;
+      this.group.add(malla);
+    });
+    this.contacto = new Contacto(n * 3);
+    this.group.add(this.contacto.mesh);
+    this.update(0, null);
+  }
+
+  // ------------------------------------------------------------- quien es quien
+
+  /** A cada sitio le toca alguien y algo que hacer. Dos que bailan cerca y se ven, son pareja. */
+  private reparte(sitios: SitioJson[]): void {
+    // Siempre los mismos en cada lugar: la gente no cambia de cara entre una jugada y otra.
+    let s = 7 + sitios.length * 131;
+    const r = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const pareja = new Map<number, { con: number; guia: boolean }>();
+    sitios.forEach((a, i) => {
+      if (a.que !== 'baila' || pareja.has(i)) return;
+      let mejor = -1;
+      let dm = 1.9;
+      sitios.forEach((b, k) => {
+        if (k === i || b.que !== 'baila' || pareja.has(k)) return;
+        const d = Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]);
+        if (d < dm && d > 0.4) {
+          dm = d;
+          mejor = k;
+        }
+      });
+      if (mejor >= 0) {
+        pareja.set(i, { con: mejor, guia: true });
+        pareja.set(mejor, { con: i, guia: false });
+      }
+    });
+    let parejas = 0;
+    let solos = 0;
+    let turno = 0;
+    const cuenta: Record<string, number> = {};
+    sitios.forEach((q, i) => {
+      const p = new THREE.Vector3(q.p[0], q.p[1], q.p[2]);
+      let rumbo = Math.atan2(q.mira[0] - q.p[0], q.mira[1] - q.p[2]);
+      const c = pareja.get(i);
+      let base: string[];
+      let molde: number;
+      let desfase = 0;
+      if (c) {
+        // La pareja comparte centro y marco: el movimiento de los dos se grabo junto.
+        const o = sitios[c.con];
+        p.set((q.p[0] + o.p[0]) / 2, (q.p[1] + o.p[1]) / 2, (q.p[2] + o.p[2]) / 2);
+        const g = c.guia ? q : o;
+        const h = c.guia ? o : q;
+        rumbo = Math.atan2(-(h.p[2] - g.p[2]), h.p[0] - g.p[0]);
+        const k = c.guia ? parejas : [...pareja.entries()].filter(([a, b]) => b.guia && a < c.con).length;
+        const par = k % 2 === 0 ? ['baila_a', 'baila_b'] : ['baila_c', 'baila_d'];
+        base = [par[c.guia ? 0 : 1]];
+        molde = c.guia ? k % 2 : 2 + ((k + 1) % 2);
+        desfase = k * 3;
+        if (c.guia) parejas++;
+      } else {
+        const lista = BASES[q.que] ?? BASES.mira;
+        const k = (cuenta[q.que] = (cuenta[q.que] ?? -1) + 1);
+        base = q.que === 'baila' ? [lista[solos++ % lista.length]] : q.que === 'charla' ? [lista[k % 2]] : [lista[k % lista.length], ...lista];
+        molde = [0, 3, 1, 2][turno++ % 4];
+        desfase = q.que === 'baila' ? Math.floor(r() * 4) * 2 : 0;
+      }
+      const c0 = this.clips.get(base[0])!;
+      const tam = 0.955 + r() * 0.09;
+      const baja = q.que === 'sienta' ? (q.pies !== undefined ? q.p[1] - q.pies : PISO_ASIENTO) : 0;
+      this.gente.push({
+        p, rumbo: c ? rumbo : rumbo + (r() - 0.5) * 0.24, tam: c ? 1 : tam, molde, que: q.que, base,
+        a: { c: c0, t: r() * c0.dura, off: [0, 0, 0] }, b: null, k: 0, cruce: 0.5,
+        falta: 2 + r() * 14, desfase: desfase - 0.02 - (c ? 0 : r() * 0.05), vaso: q.que === 'brinda' || base[0] === 'suelto_b', luego: null,
+        giro: 0, cabeceo: 0, calma: 2.2 + r() * 3, baja, yFuera: p.y - baja,
+      });
+    });
+  }
+
+  /** La ropa, la piel, el pelo y la luz que le llega a cada quien. */
+  private viste(sitios: SitioJson[], probes: ProbeGrid): THREE.DataTexture {
+    const n = this.gente.length;
+    const F = new Float32Array(n * FIJAS * 4);
+    let s = 90210 + n;
+    const r = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const c = new THREE.Color();
+    // Los moldes vienen en gris 0.62: el color va sobre eso.
+    const gris = c.setRGB(0.62, 0.62, 0.62, THREE.SRGBColorSpace).r;
+    const pon = (k: number, f: number, hex: number, ver: number, vara = 0): void => {
+      c.setHex(hex);
+      if (vara) c.offsetHSL((r() - 0.5) * 0.02, (r() - 0.5) * vara, (r() - 0.5) * vara);
+      F.set([c.r / gris, c.g / gris, c.b / gris, ver], (f * n + k) * 4);
+    };
+    const sh = new Float32Array(27);
+    let camisa = Math.floor(r() * CAMISAS.length);
+    this.gente.forEach((p, i) => {
+      const mujer = p.molde >= 2;
+      const piel = toca(PIELES, r);
+      pon(i, Z_PIEL, piel, 1, 0.04);
+      const cabello = toca(CABELLOS, r);
+      const b = r() < 0.5;
+      // En el primer molde el segundo pelo es una gorra.
+      const gorra = p.molde === 0;
+      pon(i, Z_PELO_A, cabello, b ? 0 : 1);
+      pon(i, Z_PELO_B, gorra ? toca(CAMISAS, r) : cabello, b ? 1 : 0);
+      // Una franela del color de la piel, de lejos, es alguien sin franela.
+      do camisa = (camisa + 3 + Math.floor(r() * 4)) % CAMISAS.length;
+      while (parecidos(CAMISAS[camisa], piel));
+      pon(i, Z_CAMISA, CAMISAS[camisa], 1, 0.05);
+      const jean = p.molde === 0 || p.molde === 2 || r() < 0.55;
+      pon(i, Z_PANTALON, toca(jean ? JEANS : PANTALONES, r), 1, 0.05);
+      pon(i, Z_ZAPATO, toca(ZAPATOS, r), 1);
+      F.set([1, 1, 1, 1], (Z_OJOS * n + i) * 4);
+      pon(i, Z_VASO, toca(VASOS, r), p.vaso ? 1 : 0);
+      // Una franja en el pecho para que no todas las franelas sean lisas.
+      const franja = !mujer && r() < 0.4 ? 1 + Math.floor(r() * 2) : 0;
+      c.setHex(toca([0xe9e6df, 0x17171b, 0xd9b23a, 0x8a2c26, 0x7fb2d6], r));
+      F.set([c.r / gris, c.g / gris, c.b / gris, franja], (F_FRANJA * n + i) * 4);
+      // La luz del sitio: una sola medida por persona, a la altura del pecho.
+      probes.sample(p.p.x, p.p.y + (p.baja ? 0.55 : 1.15), p.p.z, sh);
+      for (let k = 0; k < 3; k++) {
+        const g = 1.023328;
+        F.set([sh[9 + k] * g, sh[3 + k] * g, sh[6 + k] * g, sh[k] * 0.886227], ((F_SH + k) * n + i) * 4);
+      }
+      const q = sitios[i];
+      const ne = q.neon ?? [0, 0, 0];
+      F.set([ne[0], ne[1], ne[2], Math.atan2(q.mira[0] - q.p[0], q.mira[1] - q.p[2])], (F_NEON * n + i) * 4);
+    });
+    const t = new THREE.DataTexture(F, n, FIJAS, THREE.RGBAFormat, THREE.FloatType);
+    t.needsUpdate = true;
+    return t;
+  }
+
+  // ------------------------------------------------------------------- dibujo
+
+  private material(huesos: THREE.DataTexture, fijo: THREE.DataTexture, ancho: number, filas: number, L: StageLight): THREE.Material {
+    const quien: Node = int(attribute('quien', 'float') as Node);
+    const vivo = (f: number): Node => textureLoad(this.vivo, ivec2(quien, int(f)));
+    const de = (f: Node): Node => textureLoad(fijo, ivec2(quien, f));
+    const vN: Node = varying(vec3(0), 'gN');
+    const vC: Node = varying(vec3(0), 'gC');
+    const vE: Node = varying(vec3(0), 'gE');
+    const vF: Node = varying(vec4(0), 'gF');
+
+    const m: any = new THREE.MeshLambertNodeMaterial();
+    m.name = 'gentio';
+    m.positionNode = Fn(() => {
+      const zona: Node = (attribute('_zona', 'uvec4') as Node).toVar();
+      const J: Node = attribute('skinIndex', 'uvec4');
+      const W: Node = attribute('skinWeight', 'vec4');
+      const lugar: Node = vivo(0).toVar();
+      const paso: Node = vivo(1).toVar();
+      const offA: Node = vivo(2).toVar();
+      const offB: Node = vivo(3).toVar();
+      const cab: Node = vivo(4).toVar();
+      const columna: Node = offA.w.mul(HUESOS * 2);
+      const p0: Node = positionGeometry.toVar();
+      const n0: Node = normalGeometry.toVar();
+
+      // La cabeza se voltea antes de que el cuerpo la lleve, alrededor de su articulacion.
+      const cg: Node = cos(cab.x).toVar();
+      const sg: Node = sin(cab.x).toVar();
+      const cc: Node = cos(cab.y).toVar();
+      const sc: Node = sin(cab.y).toVar();
+      const voltea = (v: Node): Node => {
+        const y: Node = v.y.mul(cc).sub(v.z.mul(sc)).toVar();
+        const z: Node = v.y.mul(sc).add(v.z.mul(cc)).toVar();
+        return vec3(v.x.mul(cg).add(z.mul(sg)), y, z.mul(cg).sub(v.x.mul(sg)));
+      };
+      const eje: Node = vec3(0, cab.z, cab.w);
+      const pCab: Node = voltea(p0.sub(eje)).add(eje).toVar();
+      const nCab: Node = voltea(n0).toVar();
+
+      const rota = (q: Node, v: Node): Node => v.add(cross(q.xyz as any, (cross(q.xyz as any, v as any) as Node).add(v.mul(q.w)) as any).mul(2));
+      const pose = (fila: Node): { p: Node; n: Node } => {
+        const y: Node = fila.add(0.5).div(filas).toVar();
+        const P: Node = vec3(0).toVar();
+        const N: Node = vec3(0).toVar();
+        for (const e of ['x', 'y', 'z'] as const) {
+          const h: Node = J[e];
+          const w: Node = W[e];
+          const x: Node = columna.add(float(h).mul(2)).add(0.5).toVar();
+          const q: Node = normalize((texture(huesos, vec2(x.div(ancho), y)) as Node).level(0) as any).toVar() as any;
+          const t: Node = (texture(huesos, vec2(x.add(1).div(ancho), y)) as Node).level(0).xyz;
+          const es: Node = h.equal(CABEZA);
+          P.addAssign(rota(q, select(es, pCab, p0)).add(t).mul(w));
+          N.addAssign(rota(q, select(es, nCab, n0)).mul(w));
+        }
+        return { p: P, n: N };
+      };
+      const a = pose(paso.x);
+      const b = pose(paso.y);
+      const P: Node = mix(a.p.add(offA.xyz), b.p.add(offB.xyz), paso.z).mul(paso.w).toVar();
+      const N: Node = mix(a.n, b.n, paso.z).toVar();
+      const cy: Node = cos(lugar.w).toVar();
+      const sy: Node = sin(lugar.w).toVar();
+      const mundo = (v: Node): Node => vec3(v.x.mul(cy).add(v.z.mul(sy)), v.y, v.z.mul(cy).sub(v.x.mul(sy)));
+      const pos: Node = mundo(P).add(lugar.xyz).toVar();
+      const nor: Node = normalize(mundo(N) as any).toVar() as any;
+
+      // Lo que lleva puesto en esta parte del cuerpo. Lo que no lleva, no se dibuja.
+      const z: Node = int(zona.x).toVar();
+      const color: Node = de(z).toVar();
+      const pintado: Node = float(zona.w).div(255);
+      const pelo: Node = de(select(de(int(Z_PELO_A)).w.greaterThan(0.5), int(Z_PELO_A), int(Z_PELO_B)));
+      const esPiel: Node = z.equal(Z_PIEL);
+      vC.assign(select(esPiel, mix(color.xyz, pelo.xyz, pintado.mul(0.92)), color.xyz));
+      const fr: Node = de(int(F_FRANJA));
+      vF.assign(vec4(fr.xyz, select(z.equal(Z_CAMISA), fr.w.mul(float(zona.z).div(255)), float(0))));
+
+      // La luz: la del sitio, la corneta de al lado que late con la cancion y un pelo de rebote hacia la camara.
+      const oclu: Node = float(zona.y).div(255).toVar();
+      const R: Node = de(int(F_SH));
+      const G: Node = de(int(F_SH + 1));
+      const B: Node = de(int(F_SH + 2));
+      const E: Node = vec3((dot(R.xyz as any, nor as any) as Node).add(R.w), (dot(G.xyz as any, nor as any) as Node).add(G.w), (dot(B.xyz as any, nor as any) as Node).add(B.w)).max(0).toVar();
+      const haciaCam: Node = (dot(nor as any, normalize((cameraPosition as Node).sub(pos) as any) as any) as Node).clamp(0, 1);
+      E.addAssign(vec3(R.w, G.w, B.w).mul(haciaCam.mul(haciaCam).mul(0.75).add(0.25)).mul(RELLENO).mul(0.55));
+      const ne: Node = de(int(F_NEON)).toVar();
+      const dir: Node = vec3(sin(ne.w).mul(0.96), 0.12, cos(ne.w).mul(0.96));
+      E.addAssign(ne.xyz.mul((dot(nor as any, dir as any) as Node).mul(0.62).add(0.38).max(0)).mul((RITMO as Node).x.mul(0.6).add(0.62)));
+      vE.assign(E.mul(oclu.mul(0.8).add(0.2)));
+      vN.assign(nor);
+      return select(color.w.greaterThan(0.5), pos, vec3(0, -50, 0));
+    })();
+
+    const tx: Node = texture(this.atlas, uv());
+    const alto: Node = vF.w;
+    // Una franja ancha en el pecho, o varias delgadas.
+    const ancha: Node = smoothstep(0.6, 0.615, alto).mul(smoothstep(0.735, 0.72, alto));
+    const h: Node = alto.sub(1).mul(9);
+    const finas: Node = smoothstep(0.42, 0.5, h.fract().sub(0.5).abs()).mul(smoothstep(0.28, 0.3, alto.sub(1))).mul(smoothstep(0.88, 0.86, alto.sub(1)));
+    const tinte: Node = mix(vC, vF.xyz, select(alto.greaterThan(1), finas, ancha).mul(select(alto.greaterThan(0.01), float(1), float(0))));
+    m.colorNode = vec4(tx.rgb.mul(tinte), tx.a);
+    m.alphaTest = 0.4;
+    m.normalNode = transformNormalToView(vN);
+    m.lightMapNode = vE;
+    m.receivedShadowPositionNode = (positionWorld as any).sub((normalWorld as any).mul(MARGEN.normal)).sub((L.sol as any).mul(MARGEN.fondo));
+    m.side = THREE.DoubleSide;
+    m.shadowSide = THREE.FrontSide;
+    cameraMotionOnly(m);
+    return m;
+  }
+
+  // ----------------------------------------------------------------- que hacen
+
+  private paso(n: string, p: Persona): Paso {
+    const c = this.clips.get(n)!;
+    // El que se para de su silla sigue parado en el mismo piso donde tenia los pies.
+    const off: [number, number, number] = p.que === 'sienta' && !c.sienta ? [0, -p.baja / p.tam, PASO_AL_FRENTE] : [0, 0, 0];
+    return { c, t: c.vuelta ? Math.random() * c.dura : 0, off };
+  }
+
+  private pide(p: Persona, n: string, cruce: number): void {
+    if (!this.clips.has(n)) return;
+    // Si iba a medio camino de otra cosa, arranca desde la que mas se nota.
+    if (p.b) {
+      if (p.k > 0.5) p.a = p.b;
+      p.b = null;
+    }
+    p.b = this.paso(n, p);
+    p.k = 0;
+    p.cruce = cruce;
+  }
+
+  /** Lo que paso en la calle: de 0 a 1 es motivo de bulla, y negativo es para echarse a reir. */
+  reacciona(fuerza: number): void {
+    if (fuerza < 0) this.seRien();
+    else if (fuerza > 0) this.celebra(fuerza);
+  }
+
+  /** Cada quien lo celebra cuando le cae la locha. */
+  private celebra(fuerza: number): void {
+    for (const p of this.gente) {
+      const pareja = p.base[0].startsWith('baila');
+      if (Math.random() > (pareja ? fuerza * 0.55 - 0.15 : 0.2 + fuerza * 0.8)) continue;
+      const que = fuerza > 0.55 ? toca(['feliz_a', 'feliz_b', 'feliz_b', 'salta_a'], Math.random) : toca(['feliz_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a'], Math.random);
+      p.luego = { que: p.vaso && que.startsWith('aplaude') ? 'toma_a' : que, t: Math.random() * (0.75 - fuerza * 0.35) };
+    }
+  }
+
+  private seRien(): void {
+    for (const p of this.gente) if (!p.base[0].startsWith('baila') && Math.random() < 0.3) p.luego = { que: p.que === 'sienta' ? 'aplaude_s' : 'risa_a', t: Math.random() * 0.7 };
+  }
+
+  /** Que se quede viendo la gente: la chapa, el que batea, o nada en particular. */
+  mira(p: THREE.Vector3 | null): void {
+    this.hayFoco = !!p;
+    if (p) this.foco.copy(p);
+  }
+
+  private llevaElGolpe(dt: number, golpe: number | null): void {
+    if (golpe !== null && dt > 0) {
+      if (this.golpeAntes !== null) {
+        const v = (golpe - this.golpeAntes) / dt;
+        if (v > 0.8 && v < 3.4) this.tempo += (v - this.tempo) * Math.min(1, dt * 2.5);
+      }
+      this.compas += this.tempo * dt;
+      const e = golpe - this.compas;
+      this.compas += (e - Math.round(e)) * Math.min(1, dt * 1.6);
+    } else this.compas += this.tempo * dt;
+    this.golpeAntes = golpe;
+  }
+
+  /** `dt` ya viene en el tiempo de la escena: en camara lenta la gente tambien va lenta. */
+  update(dt: number, golpe: number | null): void {
+    this.llevaElGolpe(dt, golpe);
+    const n = this.gente.length;
+    const V = this.V;
+    const C = this.contacto;
+    C?.empieza();
+    const fila = (s: Paso, p: Persona): number => {
+      const c = s.c;
+      let u: number;
+      if (c.golpes) {
+        const v = (this.compas + p.desfase) / c.golpes;
+        u = v - Math.floor(v);
+      } else if (c.vuelta) u = (s.t % c.dura) / c.dura;
+      else u = Math.min(1, s.t / c.dura);
+      return c.fila + u * (c.n - 1);
+    };
+    for (let i = 0; i < n; i++) {
+      const p = this.gente[i];
+      p.a.t += dt;
+      if (p.b) {
+        p.b.t += dt;
+        p.k += dt / p.cruce;
+        if (p.k >= 1) {
+          p.a = p.b;
+          p.b = null;
+          p.k = 0;
+        }
+      }
+      if (p.luego && (p.luego.t -= dt) <= 0) {
+        this.pide(p, p.luego.que, p.que === 'sienta' && !p.luego.que.endsWith('_s') ? 0.55 : 0.3);
+        p.luego = null;
+      }
+      const c = p.a.c;
+      if (!p.b) {
+        const base = p.base.includes(c.nombre);
+        // Lo que se hace una vez se acaba, y aplaudir cansa.
+        if (!base && (c.vuelta ? p.a.t > 3.2 : p.a.t > c.dura - 0.45)) this.pide(p, p.base[0], p.que === 'sienta' && !c.sienta ? 0.75 : 0.45);
+        else if (base && (p.falta -= dt) <= 0) {
+          p.falta = 7 + Math.random() * 16;
+          if (p.vaso && !c.golpes) this.pide(p, 'toma_a', 0.45);
+          else if (p.base.length > 1) this.pide(p, toca(p.base, Math.random), 0.9);
+        }
+      }
+      // La mirada: sigue la jugada hasta donde da el cuello, y al que esta en lo suyo le importa menos.
+      const quiere = MIRA[(p.b && p.k > 0.5 ? p.b.c : c).nombre.split('_')[0]] ?? 0;
+      let gy = 0;
+      let gx = 0;
+      if (this.hayFoco && quiere > 0) {
+        const dx = this.foco.x - p.p.x;
+        const dz = this.foco.z - p.p.z;
+        let d = Math.atan2(dx, dz) - p.rumbo;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        if (Math.abs(d) < 2.1) {
+          gy = Math.max(-1.05, Math.min(1.05, d)) * quiere;
+          gx = Math.max(-0.55, Math.min(0.3, -Math.atan2(this.foco.y - (p.p.y + (p.baja ? 0.75 : 1.55)), Math.hypot(dx, dz)))) * quiere;
+        }
+      }
+      const kk = Math.min(1, dt * p.calma);
+      p.giro += (gy - p.giro) * kk;
+      p.cabeceo += (gx - p.cabeceo) * kk;
+
+      const fa = fila(p.a, p);
+      const fb = p.b ? fila(p.b, p) : fa;
+      const x = p.k * p.k * (3 - 2 * p.k);
+      const mo = this.moldes[p.molde];
+      const b = p.b ?? p.a;
+      V.set([p.p.x, p.p.y, p.p.z, p.rumbo], i * 4);
+      V.set([fa, fb, p.b ? x : 0, p.tam], (n + i) * 4);
+      V.set([p.a.off[0], p.a.off[1], p.a.off[2], p.molde], (2 * n + i) * 4);
+      V.set([b.off[0], b.off[1], b.off[2], 0], (3 * n + i) * 4);
+      V.set([p.giro, p.cabeceo, mo.cuello.y, mo.cuello.z], (4 * n + i) * 4);
+      if (C) this.pisa(p, mo, fa, fb, p.b ? x : 0);
+    }
+    C?.termina();
+    this.vivo.needsUpdate = true;
+  }
+
+  /** La sombra pegada a los zapatos, donde de verdad estan en este instante. */
+  private pisa(p: Persona, mo: Molde, fa: number, fb: number, k: number): void {
+    const cs = Math.cos(p.rumbo);
+    const sn = Math.sin(p.rumbo);
+    const pt = (j: number, o: THREE.Vector3): THREE.Vector3 => {
+      const lee = (f: number, off: number[], e: number): number => {
+        const r = Math.floor(f);
+        const t = f - r;
+        const P = mo.pisa;
+        const w = PISADA.length * 3;
+        const a = P[r * w + j * 3 + e];
+        const b = t > 0 ? P[(r + 1) * w + j * 3 + e] : a;
+        return a + (b - a) * t + off[e];
+      };
+      const off2 = (p.b ?? p.a).off;
+      const v = [0, 1, 2].map((e) => {
+        const a = lee(fa, p.a.off, e);
+        return (k > 0 ? a + (lee(fb, off2, e) - a) * k : a) * p.tam;
+      });
+      return o.set(p.p.x + v[0] * cs + v[2] * sn, p.p.y + v[1], p.p.z + v[2] * cs - v[0] * sn);
+    };
+    const C = this.contacto!;
+    C.zapato(pt(0, this.tm), pt(1, this.tp), p.yFuera);
+    C.zapato(pt(2, this.tm), pt(3, this.tp), p.yFuera);
+    C.cuerpo(pt(4, this.tm), p.yFuera);
+  }
+
+  dispose(): void {
+    this.atlas.dispose();
+  }
+}

@@ -72,6 +72,8 @@ export interface TierSpec {
   grain: boolean;
   /** Cuantos personajes de publico y detalle. */
   crowd: number;
+  /** Y cuanta gente cabe alrededor, en los lugares que tienen. */
+  gentio: number;
   anisotropy: number;
   particles: number;
 }
@@ -79,19 +81,19 @@ export interface TierSpec {
 export const TIERS: Record<Tier, TierSpec> = {
   bajo: {
     id: 'bajo', label: 'Bajo', maxDpr: 1, maxMp: 0.75, shadow: [1024, 1024], shadowSoft: false, msaa: 0,
-    post: false, bloom: false, dof: false, ao: false, traa: false, motion: false, volSteps: 0, volScale: 0.33, grain: false, crowd: 0, anisotropy: 2, particles: 0.3,
+    post: false, bloom: false, dof: false, ao: false, traa: false, motion: false, volSteps: 0, volScale: 0.33, grain: false, crowd: 0, gentio: 8, anisotropy: 2, particles: 0.3,
   },
   medio: {
     id: 'medio', label: 'Medio', maxDpr: 1.5, maxMp: 1.5, shadow: [1024, 2048], shadowSoft: true, msaa: 4,
-    post: true, bloom: true, dof: false, ao: false, traa: false, motion: false, volSteps: 12, volScale: 0.33, grain: true, crowd: 2, anisotropy: 4, particles: 0.6,
+    post: true, bloom: true, dof: false, ao: false, traa: false, motion: false, volSteps: 12, volScale: 0.33, grain: true, crowd: 2, gentio: 16, anisotropy: 4, particles: 0.6,
   },
   alto: {
     id: 'alto', label: 'Alto', maxDpr: 2.4, maxMp: 2.1, shadow: [2048, 4096], shadowSoft: true, msaa: 4,
-    post: true, bloom: true, dof: true, ao: false, traa: false, motion: true, volSteps: 18, volScale: 0.5, grain: true, crowd: 4, anisotropy: 8, particles: 1,
+    post: true, bloom: true, dof: true, ao: false, traa: false, motion: true, volSteps: 18, volScale: 0.5, grain: true, crowd: 4, gentio: 30, anisotropy: 8, particles: 1,
   },
   ultra: {
     id: 'ultra', label: 'Ultra', maxDpr: 2, maxMp: 4.2, shadow: [4096, 4096], shadowSoft: true, msaa: 0,
-    post: true, bloom: true, dof: true, ao: true, traa: true, motion: true, volSteps: 32, volScale: 0.5, grain: true, crowd: 6, anisotropy: 16, particles: 1.4,
+    post: true, bloom: true, dof: true, ao: true, traa: true, motion: true, volSteps: 32, volScale: 0.5, grain: true, crowd: 6, gentio: 44, anisotropy: 16, particles: 1.4,
   },
 };
 
