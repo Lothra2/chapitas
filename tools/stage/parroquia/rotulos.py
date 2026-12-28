@@ -45,18 +45,20 @@ class Hoja:
         return self.im.resize((self.w, self.h), Image.LANCZOS)
 
 
+PLACAS = ["TOM 07A", "PAR 32K", "GUI 05B", "CHP 44E", "MAL 81G", "RUM 19D", "VIE 23R", "BAJ 60T", "SON 88V", "CUA 15M", "FAR 71S", "GOZ 33L", "TRM 62N", "PAN 09C", "UVA 47J", "MAN 56F", "CAL 28H", "NEO 20P", "BOM 14W", "TRO 39X"]
+
+
 def placas():
-    P = ["TOM 07A", "PAR 32K", "GUI 05B", "CHP 44E", "MAL 81G", "RUM 19D", "VIE 23R", "BAJ 60T"]
-    A = Image.new("RGB", (512, 512), (230, 230, 226))
-    for i, t in enumerate(P):
-        h = Hoja(256, 128, (226, 227, 222) if i % 3 else (236, 214, 120)); h.caja(5, 5, 251, 123, None, 10, (28, 34, 66), 3)
-        h.texto("VENEZUELA", 70, 12, 186, 30, "bold", (28, 34, 66)); h.texto(t, 16, 36, 240, 98, "mono", (24, 28, 52), alto=1.0); h.texto("DISTRITO CAPITAL", 62, 104, 194, 118, "bold", (28, 34, 66))
-        for x in (24, 232):
-            h.circ(x, 21, 4, (120, 120, 118))
-        A.paste(h.lista().convert("RGB"), ((i % 2) * 256, (i // 2) * 128))
-    a = np.asarray(A, np.float32) / 255; rs = np.random.RandomState(3); n = cv2.resize(rs.rand(40, 40).astype(np.float32), (512, 512), interpolation=cv2.INTER_CUBIC)[..., None]
-    a *= .82 + .18 * n
-    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(os.path.join(WORK, "tex", "placas_base.webp"), quality=88, method=6)
+    """Number plates, 5 x 4 cells of 200 x 100 px in a 1024 x 512 atlas (flota.placa reads the same grid)."""
+    A = Image.new("RGB", (1024, 512), (226, 227, 222)); rs = np.random.RandomState(8)
+    for i, t in enumerate(PLACAS):
+        fondo = [(228, 229, 224), (226, 227, 222), (236, 214, 120), (222, 223, 216), (230, 226, 208)][(i * 3 + i // 5) % 5]; h = Hoja(200, 100, fondo); h.caja(3, 3, 197, 97, None, 8, (28, 34, 66), 2.4)
+        h.texto("VENEZUELA", 52, 8, 148, 23, "bold", (28, 34, 66)); h.texto(t, 11, 27, 189, 78, "mono", (24, 28, 52), alto=1.0); h.texto(("DISTRITO CAPITAL", "MIRANDA", "DISTRITO CAPITAL", "ARAGUA")[i % 4], 46, 81, 154, 93, "bold", (28, 34, 66))
+        for x in (18, 182):
+            h.circ(x, 15, 3.2, (120, 120, 118)); h.circ(x, 15, 1.6, (60, 60, 60))
+        q = np.asarray(h.lista().convert("RGB"), np.float32); mg = cv2.resize(rs.rand(7, 12).astype(np.float32), (200, 100), interpolation=cv2.INTER_CUBIC); y = np.linspace(0, 1, 100)[:, None]; suc = rs.uniform(.05, .45)      # each with its own dirt, more at the bottom
+        q *= (1 - suc * np.clip(.25 + .9 * y ** 2 - .8 * mg, 0, 1))[..., None] * np.array([1, .985, .95]); A.paste(Image.fromarray(np.clip(q, 0, 255).astype(np.uint8)), ((i % 5) * 200, (i // 5) * 100))
+    A.save(os.path.join(WORK, "tex", "placas_base.webp"), quality=88, method=6)
 
 
 B = (240, 240, 238); N = (14, 14, 16); R = (206, 26, 30); AZ = (24, 74, 178); AM = (246, 196, 20); VE = (26, 122, 58); NA = (232, 98, 18); MO = (108, 40, 178); RO = (232, 40, 120)

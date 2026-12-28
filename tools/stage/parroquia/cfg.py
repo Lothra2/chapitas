@@ -130,20 +130,20 @@ ANG = 38.5
 PREMIO_R = 0.70              # radius of the prize sphere of an open trunk
 COCHES = [
     dict(id="L0", modelo="chispa", lado=-1, x=-3.75, d=6.4, pintura="rojo", abierta=True, kit="doble", luz="rosa", rin="aspas", det="cerca", calcos=[("flanco", 1.95, .50, "cal_maleta", dict(sg=1)), ("par", 0, .05, "vis_suena")]),
-    dict(id="L1", modelo="centella", lado=-1, x=-3.72, d=10.8, pintura="plata", abierta=False, rin="multi", det="cerca", calcos=[("lun", 0, .04, "cal_viernes")]),
+    dict(id="L1", modelo="centella", lado=-1, x=-3.72, d=10.8, pintura="plata", abierta=False, rin="multi", det="medio", calcos=[("lun", 0, .04, "cal_viernes")]),
     dict(id="L2", modelo="chispa", lado=-1, x=-3.72, d=15.0, pintura="amarillo", abierta=True, kit="triple", luz="azul", rin="aspas", det="medio", calcos=[("flanco", 1.95, .50, "cal_puro", dict(sg=1))]),
-    dict(id="L3", modelo="lanchon", lado=-1, x=-3.80, d=19.6, pintura="vinotinto", abierta=True, kit="cajon", luz="ambar", det="medio"),
-    dict(id="L4", modelo="cabra", lado=-1, x=-3.75, d=24.6, pintura="blanco", abierta=True, kit="cabra", luz="verde", det="medio"),
+    dict(id="L3", modelo="lanchon", lado=-1, x=-3.80, d=19.6, pintura="vinotinto", abierta=True, kit="casero", luz="ambar", falda=False, det="medio"),
+    dict(id="L4", modelo="cabra", lado=-1, x=-3.75, d=24.6, pintura="blanco", abierta=True, kit="cabra", luz="verde", det="lejos"),
     dict(id="L5", modelo="centella", lado=-1, x=-3.75, d=28.8, pintura="azul", abierta=False, det="lejos"),
-    dict(id="R0", modelo="centella", lado=1, x=3.80, d=7.6, pintura="azul", abierta=True, kit="cajon", luz="azul", rin="multi", det="cerca", calcos=[("flanco", 2.15, .47, "cal_bombazo", dict(sg=-1)), ("lun", 0, .04, "cal_suena")]),
-    dict(id="R1", modelo="cabra", lado=1, x=3.78, d=12.0, pintura="verde", abierta=True, kit="cabra", luz="ambar", det="cerca"),
+    dict(id="R0", modelo="centella", lado=1, x=3.80, d=7.6, pintura="azul", abierta=True, kit="torre", luz="azul", rin="multi", det="cerca", calcos=[("flanco", 2.15, .47, "cal_bombazo", dict(sg=-1)), ("lun", 0, .04, "cal_suena")]),
+    dict(id="R1", modelo="cabra", lado=1, x=3.78, d=12.0, pintura="verde", abierta=True, kit="cabra", luz="ambar", det="medio"),
     dict(id="R2", modelo="burra", lado=1, x=3.80, d=16.3, pintura="negro", abierta=True, kit="pared", luz="morado", det="medio"),
     dict(id="R3", modelo="chispa", lado=1, x=3.75, d=20.9, pintura="blanco", abierta=False, det="medio", calcos=[("lun", 0, .06, "cal_turbo")]),
     dict(id="R4", modelo="chispa", lado=1, x=3.75, d=25.1, pintura="naranja", abierta=True, kit="doble", luz="verde", det="lejos"),
     dict(id="R5", modelo="lanchon", lado=1, x=3.85, d=29.4, pintura="crema", abierta=False, det="lejos"),
     # behind the plate, parked the other way round: their trunks look at the pitcher
-    dict(id="A0", modelo="centella", lado=1, x=3.90, d=-7.2, frente=-1, pintura="vinotinto", abierta=True, kit="cajon", luz="rosa", rin="aspas", det="cerca", calcos=[("lun", 0, .04, "cal_viernes")]),
-    dict(id="A1", modelo="chispa", lado=1, x=4.0, d=-11.8, frente=-1, pintura="negro", abierta=True, kit="triple", luz="verde", rin="multi", det="medio"),
+    dict(id="A0", modelo="centella", lado=1, x=3.90, d=-7.2, frente=-1, pintura="vinotinto", abierta=True, kit="cajon", luz="rosa", rin="aspas", det="medio", calcos=[("lun", 0, .04, "cal_viernes")]),
+    dict(id="A1", modelo="chispa", lado=1, x=4.0, d=-11.8, frente=-1, pintura="negro", abierta=True, kit="radio", luz="ambar", falda=False, rin="multi", det="medio"),
     dict(id="A2", modelo="cabra", lado=-1, x=-4.1, d=-13.6, frente=-1, pintura="naranja", abierta=False, det="medio"),
     dict(id="A3", modelo="lanchon", lado=-1, x=-4.0, d=-18.4, frente=-1, pintura="plata", abierta=True, kit="cajon", luz="azul", det="medio"),
     dict(id="A4", modelo="burra", lado=1, x=4.8, d=-17.4, frente=-1, pintura="blanco", abierta=False, det="lejos"),
@@ -153,6 +153,12 @@ COCHES = [
 # where the people of the party stand or sit: x, d, floor height, seated
 PUESTOS = [(-3.55, -2.4, 0.0, False), (-3.70, 0.1, 0.0, True), (-3.60, 1.9, 0.0, False), (-3.35, 4.3, 0.0, False), (-4.75, 3.2, 0.0, False),
            (3.55, -2.6, 0.0, False), (3.70, 0.4, 0.0, True), (3.70, 2.1, 0.0, True), (3.40, 5.3, 0.0, False), (4.75, 3.9, 0.0, False)]
+
+# how the simulation reads this ground: no kerb (the sidewalks are behind the cars), a cap that lands among the cars is lost,
+# the bodies of the cars play like walls
+TERRENO = dict(media=3.0, tope=2.85, perdida=5.2, brocal=None, carroDoble=False, puestos=[[-0.9, -14.1], [1.2, -22.5], [-0.4, -30.5]])
+# light of the air for whoever walks here: also between the cars and behind the plate, where the people of the party are
+SONDAS = dict(x=[-8.0, -5.5, -3.2, -1.1, 1.1, 3.2, 5.5, 8.0], y=[0.5, 1.5], z=[9.0 - 3.0 * i for i in range(16)])
 
 LM_SPLIT_D = (-5.6, 17.0)            # lightmap atlas 0 = what surrounds the play between these distances
 

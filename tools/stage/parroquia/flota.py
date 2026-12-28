@@ -65,7 +65,7 @@ def coche(mb, s, det="cerca", dens=1.0):
 
 def placa(mb, cu, s):
     """Number plate at the back (texture cell `placas`), and at the front."""
-    m = cu.m; i = int(s.get("placa", 0)) % 8; u0, v1 = (i % 2) / 2, 1 - (i // 2) / 4; v0 = v1 - .25
+    m = cu.m; i = int(s.get("placa", 0)) % 20; u0, v1 = (i % 5) * 200 / 1024, 1 - (i // 5) * 100 / 512; du, v0 = 200 / 1024, v1 - 100 / 512; w2, a2 = .152, .068
     for atras, (x, h) in ((True, m["placa_t"]), (False, m["placa_d"])):
         S = np.array([[(cu.C.m if atras else 0.0), .5]]); t = np.linspace(.05, .95, 200)
         P = cu.costado(np.stack([np.full(200, S[0, 0]), t], 1)); k = int(np.argmin(np.abs(P[:, 2] - h))); y = float(P[k, 1]) + (-.012 if atras else .012)
@@ -73,8 +73,8 @@ def placa(mb, cu, s):
             y -= .0
         ex = (1, 0, 0) if atras else (-1, 0, 0)
         with K.state(mb, mat="placas", dens=mb.dens * .5):
-            mb.raw([(x - ex[0] * .165, y, h - .055), (x + ex[0] * .165, y, h - .055), (x + ex[0] * .165, y, h + .055), (x - ex[0] * .165, y, h + .055)], [[0, 1, 2], [0, 2, 3]],
-                   [[u0, v0], [u0 + .5, v0], [u0 + .5, v1], [u0, v1]], [[0, 0], [.33, 0], [.33, .11], [0, .11]], "new", (1, 1, 1))
+            mb.raw([(x - ex[0] * w2, y, h - a2), (x + ex[0] * w2, y, h - a2), (x + ex[0] * w2, y, h + a2), (x - ex[0] * w2, y, h + a2)], [[0, 1, 2], [0, 2, 3]],
+                   [[u0, v0], [u0 + du, v0], [u0 + du, v1], [u0, v1]], [[0, 0], [.33, 0], [.33, .13], [0, .13]], "new", (1, 1, 1))
 
 
 _LET = None
@@ -165,12 +165,90 @@ def cavidad(mb, cu):
 ACENTO = dict(rosa="#c2185b", azul="#1546b0", verde="#1c7a35", ambar="#c9780c", morado="#5a2a9c", rojo="#a01010")
 
 
+def cable(mb, pts, r=.0045, col=(.012, .012, .013), n=4):
+    """A loose cable through its points (Catmull-Rom)."""
+    P = np.array(pts, float); Q = np.concatenate([[2 * P[0] - P[1]], P, [2 * P[-1] - P[-2]]]); o = []
+    for i in range(1, len(Q) - 2):
+        for t in np.linspace(0, 1, n, endpoint=False):
+            a, b, c, d = Q[i - 1:i + 3]; o.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    with K.state(mb, mat="carro_negro", nolm=True):
+        mb.tube([tuple(q) for q in o + [P[-1]]], r, n=3, col=col, chart=None)
+
+
+def kit_torre(mb, x, y0, yb, h0, z, luz, ac, X, n):
+    """A bass box and a tower that somebody stood up beside it: nothing matches."""
+    gris = (.045, .045, .048); PZ.caja_som(mb, -x + .01, .10, yb, .5, h0, z, gris, ac); r = min(.172, (z - h0) / 2 - .015); X((-x * .46, yb, (h0 + z) / 2), r, domo=(.55, .56, .58))
+    PZ.medidor(mb, -x * .46 + .0, yb + .06, z + .055, .30, .07); PZ.caja_som(mb, -x + .06, -x * .46 + .22, yb + .06, .30, z, z + .115, (.03, .03, .032), None)
+    tx = .345; w = .165; zt = z + .37; PZ.caja_som(mb, tx - w, tx + w, yb - .05, .30, h0, zt, (.115, .060, .028), (.02, .02, .02))                                            # wood tower
+    for zc, r_ in ((h0 + .17, .125), (h0 + .44, .125)):
+        X((tx, yb - .05, zc), r_, domo=ac, aro=(.03, .03, .03))
+    X((tx, yb - .05, zt - .085), .055, aro=(.55, .56, .58))
+    PZ.planta(mb, x - .055 if x - .055 > tx + w + .06 else .165, yb + .02, z + .075 if x - .055 <= tx + w + .06 else h0 + .16, .10, .14)
+    PZ.neon(mb, [(-x + .02, yb - .012, z + .010), (.10, yb - .012, z + .010)], luz); PZ.neon(mb, [(-x + .012, y0 + .02, h0 + .015), (-x + .012, yb - .02, h0 + .015), (x - .012, yb - .07, h0 + .015), (x - .012, y0 + .02, h0 + .015)], luz, .009)
+    if n:
+        cable(mb, [(tx - w + .03, yb - .055, h0 + .05), (.14, yb - .10, h0 + .015), (-.02, yb - .06, h0 + .02), (-.10, yb - .012, h0 + .06)]); cable(mb, [(tx + .05, yb + .26, zt - .02), (tx - .12, yb + .10, zt + .035), (.12, yb + .05, z + .17), (-.10, yb + .10, z + .115)])
+        cable(mb, [(.05, yb - .02, h0 + .03), (.03, y0 - .005, h0 + .035), (.02, y0 - .16, h0 - .02), (.05, y0 - .20, .30), (.12, y0 - .24, .02), (.42, y0 - .55, .008)], .006)
+
+
+def kit_casero(mb, x, y0, yb, h0, z, luz, ac, X, n):
+    """The stereo of the living room: a mini component between its two boxes, on a folded blanket, with every cable hanging."""
+    e = z - .085; plata = (.42, .43, .45); neg = (.030, .030, .033)
+    with K.state(mb, mat="carro_forro", dens=mb.dens * .8):                       # board and blanket
+        mb.box((-x + .02, y0 + .02, e - .05), (x - .02, yb + .32, e - .025), faces="xXyZ", col=(.20, .125, .06)); mb.box((-x + .10, y0 + .015, e - .025), (x - .14, yb + .30, e), faces="xXyZ", col=(.24, .035, .05)); mb.box((-x + .10, y0 + .009, e - .150), (x - .14, y0 + .015, e), faces="y", col=(.24, .035, .05))
+        for i in range(4):
+            mb.box((-x + .10, y0 + .006, e - .045 - .03 * i), (x - .14, y0 + .009, e - .032 - .03 * i), faces="y", col=((.62, .52, .30), (.05, .10, .24))[i % 2])
+    b = y0 + .10
+    with K.state(mb, mat="carro_detalle", dens=mb.dens * 1.0):                    # the component: display, disc tray, two tapes, big knob
+        mb.box((-.145, b, e), (.145, b + .30, e + .335), faces="xXyZ", one_chart=True, col=plata); mb.box((-.132, b - .004, e + .205), (.132, b, e + .320), faces="xXyzZ", one_chart=True, col=(.012, .012, .014)); mb.box((-.132, b - .005, e + .168), (.132, b, e + .196), faces="xXyzZ", one_chart=True, col=(.30, .31, .33))
+        for sx in (-1, 1):
+            mb.box((sx * .068 - .058, b - .005, e + .018), (sx * .068 + .058, b, e + .098), faces="xXyzZ", one_chart=True, col=(.025, .025, .028)); mb.box((sx * .068 - .040, b - .007, e + .044), (sx * .068 + .040, b - .005, e + .078), faces="y", col=(.16, .17, .18))
+        K.lathe(mb, (.092, b, e + .132), [(.027, 0), (.025, .020), (0, .022)], n=12, col=(.55, .56, .58), axis=np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]]).T)
+        for i in range(5):
+            mb.box((-.125 + .032 * i, b - .004, e + .122), (-.101 + .032 * i, b, e + .134), faces="y", col=(.62, .63, .65) if i != 2 else (.7, .10, .06))
+    PZ.medidor(mb, 0, b - .004, e + .262, .215, .070)
+    for sx, cub in ((-1, False), (1, n > 0)):                                     # its boxes: one lost the cloth of the front
+        cx = sx * .335; PZ.caja_som(mb, cx - .115, cx + .115, b + .01, .26, e, e + .37, (.030, .030, .033) if cub else (.10, .055, .028), None)
+        if cub:
+            with K.state(mb, mat="carro_forro", dens=mb.dens * .8):
+                mb.box((cx - .105, b - .012, e + .012), (cx + .105, b + .01, e + .358), faces="xXyzZ", one_chart=True, col=(.020, .020, .022))
+            with K.state(mb, mat="carro_detalle", dens=mb.dens * .5):
+                mb.box((cx - .028, b - .014, e + .030), (cx + .028, b - .012, e + .042), faces="y", col=(.6, .6, .6))
+        else:
+            X((cx, b + .01, e + .135), .088, domo=(.55, .56, .58)); X((cx, b + .01, e + .285), .044, aro=(.03, .03, .03))
+    if n:
+        cable(mb, [(-.10, b + .30, e + .10), (-.19, b + .16, e + .40), (-.26, b + .20, e + .385), (-.33, b + .27, e + .30)]); cable(mb, [(.10, b + .30, e + .10), (.17, b + .08, e + .345), (.23, b + .12, e + .39), (.33, b + .27, e + .30)], col=(.35, .02, .02))
+        cable(mb, [(-.02, b + .30, e + .02), (-.17, b + .04, e + .01), (-.20, y0 - .004, e - .01), (-.22, y0 - .18, h0 - .04), (-.18, y0 - .22, .25), (-.10, y0 - .26, .012), (.30, y0 - .52, .008)], .006); cable(mb, [(-.44, b - .01, e + .02), (-.30, b - .06, e + .008), (-.16, b - .03, e + .008), (-.146, b + .06, e + .05)])
+    PZ.neon(mb, [(-x + .06, yb + .30, z + .02), (x - .06, yb + .30, z + .02)], luz, .009)
+
+
+def kit_radio(mb, x, y0, yb, h0, z, luz, ac, X, n):
+    """Just an old boombox on a crate."""
+    e = z - .02; b = y0 + .05
+    with K.state(mb, mat="carro_detalle", dens=mb.dens * .8):
+        mb.box((-.23, y0 + .02, h0), (.23, y0 + .34, e), faces="xXyZ", one_chart=True, col=(.62, .33, .03)); [mb.box((-.20 + .105 * i, y0 + .017, h0 + .04 + .10 * j), (-.115 + .105 * i, y0 + .02, h0 + .11 + .10 * j), faces="y", col=(.05, .03, .01)) for i in range(4) for j in range(2) if h0 + .11 + .10 * j < e - .02]
+        mb.box((-.30, b, e), (.30, b + .16, e + .245), faces="xXyZ", one_chart=True, col=(.075, .076, .080)); mb.box((-.30, b - .003, e + .198), (.30, b, e + .235), faces="y", col=(.52, .53, .55)); mb.box((-.085, b - .005, e + .030), (.085, b, e + .125), faces="xXyzZ", one_chart=True, col=(.50, .51, .53)); mb.box((-.066, b - .007, e + .052), (.066, b - .005, e + .108), faces="y", col=(.02, .02, .022))
+        for i in range(5):
+            mb.box((-.075 + .032 * i, b + .02, e + .245), (-.052 + .032 * i, b + .05, e + .256), faces="xXyZ", col=(.62, .63, .65)); K.lathe(mb, (-.235 + .035 * i, b, e + .216), [(.012, 0), (.011, .012), (0, .013)], n=7, col=(.08, .08, .08), axis=np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]]).T)
+    for sx in (-1, 1):
+        X((sx * .193, b, e + .100), .083, aro=(.52, .53, .55))
+    PZ.medidor(mb, 0, b - .004, e + .160, .15, .034)
+    with K.state(mb, mat="carro_cromo", dens=mb.dens * .4):
+        mb.tube([(-.27, b + .08, e + .24), (-.265, b + .08, e + .31), (.265, b + .08, e + .31), (.27, b + .08, e + .24)], .009, n=5, chart=mb.new_chart(dens=.3)); mb.tube([(.24, b + .13, e + .245), (.40, b + .15, e + .78)], .0035, n=4, chart=mb.new_chart(dens=.2))
+    PZ.neon(mb, [(-.20, yb + .30, z + .01), (.20, yb + .30, z + .01)], luz, .009)
+
+
+SUELTOS = dict(torre=kit_torre, casero=kit_casero, radio=kit_radio)
+
+
 def maletero(mb, cu, s, n, inf):
     """The sound system in an open boot.  Kits: doble (two 12 inch), triple, cajon (sealed box and horns), cabra (stack behind the door)."""
     m = cu.m; x, y0, y1, h0, h1 = cavidad(mb, cu); kit = s.get("kit", "doble"); luz = s.get("luz", "azul"); nc = AR.DET[("lejos", "medio", "cerca")[n]]["cono"]
     ac = rgb(ACENTO[luz]); ex, ey = (1, 0, 0), (0, 0, 1); q = m["tapa"]; X = lambda c, r, **k: PZ.corneta(mb, c, r, ex, ey, n=nc, **k)
     gris = (.045, .045, .048)
-    if q["tipo"] == "portalon":
+    if kit in SUELTOS and q["tipo"] != "puerta":
+        yb = y0 + .20; z = .86 if q["tipo"] == "portalon" else h1 - .03; SUELTOS[kit](mb, x, y0, yb, h0, z, luz, ac, X, n)
+        inf["boca"] = (0, y0 - .03, .84); inf["luces"].append(dict(p=(0, y0 + .02, z + .16), c=luz, k=1.0 if kit == "torre" else .7))
+    elif q["tipo"] == "portalon":
         yb = y0 + .24
         if kit == "triple":
             PZ.caja_som(mb, -x + .01, x - .01, yb, .5, h0, 1.06, gris, ac)

@@ -211,12 +211,26 @@ def banco(mb, meta, x, d0, d1, lado):
     meta.box((x - .15, d0, 0), (x + .15, d1, .385), "prop", "banco")
 
 
-def murete(mb, meta, x, d0, d1):
-    """Low concrete wall under the edge of the viaduct where people sit."""
-    M(mb, "viaducto", node="mobiliario", lm=lm_at(d0, d1), dens=1.1, col=(1.25, 1.22, 1.15), nolm=False); ds = np.linspace(d0, d1, 5); pr = [(-.21, 0), (-.20, .33), (-.17, .375), (-.10, .385), (.10, .385), (.17, .375), (.20, .33), (.21, 0)]
-    P = np.zeros((len(pr), 5, 3)); [P.__setitem__((i, slice(None)), np.stack([np.full(5, x + a), ds, np.full(5, h)], 1)) for i, (a, h) in enumerate(pr)]; K.patch(mb, P, hint=(0, 0, 1)); [K.face(mb, P[:, j], (0, s, 0)) for j, s in ((0, -1), (-1, 1))]
-    M(mb, "metal_pintado", lm=lm_at(d0, d1), dens=.8, col=(.80, .56, .06)); n = int((d1 - d0) / .7)
-    meta.box((x - .21, d0, 0), (x + .21, d1, .385), "prop", "murete")
+def tablon(mb, meta, x, d0, d1):
+    """A long plank over beer crates lying on their side: the bench of the right hand side, seat at 0.385."""
+    l = lm_at(d0, d1); n = 3
+    for i, col in enumerate(((.72, .40, .03), (.45, .03, .025), (.72, .40, .03))):
+        d = d0 + .26 + (d1 - d0 - .52) * i / (n - 1)
+        with K.xf(mb, K.trans(x + .010 * (i - 1), d + .1325, .155) @ K.rot_z(.05 * (i - 1)) @ K.rot_x(math.radians(90)) @ K.rot_z(math.radians(90)) @ K.trans(0, 0, 0)):
+            gavera(mb, 0, 0, 0, 0, col, lm=l)
+    M(mb, "metal_pintado", node="mobiliario", lm=l, dens=1.2, nolm=False)
+    for j, (dx, a, b, c) in enumerate(((-.095, 0, .03, (.31, .19, .095)), (.095, .05, 0, (.26, .155, .08)))):
+        K.slab(mb, (x + dx - .088, d0 + a, .318), (x + dx + .088, d1 - b, .352), col=tuple(np.array(c) * .8)); K.slab(mb, (x + dx - .090, d0 + a + .02, .352), (x + dx + .090, d1 - b - .015, .385), col=c)
+    meta.box((x - .19, d0, 0), (x + .19, d1, .385), "prop", "tablon")
+
+
+def vaso(mb, x, d, g=0.0, yaw=0.0, caido=False, col=(.78, .79, .80), lm=None):
+    """Plastic cup, standing or on its side."""
+    F = K.trans(x, d, g) @ K.rot_z(yaw)
+    if caido:
+        F = F @ K.trans(0, 0, .036) @ K.rot_x(math.radians(94))
+    with K.xf(mb, F):
+        M(mb, "plastico", node="mobiliario", lm=lm_at(d, d) if lm is None else lm, dens=.8, col=col, nolm=False); K.lathe(mb, (0, 0, 0), [(.024, 0), (.036, .098), (.034, .098), (.030, .062), (0, .060)], n=8, cols=[tuple(col) + (1.0,)] * 3 + [(.36, .20, .05, 1.0)] * 2)
 
 
 def moto(mb, meta, x, d, g, yaw, paint, name, lm=1):
@@ -292,10 +306,22 @@ def manchas(mb, meta):
         if ch is None:
             print("   (mancha %s at %.1f, %.1f skipped)" % (name, x, d)); return
         k = TONO.get(name, 1.0); V.decal(mb, [(q[0], q[1], z + .003) for q in p], c["uv"], ch["chart"], [(q[0], q[1]) for q in p], col=(k, k, k * .98) if col is None else col, mat="decals", node="calle")
-    for it in (("zanja", 0.0, 23.6, 1.5, 1.0), ("zanja", -.4, -4.2, -2.0, .9), ("parche", 1.3, 15.2, 4.0, 1.0), ("parche", -1.1, 30.4, -6.0, .9), ("parche_2", 1.6, 5.4, 90.0, .8), ("parche_2", -1.6, 26.2, 2.0, 1.0), ("alcantarilla", 1.3, 21.8, 6.0, 1.0), ("alcantarilla", -1.2, -3.2 + 5.4, 20.0, .9),
-               ("grieta", .4, 19.6, 14.0, .8), ("grieta", -1.0, 8.4, -24.0, .7), ("grieta", 1.0, 28.6, 70.0, .7), ("grieta", -.2, 3.0, 18.0, .55), ("aceite_1", -4.6, 12.2, 30.0, 1.0), ("aceite_3", -4.8, 9.2, 120.0, .9), ("aceite_2", 4.9, 10.0, 0.0, 1.1), ("aceite_3", 4.7, 14.4, 45.0, 1.0), ("aceite_1", 4.8, 6.2, 200.0, 1.0),
-               ("aceite_2", -4.4, 24.0, 200.0, 1.1), ("aceite_1", -4.4, 19.0 + 3.2, 250.0, 1.0), ("aceite_3", 4.6, 23.6, 0.0, 1.0), ("aceite_2", -2.6, 5.0, 80.0, .8), ("cemento", 2.4, 20.0, 30.0, 1.0), ("cemento", -2.3, 6.3, 200.0, .8), ("agua", 2.5, 9.6, 176.0, .9), ("agua", 2.62, 11.2, 182.0, .8), ("agua", -2.55, 13.2, 4.0, .85), ("agua", -2.5, 21.4, -3.0, .9), ("agua", 3.3, 1.4, 160.0, .7),
-               ("aceite_3", 4.8, -8.6, 10.0, 1.1), ("aceite_1", 5.0, -13.4, 100.0, 1.1), ("parche", -1.0, -11.4, 86.0, 1.0), ("grieta", .6, -8.6, 60.0, .8), ("alcantarilla", 1.5, -7.2, 0.0, 1.0), ("parche_2", .8, -15.6, 4.0, 1.0), ("parche", 1.4, 44.0, 0.0, 1.1), ("parche_2", -1.6, 48.6, 90.0, 1.0)):
+    for i, d in enumerate(np.arange(18.6, 62, 6.0)):                             # the line of the middle, rubbed out where people park and play
+        suelo("raya" if i % 2 else "raya_b", .05, d + (1.6 if 38 < d < 41.7 else 0), 90.0, 1.0, col=(.8, .8, .8))
+    for d in (-9.6, -15.6):
+        suelo("raya", .05, d, 90.0, 1.0, col=(.75, .75, .75))
+    for it in (("zanja", 0.0, 23.6, 1.5, 1.0), ("zanja", -.4, -4.0 + 1.4, -2.0, .9), ("parche", 1.3, 15.2, 4.0, 1.0), ("parche", -1.1, 30.4, -6.0, .9), ("parche_2", 1.6, 5.4, 90.0, .8), ("parche_2", -1.6, 26.2, 2.0, 1.0), ("alcantarilla", 1.3, 21.8, 6.0, 1.0), ("alcantarilla", -1.2, -3.2 + 5.4, 20.0, .9),
+               ("grieta", .4, 19.6, 14.0, .8), ("grieta", -1.0, 8.4, -24.0, .7), ("grieta", 1.0, 28.6, 70.0, .7), ("grieta", -.2, 3.0, 18.0, .55), ("aceite_1", -4.6, 12.2, 30.0, 1.0), ("aceite_3", -4.8, 9.2, 120.0, .9), ("aceite_2", 4.9, 10.0, 0.0, 1.1), ("aceite_3", 4.7, 14.4, 45.0, 1.0), ("aceite_1", 4.8, 5.6, 200.0, 1.0),
+               ("aceite_2", -4.4, 24.0, 200.0, 1.1), ("aceite_1", -4.4, 19.0 + 3.2, 250.0, 1.0), ("aceite_3", 4.6, 23.6, 0.0, 1.0), ("aceite_2", -2.6, 5.0, 80.0, .8), ("cemento", 2.4, 20.0, 30.0, 1.0),
+               ("aceite_3", 4.8, -8.6, 10.0, 1.1), ("aceite_1", 5.0, -13.4, 100.0, 1.1), ("parche", -1.0, -11.4, 86.0, 1.0), ("grieta", .6, -8.6, 60.0, .8), ("alcantarilla", 1.5, -7.2, 0.0, 1.0), ("parche_2", .8, -15.6, 4.0, 1.0), ("parche", 1.4, 44.0, 0.0, 1.1), ("parche_2", -1.6, 48.6, 90.0, 1.0),
+               # tyre marks in pairs: somebody left in a hurry
+               ("frenazo", -1.05, 13.2, 84.0, 1.0), ("frenazo", .35, 13.4, 84.0, 1.0), ("frenazo_b", 1.75, 30.6, 97.0, 1.1), ("frenazo_b", .35, 30.8, 97.0, 1.1), ("frenazo_b", -1.5, -12.6, 80.0, 1.0), ("frenazo", -.1, -12.4, 80.0, .9),
+               # rain of the afternoon
+               ("charco_a", 2.05, 10.4, 78.0, 1.0), ("charco_b", -2.35, 13.4, 100.0, 1.0), ("charco_a", -1.75, 21.6, 96.0, 1.05), ("charco_b", 2.3, 25.8, 85.0, 1.1), ("charco_a", 2.45, -10.6, 100.0, .95), ("charco_b", -2.5, -9.6, 60.0, 1.0), ("charco_b", 2.45, 5.35, 95.0, .8), ("charco_a", -5.9, 5.0, 80.0, .8), ("charco_a", .9, 36.0, 60.0, 1.15), ("charco_a", 5.9, 3.6, 92.0, .8),
+               # leaves of the mangoes, rubbish of a Friday, water of the coolers
+               ("hojas", -5.4, 4.6, 20.0, 1.1), ("hojas", -6.1, 8.6, 110.0, 1.0), ("hojas", -3.3, 7.9, 200.0, .8), ("hojas", -6.0, 27.5, 60.0, 1.2), ("hojas", -4.9, 31.6, 160.0, 1.2), ("hojas", -2.0, 33.0, 10.0, 1.2), ("hojas", -5.7, -3.6, 80.0, 1.0), ("hojas", 6.4, 11.2, 0.0, 1.0),
+               ("basura", -3.55, 3.4, 15.0, 1.0), ("basura", 3.55, 4.6, 190.0, 1.0), ("basura", -3.3, 8.8, 100.0, .9), ("basura", 3.2, 9.9, 60.0, .9), ("basura", 3.25, 14.0, 10.0, 1.0), ("basura", -3.2, 1.2, 80.0, .9), ("basura", 3.3, 1.2, 260.0, .9), ("basura", -3.2, 17.6 + .3, 140.0, 1.0), ("basura", -3.5, -7.2, 30.0, 1.0), ("basura", -2.7, -7.9, 220.0, .9), ("basura", 3.1, -6.2, 0.0, 1.0), ("basura", 3.2, 22.6, 20.0, 1.0),
+               ("mojado", 4.25, -4.72, 250.0, .9), ("mojado", -5.35, .95, 80.0, 1.0), ("mojado", -5.55, 1.95, 10.0, .8), ("mojado", 4.8, -9.7, 280.0, .9), ("mojado", -4.2, -5.0, 200.0, .8)):
         suelo(*it)
     ac = [c for c in meta.anchors.get("acera", [])]
     for x, d in ((-8.0, 7.9), (-7.95, 21.0), (-8.0, -1.2)):
@@ -330,7 +356,7 @@ def semaforo(mb, meta):
 def build(mb, meta):
     farol(mb, meta); cables(mb); carrito(mb, meta); bajo_viaducto(mb, meta); semaforo(mb, meta)
     # ---- seats of the spots
-    banco(mb, meta, -3.96, -.75, .95, -1); murete(mb, meta, 3.98, -.45, 2.95)
+    banco(mb, meta, -3.96, -.75, .95, -1); tablon(mb, meta, 3.96, -.20, 2.70)
     # ---- by the cart and between the cars behind the plate
     for x, d, yaw, col in ((-3.35, -8.05, 2.4, VERDE_S), (-3.05, -9.3, 1.75, BLANCO_S), (-5.9, -8.1, -2.6, VERDE_S), (3.0, -5.3, 1.1, VINO_S), (3.35, -9.8, 1.9, BLANCO_S), (4.55, -4.6, 2.75, VERDE_S), (-6.35, 1.3, -1.35, VERDE_S), (-6.15, -.9, -1.7, BLANCO_S)):
         silla(mb, x, d, yaw, col)
@@ -338,6 +364,8 @@ def build(mb, meta):
     gavera(mb, -6.65, 2.25, 0, .15, (.45, .03, .025)); gavera(mb, 5.05, 2.35, 0, .1, (.72, .40, .03)); gavera(mb, 5.06, 2.36, .27, .02, (.45, .03, .025)); gavera(mb, 5.1, 1.75, 0, 1.4, (.72, .40, .03))
     meta.box((-6.2, -6.3, 0), (-5.7, -5.7, .81), "prop", "gaveras"); meta.box((4.45, -5.85, 0), (4.98, -5.25, .54), "prop", "gaveras"); meta.box((4.8, 1.5, 0), (5.35, 2.65, .54), "prop", "gaveras")
     cava(mb, 4.05, -5.75, .35, (.05, .20, .50), abierta=True); cava(mb, -5.6, .9, 1.5, (.80, .80, .76)); cava(mb, 5.0, -10.4, 1.2, (.48, .05, .03)); cava(mb, -5.75, 1.75, 1.35, (.05, .24, .12), g=0, k=.85)
+    for i, (x, d, g, c) in enumerate(((-3.42, 3.15, 0, 1), (-3.15, 8.95, 0, 1), (3.42, 4.9, 0, 1), (3.36, 9.35, 0, 0), (-4.02, .62, .385, 0), (3.99, 1.32, .385, 0), (3.93, 2.42, .385, 0), (-3.34, 1.05, 0, 0), (3.24, .95, 0, 0), (-3.30, 13.05, 0, 0), (3.30, 13.7, 0, 1), (3.18, -6.55, 0, 1), (-3.0, -7.6, 0, 1), (-3.5, 17.4, 0, 0), (4.62, -5.62, .54, 0), (-5.98, -5.9, .81, 0))):
+        vaso(mb, x, d, g, i * 1.7, bool(c), col=((.78, .79, .80), (.62, .05, .035), (.74, .76, .80))[i % 3])
     # ---- left sidewalk
     pipote(mb, meta, -8.25, 3.35, CURB_H, (.24, .26, .27)); bolsa(mb, -8.2, 2.7, CURB_H, .27, 3); bolsa(mb, -7.85, 2.45, CURB_H, .22, 5); bolsa(mb, -8.35, 13.75, CURB_H, .26, 7)
     moto(mb, meta, -7.55, 16.6, CURB_H, math.radians(100), (.42, .03, .02), "moto_a"); moto(mb, meta, -7.65, 18.0 - .5, CURB_H, math.radians(112), (.03, .06, .26), "moto_b"); moto(mb, meta, -6.3, -3.4, 0, math.radians(200), (.035, .035, .04), "moto_c", lm=0)

@@ -27,7 +27,7 @@ matlib.MATS["L_emi"] = dict(base=(1, 1, 1, 1), unlit=True)
 TMP = os.path.join(WORK, "lejos"); os.makedirs(TMP, exist_ok=True)
 B = BD.BACK
 VISTAS = dict(frente=dict(c=B["center"], az=B["az"], el=B["el"], w=3072), atras=dict(c=B["centro_b"], az=B["azb"], el=B["elb"], w=2560), anillo=dict(c=B["center"], az=(-180.0, 180.0), el=B["anillo"], w=3072))
-VERDOSO = (.66, 1.0, .74); FRIO = (.80, .92, 1.0); CALIDO = (1.0, .70, .38); SODIO = (1.0, .58, .22)
+VERDOSO = (.66, 1.0, .74); FRIO = (.80, .92, 1.0); CALIDO = (1.0, .70, .38); SODIO = (1.0, .64, .32)
 LUCES = []
 
 
@@ -78,7 +78,7 @@ def estacionamiento(mb):
                 r = rs.rand()
                 if r < .30:
                     continue
-                c = np.array(VERDOSO if r < .86 else CALIDO); p = P(a, b, h); e = np.array([W[0], W[1], 0]) * .62; g = np.array([U[0], U[1], 0]) * .06; emi(mb, [p - e - g, p + e - g, p + e + g, p - e + g], tuple(c * 2.6), (0, 0, -1)); luz(p - [0, 0, .12], tuple(c), 5.5 if a < 60 else 7.0, .2)
+                c = np.array(VERDOSO if r < .86 else CALIDO); p = P(a, b, h); e = np.array([W[0], W[1], 0]) * .62; g = np.array([U[0], U[1], 0]) * .06; emi(mb, [p - e - g, p + e - g, p + e + g, p - e + g], tuple(c * 2.6), (0, 0, -1)); luz(p - [0, 0, .12], tuple(c), 11.0 if a < 60 else 12.0, .2)
     # parked cars in the two storeys and on the roof
     autos = []
     for h in (.02, 3.35, 6.95):
@@ -106,7 +106,7 @@ FILAS, LAMPS = 8, 8
 
 
 def torre_geo(t):
-    c = VISTAS["frente"]["c"]; r = (t["d"] + c[2]) / math.cos(math.radians(t["az"])); x = c[0] + r * math.sin(math.radians(t["az"])); h = c[1] + r * math.tan(math.radians(t["el"])); n = CAMPO - (x, t["d"]); n /= np.linalg.norm(n); return x, t["d"], h, n
+    c = VISTAS["frente"]["c"]; r = (t["d"] + c[2]) / math.cos(math.radians(t["az"])); x = c[0] + r * math.sin(math.radians(t["az"])); h = c[1] + r * math.tan(math.radians(t["el"])); n = CAMPO - (x, t["d"]); n /= np.linalg.norm(n); ve = np.array([c[0] - x, -c[2] - t["d"]]); ve /= np.linalg.norm(ve); g = math.atan2(ve[0] * n[1] - ve[1] * n[0], ve @ n); g = max(-.42, min(.42, g * .4)); n = np.array([ve[0] * math.cos(g) - ve[1] * math.sin(g), ve[0] * math.sin(g) + ve[1] * math.cos(g)]); return x, t["d"], h, n
 
 
 def torres(mb):
@@ -122,7 +122,7 @@ def torres(mb):
             K.beam(mb, esq(0, i), esq(hb, i), .22, .22)
             for a, b in zip(zs[:-1], zs[1:]):
                 mb.bar(esq(a, i), esq(b, (i + 1) % 4), .10, .10); mb.bar(esq(a, (i + 1) % 4), esq(b, i), .10, .10); mb.bar(esq(b, i), esq(b, (i + 1) % 4), .10, .10)
-        w, H = 7.6, 8.8; up = np.array([0, 0, 1.0]); o = np.array([x, d, h]); inc = math.radians(16); nn = N * math.cos(inc) - up * math.sin(inc); uu = up * math.cos(inc) + N * math.sin(inc)
+        w, H = 7.6, 8.8; up = np.array([0, 0, 1.0]); o = np.array([x, d, h]); inc = math.radians(3); nn = N * math.cos(inc) - up * math.sin(inc); uu = up * math.cos(inc) + N * math.sin(inc)
         for j in range(FILAS + 1):
             z = -H / 2 + H * j / FILAS; K.beam(mb, o - s * w / 2 + uu * z, o + s * w / 2 + uu * z, .10, .10)
         for i in range(5):
@@ -145,7 +145,7 @@ def torres(mb):
 # ------------------------------------------------------------------ blocks of flats
 def edificio(mb, rs, x, d, w, f, h, giro, ojo, tono=.10, vivo=.24, k=1.0, piso=2.95, techo=True):
     """A block of flats: slab bands, balconies and windows, some of them lit.  Only the faces that look at `ojo` carry windows."""
-    ca, sa = math.cos(giro), math.sin(giro); ex, ey = np.array([ca, sa, 0]), np.array([-sa, ca, 0]); o = np.array([x, d, 0.0]); base = np.array([1.0, .95, .88]) * tono * rs.uniform(.7, 1.2); mb.set(node="ciudad", mat="metal_pintado", nolm=True)
+    ca, sa = math.cos(giro), math.sin(giro); ex, ey = np.array([ca, sa, 0]), np.array([-sa, ca, 0]); o = np.array([x, d, 0.0]); base = np.array([(1.0, .95, .88), (1.0, .88, .74), (.88, .92, 1.0)][rs.randint(3)]) * tono * rs.uniform(.65, 1.25); mb.set(node="ciudad", mat="metal_pintado", nolm=True)
     K.obox(mb, o - ex * w / 2 - ey * f / 2, ex, ey, (0, 0, 1), (w, f, h), col=tuple(base)); n = int(h / piso)
     if techo:
         K.obox(mb, o - ex * w * .18 - ey * f * .2 + [0, 0, h], ex, ey, (0, 0, 1), (w * .36, f * .4, 3.2), col=tuple(base * .9))
@@ -154,13 +154,15 @@ def edificio(mb, rs, x, d, w, f, h, giro, ojo, tono=.10, vivo=.24, k=1.0, piso=2
         s = 1 if v @ g > 0 else -1; g = g * s; m = max(2, int(round(L / 3.1))); q = L / m; estilo = rs.randint(3)
         for i in range(n):
             z = i * piso + .95
+            if estilo != 1:                                                     # edge of the slab
+                K.fquad(mb, *[o + g * (D / 2 + .02) + e * a_ + [0, 0, z - .95 + b_] for a_, b_ in ((-L / 2, -.18), (L / 2, -.18), (L / 2, .14), (-L / 2, .14))], g, col=tuple(base * 1.5))
             if estilo == 1 and D > 1:                                          # balconies in strips
                 K.obox(mb, o + g * D / 2 - e * L / 2 * .96 + [0, 0, z - 1.05], e, g, (0, 0, 1), (L * .96, .9, 1.0), col=tuple(base * 1.25), faces="xXyYzZ")
             for j in range(m):
-                ww = q * rs.uniform(.50, .62); c = o + g * (D / 2 + .03) + e * (-L / 2 + q * (j + .5)); r = rs.rand()
+                ww = q * rs.uniform(.50, .62); c = o + g * (D / 2 + .03) + e * (-L / 2 + q * (j + .5)); r = rs.rand() * (.40 if (i * 7 + j // 2 * 3 + int(x)) % 5 == 0 else 1.5)
                 P = [c - e * ww / 2 + [0, 0, z], c + e * ww / 2 + [0, 0, z], c + e * ww / 2 + [0, 0, z + 1.35], c - e * ww / 2 + [0, 0, z + 1.35]]
                 if r < vivo:
-                    t = rs.rand(); col = np.array(CALIDO if t < .58 else (.86, .95, 1.0) if t < .88 else (.35, .5, 1.0) if t < .95 else (1.0, .45, .30)) * rs.choice([.35, .7, 1.0, 1.7], p=[.35, .35, .2, .1]) * k
+                    t = rs.rand(); col = np.array(CALIDO if t < .58 else (.86, .95, 1.0) if t < .88 else (.35, .5, 1.0) if t < .95 else (1.0, .45, .30)) * rs.choice([.14, .30, .55, 1.0, 1.8], p=[.30, .32, .20, .12, .06]) * k
                     mb.set(mat="L_emi"); K.fquad(mb, *P, g, col=tuple(col)); mb.set(mat="metal_pintado")
                     if rs.rand() < .4:                                          # half drawn curtain
                         P2 = [p + g * .02 for p in P]; u = rs.uniform(.3, .7); mid = lambda a, b: a + (b - a) * u; K.fquad(mb, P2[0], mid(P2[0], P2[1]), mid(P2[3], P2[2]), P2[3], g, col=(.12, .10, .08))
@@ -179,7 +181,9 @@ def ciudad_atras(mb):
     rs = np.random.RandomState(47); ojo = (.7, 16.6)
     for az, dist, w, h in ((-37, 330, 24, 40), (-32.5, 390, 26, 58), (-28.6, 350, 22, 44), (-25, 460, 28, 66), (-21.5, 400, 20, 50), (-18.4, 480, 30, 74), (-14.8, 420, 24, 46), (-11.6, 520, 26, 78), (-8.6, 440, 22, 52), (-5.6, 560, 30, 70), (-2.8, 470, 20, 44), (0.2, 540, 26, 82), (3.4, 450, 24, 54),
                            (6.4, 580, 30, 76), (9.6, 470, 22, 60), (12.6, 520, 26, 48), (15.6, 430, 24, 66), (19.2, 500, 28, 56), (22.6, 420, 22, 48), (26.4, 480, 30, 72), (30.2, 390, 24, 50), (34.6, 440, 26, 64), (-13.0, 700, 34, 104), (-1.2, 760, 36, 116), (10.8, 720, 34, 98), (21.0, 700, 32, 90), (-23.4, 720, 34, 96)):
-        a = math.radians(180 - az); edificio(mb, rs, .7 + dist * math.sin(a), 16.6 + dist * math.cos(a), w, w * .62, h, rs.uniform(-.45, .45), ojo, tono=.055, vivo=.21, k=.75)
+        a = math.radians(180 - az); edificio(mb, rs, .7 + dist * math.sin(a), 16.6 + dist * math.cos(a), w, w * .62, h, rs.uniform(-.45, .45), ojo, tono=.42, vivo=.17, k=.85)
+    for az in np.arange(-36, 37, 6.0):                                          # what the avenues send up the walls
+        a = math.radians(180 - az); r = 250.0; luz((.7 + r * math.sin(a), 16.6 + r * math.cos(a), 9.0), (1.0, .72, .44), 2300.0, 3.0)
     # lattice antenna, red and white, with its beacons
     x, d, H = 33.0, -118.0, 46.0; mb.set(node="ciudad", mat="metal_pintado", nolm=True); esq = lambda z, i: np.array([x, d, z]) + np.array([(1, 1, -1, -1)[i], (1, -1, -1, 1)[i], 0]) * (1.7 - 1.25 * z / H)
     zs = np.linspace(0, H, 24)
@@ -241,7 +245,7 @@ def escena(cual):
         # a couple of cars that wait at the light
         for x, d, g in ((3.2, -79.0, 0.0), (6.6, -82.0, 0.0), (4.0, -86.0, 0.0)):
             for s in (-.58, .58):
-                p = np.array([x + s, d, .68]); emi(mb, [p + [-.10, 0, -.08], p + [.10, 0, -.08], p + [.10, 0, .08], p + [-.10, 0, .08]], (14, 11.6, 8.2), (0, 1, 0)); luz(p + [0, .3, 0], (1.0, .86, .62), 60.0, .06, hacia=p + [0, 10, -.7], cono=60)
+                p = np.array([x + s, d, .68]); emi(mb, [p + [-.10, 0, -.08], p + [.10, 0, -.08], p + [.10, 0, .08], p + [-.10, 0, .08]], (14, 11.6, 8.2), (0, 1, 0)); luz(p + [0, .3, 0], (1.0, .86, .62), 34.0, .06, hacia=p + [0, 10, -.7], cono=60)
     if cual == "anillo":                                                         # sides: hills with houses, trees
         rs = np.random.RandomState(12)
         for az in list(np.arange(-140, -34, 5.5)) + list(np.arange(36, 138, 5.5)):
@@ -283,10 +287,17 @@ def pinta(cual, k=1.0, s=64):
     # second pass: what the air between lets through, exp(-distance / 260 m)
     m = bpy.data.materials.new("aire"); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); out = nt.nodes.new("ShaderNodeOutputMaterial"); lp = nt.nodes.new("ShaderNodeLightPath"); e = nt.nodes.new("ShaderNodeEmission"); a = nt.nodes.new("ShaderNodeMath"); a.operation = "MULTIPLY"; a.inputs[1].default_value = -1 / 260.0
     b = nt.nodes.new("ShaderNodeMath"); b.operation = "EXPONENT"; nt.links.new(lp.outputs["Ray Length"], a.inputs[0]); nt.links.new(a.outputs[0], b.inputs[0]); nt.links.new(b.outputs[0], e.inputs["Strength"]); nt.links.new(e.outputs[0], out.inputs["Surface"])
-    for key, ob in obs.items():
-        if key[1] in ("follaje",):
-            ob.hide_render = True                                               # leaves: transmittance of the crown comes from the mean below
-    bpy.context.view_layer.material_override = m; sc.cycles.samples = 12; sc.cycles.use_denoising = False; g = os.path.join(TMP, cual + "_aire.exr"); bl.render(sc, cam, g, fmt="OPEN_EXR"); print("   aire", round(time.time() - t0, 1), "s", flush=True)
+    mf = bpy.data.materials.new("aire_hoja"); mf.use_nodes = True; nf = mf.node_tree; src = next((ob for key, ob in obs.items() if key[1] == "follaje"), None)
+    if src is not None:                                                         # leaves: the same card cut out by its picture
+        im = next(n.image for n in src.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE" and n.image and "base" in n.image.name); nf.nodes.clear(); o2 = nf.nodes.new("ShaderNodeOutputMaterial"); lp2 = nf.nodes.new("ShaderNodeLightPath"); a2 = nf.nodes.new("ShaderNodeMath"); a2.operation = "MULTIPLY"; a2.inputs[1].default_value = -1 / 260.0; b2 = nf.nodes.new("ShaderNodeMath"); b2.operation = "EXPONENT"; e2 = nf.nodes.new("ShaderNodeEmission")
+        nf.links.new(lp2.outputs["Ray Length"], a2.inputs[0]); nf.links.new(a2.outputs[0], b2.inputs[0]); nf.links.new(b2.outputs[0], e2.inputs["Strength"]); ti = nf.nodes.new("ShaderNodeTexImage"); ti.image = im; gt = nf.nodes.new("ShaderNodeMath"); gt.operation = "GREATER_THAN"; gt.inputs[1].default_value = .4; nf.links.new(ti.outputs["Alpha"], gt.inputs[0]); tr = nf.nodes.new("ShaderNodeBsdfTransparent"); mx = nf.nodes.new("ShaderNodeMixShader"); nf.links.new(gt.outputs[0], mx.inputs[0]); nf.links.new(tr.outputs[0], mx.inputs[1]); nf.links.new(e2.outputs[0], mx.inputs[2]); nf.links.new(mx.outputs[0], o2.inputs["Surface"])
+    hecho = set()
+    for ob in list(sc.objects):
+        if ob.type == "MESH" and ob.data.name not in hecho:
+            hecho.add(ob.data.name); hoja = any(mm and mm.name.startswith("follaje") for mm in ob.data.materials)
+            for i in range(len(ob.data.materials)):
+                ob.data.materials[i] = mf if hoja else m
+    sc.cycles.samples = 12; sc.cycles.use_denoising = False; g = os.path.join(TMP, cual + "_aire.exr"); bl.render(sc, cam, g, fmt="OPEN_EXR"); print("   aire", round(time.time() - t0, 1), "s", flush=True)
 
 
 def ruido1(x, seed, oct_=6, f0=1.0):
@@ -325,7 +336,7 @@ def compone(cual):
         for t in TORRES:                                                        # beams that go down to the field
             a0, e0 = t["az"], t["el"]; q = np.array([-2.2 - a0, 1.6 - e0]); q /= np.linalg.norm(q); s_ = (A - a0) * q[0] + (E - e0) * q[1]; p_ = -(A - a0) * q[1] + (E - e0) * q[0]; b = np.exp(-(p_ / (.55 + .30 * np.maximum(s_, 0))) ** 2) * ss(-.3, .8, s_) * np.exp(-np.maximum(s_, 0) / 3.4); hz = np.hypot(A - a0, E - e0); gl = gl + (b * .040 + .10 * np.exp(-(hz / .85) ** 2) + .045 * np.exp(-hz / 1.5))[..., None] * np.array([.70, .86, 1.0])
     else:
-        gl = (np.exp(-(((A - 178) / 40.0) ** 2 + ((E - 1.5) / 4.0) ** 2)) * .030)[..., None] * np.array([1.0, .72, .50])
+        gl = (np.exp(-(((A - 178) / 40.0) ** 2 + ((E - 1.5) / 4.0) ** 2)) * .075)[..., None] * np.array([1.0, .74, .54])
     T1 = np.where(At > .02, T / np.maximum(At, .02), .68); T1 = np.clip(T1, .02, 1); cerca = 1 - T1 ** .75                       # share of the glow in front of the object
     F = C * T1 ** .35 + gl * cerca * al; out = L * (1 - al) + gl * (1 - al) + F
     # ---- the top melts into the dome, the picture is kept in 8 bits with a little grain against banding

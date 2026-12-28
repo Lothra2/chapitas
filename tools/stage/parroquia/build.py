@@ -60,12 +60,12 @@ def suelo(mb, fx0, fx1, d0, d1, nx, nd, h, col, chart="new"):
 
 def calle(mb, meta):
     def tinte(x, d):
-        n = .55 * vnoise(x + 9, d + 80, 3.3, 5) + .45 * vnoise(x + 9, d + 80, 1.1, 6); v = .80 + .42 * n
-        huella = np.exp(-((np.abs(x) - .85) / .45) ** 2); v = v * (1 + .10 * huella)                                  # polished by the wheels
-        borde = ss(3.4, 6.8, np.abs(x)); v = v * (1 - .22 * borde * (.4 + .6 * vnoise(x, d + 60, 2.2, 8)))             # drips of the parked cars
+        n = .55 * vnoise(x + 9, d + 80, 3.3, 5) + .45 * vnoise(x + 9, d + 80, 1.1, 6); v = .58 + .40 * n
+        huella = np.exp(-((np.abs(x) - .85) / .45) ** 2); v = v * (1 + .16 * huella)                                  # polished by the wheels
+        borde = ss(3.4, 6.8, np.abs(x)); v = v * (1 - .34 * borde * (.4 + .6 * vnoise(x, d + 60, 2.2, 8)))             # drips of the parked cars
         c = np.stack([v * (1.0 + .05 * n), v, v * (1.0 - .04 * n)], -1)
         polvo = (ss(6.2, 7.0, -x) * .5 + ss(6.6, 8.2, x) * .6)[..., None]
-        return c * (1 - polvo) + np.array([1.75, 1.50, 1.18]) * v[..., None] * polvo
+        return c * (1 - polvo) + np.array([1.60, 1.40, 1.14]) * v[..., None] * polvo
     meta.anchors["road"] = []
     mb.set(node="calle")
     for a, b, nx, cel in ((-64, -20, 9, 3.0), (-20, S0, 13, 1.7), (S0, S1, 18, 1.0), (S1, 40, 14, 1.6), (40, 66, 10, 2.6), (66, 100, 8, 4.2)):
@@ -83,7 +83,7 @@ def calle(mb, meta):
         P[0, :, 0] = xl(ds); P[1, :, 0] = xl(ds); P[2, :, 0] = xl(ds) - .03; P[0, :, 2] = 0; P[1, :, 2] = CURB_H - .03; P[2, :, 2] = CURB_H
         am = (np.floor(ds / 6.0) % 2)[None, :, None]                               # old yellow paint on the kerb, worn
         K.patch(mb, P, hint=(1, 0, 0), col=np.tile(np.array([1.35, 1.12, .46]) * .82 * am + np.array([.95, .93, .88]) * (1 - am), (3, 1, 1)))
-    meta.box((MURO, -40.0, 0.0), (-7.05, 64.0, CURB_H), "ground", "acera")
+    # (no collider for the sidewalk: it is far behind the line where a cap is lost, and a raised "ground" box would keep the play alive)
     # ---- right: kerb and the ground under the viaduct
     def tierra(x, d):
         v = .85 + .5 * vnoise(x + 3, d + 90, 2.9, 21); return np.stack([v * 1.08, v, v * .92], -1)
@@ -110,6 +110,17 @@ def pared(mb, eje, c, a0, a1, h0, h1, mira, mat, col, dens=.6, chart="new", st0=
     M(mb, mat, lm=l if lm is None else lm, dens=dens, col=col)
     w, hh = a1 - a0, h1 - h0; st = np.array([[0, 0], [w, 0], [w, hh], [0, hh]], float) + st0; uv = np.array([[a0, h0], [a1, h0], [a1, h1], [a0, h1]], float) * mb.uvs
     return K.fquad(mb, *q, n, st=st, uv=uv, chart=chart, **kw)
+
+
+def pared_sucia(mb, x, a0, a1, h0, h1, mat, col, dens, chart, lm, st0=(0, 0), chorros=(), seed=0, na=None):
+    """Side wall in the plane x with rain stains: darker foot, runs under every sill in `chorros` (d0, d1, h), damp patches."""
+    na = na or max(2, int((a1 - a0) / .32)); nh = max(2, int((h1 - h0) / .34)); D, H = np.meshgrid(np.linspace(a0, a1, na + 1), np.linspace(h0, h1, nh + 1)); P = np.stack([np.full(D.shape, x), D, H], -1)
+    v = .80 + .34 * vnoise(D + seed, H + 11, 1.5, 51) + .16 * (vnoise(D + seed, H * .35 + 5, .55, 53) - .5); v = v * (1 - .42 * ss(1.1, .0, H - .1) * (.45 + .55 * vnoise(D, H, .7, 57)))
+    for d0, d1, h in chorros:
+        for q in np.linspace(d0, d1, 3):
+            v = v * (1 - .38 * np.exp(-((D - q) / .13) ** 2) * ss(h + .05, h - .15, H) * ss(h - 1.7 - .5 * ((q * 7) % 1), h - .2, H))
+    v = v * (1 - .30 * ss(h1 - .55, h1, H) * vnoise(D + 3, H * 0, .8, 59)); c = np.array(col)[None, None] * v[..., None] * (1 + np.array([.05, 0, -.06]) * (1 - v)[..., None])
+    M(mb, mat, lm=lm, dens=dens, col=col); st = np.stack([D - a0 + st0[0], H - h0 + st0[1]], -1); K.patch(mb, P, uv=np.stack([D, H], -1) * mb.uvs, st=st, hint=(1, 0, 0), chart=chart, col=c)
 
 
 def reja_ventana(mb, x, dc, hc, w, h, mira=1, col=BLANCO, n=6, luz=None, lm=None):
@@ -205,7 +216,8 @@ def caseta(mb, meta):
     mb.set(node="caseta"); x = MURO; xo = -19.5; d0, dm, d1 = 14.0, 21.0, 28.0; H = 5.75
     for a, b, mat, col in ((d0, dm, "friso", (.47, .46, .43)), (dm, d1, "ladrillo", LADRILLO_N)):
         l = lm_at(a, b); M(mb, mat, lm=l, dens=.55); ch = mb.new_chart()
-        pared(mb, "x", x, a, b, 0, 2.86, 1, mat, col, dens=.55, chart=ch, lm=l); pared(mb, "x", x, a, b, 2.86, 3.10, 1, "friso", (.50, .49, .46), dens=.55, chart=ch, st0=(0, 2.86), lm=l); pared(mb, "x", x, a, b, 3.10, H, 1, mat, tuple(np.array(col) * .97), dens=.55, chart=ch, st0=(0, 3.1), lm=l)
+        ab, ar = (((15.35, 16.65, 1.02), (18.3, 19.4, 2.35)), ((15.3, 16.7, 3.72), (18.45, 19.55, 3.72), (17.35, 18.15, 3.5))) if a == d0 else (((22.55, 23.85, 1.02), (25.35, 26.45, 1.02)), ((23.7, 25.1, 3.72),))
+        pared_sucia(mb, x, a, b, 0, 2.86, mat, col, .55, ch, l, chorros=ab, seed=a); pared(mb, "x", x, a, b, 2.86, 3.10, 1, "friso", (.42, .41, .38), dens=.55, chart=ch, st0=(0, 2.86), lm=l); pared_sucia(mb, x, a, b, 3.10, H, mat, tuple(np.array(col) * .97), .55, ch, l, st0=(0, 3.1), chorros=ar, seed=a + 3)
     pared(mb, "d", d0, xo, x, 0, H, -1, "friso", (.45, .44, .41), dens=.42, lm=0)
     M(mb, "friso", lm=1, dens=.25, col=(.52, .51, .47)); K.slab(mb, (xo - .1, d0 - .35, H), (x + .38, d1 + .3, H + .16))                                  # flat roof slab
     M(mb, "friso", lm=0, dens=.5, col=(.50, .49, .46)); K.slab(mb, (x - .02, dm - .14, 0), (x + .05, dm + .14, H)); K.slab(mb, (x - .02, d0, 0), (x + .04, d0 + .24, H))
@@ -357,27 +369,43 @@ def coloca(cd):
     s = cd["lado"]; a = math.radians(cd.get("giro", ANG)); return K.trans(cd["x"], cd["d"], 0) @ K.rot_z(-s * a if cd.get("frente", 1) > 0 else -s * (math.pi - a))
 
 
-CAJA = dict(chispa=(1.66, 1.40), centella=(1.68, 1.38), lanchon=(1.84, 1.36), cabra=(1.62, 1.72), burra=(1.68, 1.42))
+CAJA = dict(chispa=(1.66, 1.40), centella=(1.68, 1.38), lanchon=(1.84, 1.36), cabra=(1.62, 1.78), burra=(1.68, 1.58))
+CABINA = dict(chispa=(.25, 2.45), centella=(.90, 2.75), lanchon=(1.35, 3.40), cabra=(.08, 2.35), burra=(1.87, 3.20))      # y of the cabin, half way up the glass
+CAPO = dict(chispa=.95, centella=.95, lanchon=.94, cabra=1.04, burra=.98)
+CUEVA = dict(chispa=(.50, .36), centella=(.43, .31), lanchon=(.43, .31), cabra=(.66, .27))                               # open boot: height of its floor, y of the speakers
+BOCA = dict(chispa=(-.10, .95), centella=(-.10, .92), lanchon=(-.10, .92), cabra=(-.12, 1.08), burra=(.12, 1.32))         # middle of the prize: y, height
+
+
+def choques(meta, cd, F, m, tag):
+    """What a cap finds: the body up to the bonnet, the cabin, and in an open boot the hole down to its floor."""
+    W, H = CAJA[cd["modelo"]]; L = m["L"]; hb = CAPO[cd["modelo"]]; c0, c1 = CABINA[cd["modelo"]]; rot = round(math.atan2(-F[0, 1], F[1, 1]), 4)
+
+    def caja(n, y0, y1, w, h0, h1, tag=tag):
+        c = (F @ np.array([0, (y0 + y1) / 2, 0, 1.0]))[:3]; meta.colliders.append(dict(type="box", center=[round(c[0], 3), round((h0 + h1) / 2, 3), round(-c[1], 3)], size=[round(w, 3), round(h1 - h0, 3), round(y1 - y0, 3)], rotY=rot, tag=tag, name="carro_%s%s" % (cd["id"], n)))
+    y = 0.0
+    if cd.get("abierta") and cd["modelo"] in CUEVA:
+        h, y = CUEVA[cd["modelo"]]; caja("_piso", 0, y, W, 0, h, "prop"); c0 = max(c0, y + .25)      # (the bumper does not set the alarm off)
+    caja("", y, L, W, 0, hb); caja("_techo", c0, c1, W - .22, hb, H)
+    if cd.get("abierta") and cd["modelo"] == "burra":
+        caja("_pared", .40, 1.02, 1.60, hb, 2.06)
 
 
 def carros(mb, meta, detalle=None):
     import flota, coche as CO
     n = 0; meta.carros = []
-    for cd in COCHES:
-        F = coloca(cd); m = CO.modelo(cd["modelo"]).m
+    for i_, cd in enumerate(COCHES):
+        cd = dict(cd, placa=i_); F = coloca(cd); m = CO.modelo(cd["modelo"]).m
         mb.set(node="escena", lm=lm_at(cd["d"], cd["d"] + 2.5), dens=.85 if cd["det"] == "cerca" else .55 if cd["det"] == "medio" else .3, nolm=False)
         with K.xf(mb, F):
             r = flota.coche(mb, dict(cd, cara=-cd["lado"] * cd.get("frente", 1)), detalle or cd["det"])
         pw = lambda p: (F @ np.array([p[0], p[1], p[2], 1.0]))[:3]
         for k, l in enumerate(r["luces"]):
             p = pw(l["p"]); meta.lights.append(dict(name="%s_%d" % (cd["id"], k), type="point", p=[p[0], p[2], -p[1]], color=flota.LUZ[l["c"]], intensity=LUZ_CARRO * l["k"], radius=.05, baked=True))
-        W, H = CAJA[cd["modelo"]]; L = m["L"]; c = pw((0, L / 2, 0)); f = F[:3, 1]
-        lejos = cd["d"] > 21 or cd["d"] < -9
-        meta.colliders.append(dict(type="box", center=[round(c[0], 3), round(H / 2, 3), round(-c[1], 3)], size=[W, H, L], rotY=round(math.atan2(-f[0], f[1]), 4), tag="prop" if lejos else "car", name="carro_" + cd["id"]))
+        W, H = CAJA[cd["modelo"]]; L = m["L"]; lejos = cd["d"] > 21 or cd["d"] < -9; choques(meta, cd, F, m, "prop" if lejos else "car")
         if cd.get("abierta") and r.get("boca") is not None:
             b = pw(r["boca"]); meta.bocas = getattr(meta, "bocas", {}); meta.bocas[cd["id"]] = b
             if cd["d"] > 0:
-                n += 1; g = -f; q = pw((0, -.22, .92)); meta.mark("maleta_%d" % n, (q[0], q[1], q[2]), premio="doble", r=PREMIO_R, carro=cd["id"])
+                n += 1; y, h = BOCA[cd["modelo"]]; q = pw((0, y, h)); meta.mark("maleta_%d" % n, (q[0], q[1], q[2]), premio="doble", r=PREMIO_R, carro=cd["id"])
         meta.carros.append(dict(id=cd["id"], F=F, L=L, W=W, H=H, falda=r.get("falda"), luz=cd.get("luz")))
 
 
@@ -406,6 +434,16 @@ def finish_meta(mb, meta):
             kw["asiento"] = "propio"
         meta.mark("spot_%d" % i, (x, d, h), **kw)
     meta.bounds = dict(min=[-34.0, -1.0, -100.0], max=[34.0, 26.0, 76.0])
+    b = meta.bocas["R0"]; meta.mark("radio", (b[0], b[1], b[2]))                # the loudest one: the tower of the blue car
+    meta.terreno = cfg.TERRENO; meta.probe_grid = dict(cfg.SONDAS)
+    # caps on the floor [x, z, spread] and weeds [x, floor, from z, to z, weight]
+    meta.menudo = dict(chapas=[[-2.86, .2, .8], [2.86, -1.2, .9], [-2.80, -5.3, .7], [2.82, -6.6, .8], [.9, 2.2, .7], [-2.75, -13.8, 1.0], [2.80, -15.2, 1.1], [2.70, 5.4, .8], [-2.70, 7.2, .8], [-.7, -3.4, 1.4], [2.84, -10.8, .8]],
+                       monte=[[MURO + .07, CURB_H, -28.0, -62.0, 1.6], [MURO + .07, CURB_H, 3.0, -4.5, .8], [-7.02, 0.0, 4.0, -40.0, 1.6], [MURO + .07, CURB_H, -14.4, -27.6, .8], [8.32, .02, 6.0, -40.0, 1.4]])
+    # lights that move: the near lane of the viaduct comes towards the batter (and runs away from the pitcher), the motorway behind the columns, the avenue behind the plate
+    borde = lambda a, b, n, o=.8: [[round(float(via_x(d)) + o, 2), VIA_ALTO, round(-float(d), 2)] for d in np.linspace(a, b, n)]
+    meta.noche = dict(rutas=[dict(puntos=borde(94, 34, 13), n=2, vel=14.0, tam=.30, brillo=5.0), dict(puntos=borde(-12, -70, 13), n=2, vel=14.0, van=True, tam=.26, brillo=3.2),
+                             dict(puntos=[[19.5, 0, -95.0], [24.0, 0, -80.0], [30.0, 0, -62.0], [38.0, 0, -40.0]], n=3, vel=16.0, tam=.28, brillo=4.0), dict(puntos=[[42.0, 0, -42.0], [33.5, 0, -64.0], [27.0, 0, -82.0], [22.8, 0, -95.0]], n=2, vel=15.0, van=True, tam=.24, brillo=2.6),
+                             dict(puntos=[[-46.0, 0, 73.0], [-10.0, 0, 77.0], [30.0, 0, 74.0], [46.0, 0, 68.0]], n=3, vel=8.0, tam=.26, brillo=3.0), dict(puntos=[[48.0, 0, 71.0], [28.0, 0, 77.0], [-8.0, 0, 79.0], [-46.0, 0, 76.0]], n=3, vel=8.0, van=True, tam=.22, brillo=2.2)])
 
 
 FIJOS = ("calle", "iglesia", "porton", "caseta", "muro", "viaducto", "mobiliario", "arboles", "letreros", "cosas")
