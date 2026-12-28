@@ -538,6 +538,7 @@ export class Game {
       this.ui.lugares(
         sitios,
         this.settings.lugar,
+        this.settings.conoce,
         (id) => {
           this.settings.lugar = id;
           reglas();
@@ -595,9 +596,15 @@ export class Game {
       void this.muda(lugar).then(() => this.start(mode, { ...s, lugar: this.world.lugar }, opts));
       return;
     }
+    if (!this.settings.conoce.includes(lugar)) {
+      this.settings.conoce.push(lugar);
+      saveSettings(this.settings);
+    }
+    const premios = Object.keys(LUGARES[lugar].premios).map((k) => 'premio_' + k).filter((k) => this.audio.has(k));
+    const suyos = lugar === 'parroquia' ? ['en_la_maleta', 'corneta', 'mi_carro'] : lugar === 'honor' ? ['golazo', 'prendieron'] : ['mi_carro'];
     this.audio.preload(
-      ['swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga', 'barrido', 'vidrio', 'papelillo', 'corneta', 'cine_reves'],
-      ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo', 'champedro', 'guille', 'si_lloras', 'gasbarri'],
+      [...premios, 'swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga', 'barrido', 'vidrio', 'papelillo', 'corneta', 'cine_reves'],
+      ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo', 'champedro', 'guille', 'si_lloras', 'gasbarri', ...suyos],
       ['sting_playball', 'sting_hit', 'sting_out', 'sting_ponche', 'sting_jonron'],
     );
     this.mode = mode;

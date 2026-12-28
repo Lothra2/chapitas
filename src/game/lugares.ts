@@ -29,6 +29,8 @@ export interface Lugar {
   /** La copia de la pelicula: contraste, color y cuanto se desenfoca el fondo mientras se juega. */
   imagen?: { contraste?: number; color?: number; fondo?: number };
   rival: Rival;
+  /** Acaba de abrir: lleva su calcomania hasta que se juegue ahi una vez. */
+  nuevo?: boolean;
   /** Ya esta construido. */
   listo: boolean;
 }
@@ -103,6 +105,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
         { name: 'Hielito', char: 'goleo', voice: 'pana2', piel: [1.36, 1.33, 1.28], cabeza: [0.96, 1.025, 0.97], pantalon: 0x9aa1a8 },
       ],
     },
+    nuevo: true,
     listo: false,
   },
   honor: {
@@ -126,6 +129,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
         { name: 'Palomita', char: 'gian', voice: 'pana3', piel: [1.2, 1.17, 1.13], cabeza: [0.955, 1.02, 0.975], pantalon: 0x9b8a6d },
       ],
     },
+    nuevo: true,
     listo: false,
   },
   polar: {

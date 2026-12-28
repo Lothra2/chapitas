@@ -757,9 +757,25 @@ body {
   border-color: var(--rojo);
 }
 .sitio .foto {
+  position: relative;
   /* En el telefono manda el alto: la regla de la casa tiene que verse sin deslizar. */
   height: calc(var(--u) * 37);
   background: #3a2413 center / cover no-repeat;
+}
+.sitio .nuevo {
+  position: absolute;
+  right: calc(var(--u) * 1.8);
+  bottom: calc(var(--u) * 1.8);
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 1.7) calc(var(--u) * 0.7);
+  border-radius: calc(var(--u) * 1.2);
+  background: var(--mango);
+  color: var(--tinta);
+  font-family: 'Caveat Brush', cursive;
+  font-style: normal;
+  font-size: calc(var(--u) * 4.6);
+  line-height: 1;
+  transform: rotate(-7deg);
+  box-shadow: 0 calc(var(--u) * 0.5) 0 rgba(14, 11, 8, 0.55);
 }
 .tableta .sitio .foto {
   height: auto;

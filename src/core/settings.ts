@@ -2,7 +2,7 @@
 
 import type { DifficultyId } from '../sim/ai';
 import type { Innings } from '../sim/rules';
-import { LugarId, lugarValido } from '../game/lugares';
+import { LugarId, esLugar, lugarValido } from '../game/lugares';
 import { EmisoraId, emisoraValida } from '../audio/rocola';
 
 export type Tier = 'bajo' | 'medio' | 'alto' | 'ultra';
@@ -21,6 +21,8 @@ export interface Settings {
   foulPoncha: boolean;
   /** Donde se juega. */
   lugar: LugarId;
+  /** Donde ya se ha jugado. */
+  conoce: LugarId[];
   /** Mostrar por donde va a cruzar la chapa mientras se batea. */
   rastro: boolean;
   /** Las que se pueden agarrar vivas: llevando la mano en camara lenta, o que vayan solos. */
@@ -44,6 +46,7 @@ const DEFAULTS: Settings = {
   innings: 5,
   foulPoncha: false,
   lugar: 'lasminas',
+  conoce: [],
   rastro: true,
   atajar: 'mano',
   atajadas: 0,
@@ -57,6 +60,7 @@ export function loadSettings(): Settings {
     if (raw) {
       const s = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
       s.lugar = lugarValido(s.lugar);
+      s.conoce = Array.isArray(s.conoce) ? s.conoce.filter(esLugar) : [];
       s.emisora = emisoraValida(s.emisora);
       return s;
     }

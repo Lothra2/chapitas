@@ -678,13 +678,13 @@ export class UI {
   }
 
   /** Donde se juega hoy: una foto por lugar, con su gente y su regla de la casa. */
-  lugares(sitios: Lugar[], cur: LugarId, onPick: (id: LugarId) => void, onBack: () => void): void {
+  lugares(sitios: Lugar[], cur: LugarId, conoce: LugarId[], onPick: (id: LugarId) => void, onBack: () => void): void {
     const tarjetas = sitios.map((l) =>
       tap(
         h(
           'div',
           { class: 'sitio' + (l.id === cur ? ' on' : ''), role: 'button', 'aria-label': l.nombre },
-          h('div', { class: 'foto', style: { backgroundImage: `url(${import.meta.env.BASE_URL}assets/stage/${l.id}/foto.webp)` } }),
+          h('div', { class: 'foto', style: { backgroundImage: `url(${import.meta.env.BASE_URL}assets/stage/${l.id}/foto.webp)` } }, l.nuevo && !conoce.includes(l.id) ? h('i', { class: 'nuevo' }, 'Nuevo') : null),
           h('div', { class: 'nombre' }, h('b', null, l.nombre), h('span', null, l.hora)),
           h('p', null, h('strong', { style: { color: l.rival.css } }, l.rival.name), h('br'), l.regla),
         ),
