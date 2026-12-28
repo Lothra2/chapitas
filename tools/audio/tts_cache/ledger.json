@@ -1708,5 +1708,185 @@
     "bytes": 52,
     "cost_usd": 0.00078,
     "ok": true
+  },
+  {
+    "key": "08cfdbe7c994f6e26f33",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting, excited] ¡En la maleta!",
+    "bytes": 35,
+    "cost_usd": 0.000525,
+    "ok": true
+  },
+  {
+    "key": "d971bce81c2c64123da2",
+    "model": "s3-pro",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "take": 1,
+    "text": "[shouting, epic sports announcer] ¡En la maleta!",
+    "bytes": 49,
+    "cost_usd": 0.000735,
+    "ok": true
+  },
+  {
+    "key": "52423080b802d00a0589",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting, alarmed] ¡Epa, mi carro!",
+    "bytes": 36,
+    "cost_usd": 0.00054,
+    "ok": true
+  },
+  {
+    "key": "09073c087fc6bb43bcaa",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting, alarmed] ¡Epa, mi carro!",
+    "bytes": 36,
+    "cost_usd": 0.00054,
+    "ok": true
+  },
+  {
+    "key": "0b15572497d85c6c2ee5",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting, alarmed] ¡Epa, mi carro!",
+    "bytes": 36,
+    "cost_usd": 0.00054,
+    "ok": true
+  },
+  {
+    "key": "939790aee3feb3ca6f5d",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting, mock despair] ¡La corneta, vale, la corneta!",
+    "bytes": 56,
+    "cost_usd": 0.00084,
+    "ok": true
+  },
+  {
+    "key": "f5f6e9e8a2ec8ef66605",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting, mock despair] ¡La corneta, vale, la corneta!",
+    "bytes": 56,
+    "cost_usd": 0.00084,
+    "ok": true
+  },
+  {
+    "key": "68b5f06e4ddbed430ff4",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting, mock despair] ¡La corneta, vale, la corneta!",
+    "bytes": 56,
+    "cost_usd": 0.00084,
+    "ok": true
+  },
+  {
+    "key": "705c9767553642e555da",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Súbele volumen!",
+    "bytes": 50,
+    "cost_usd": 0.00075,
+    "ok": true
+  },
+  {
+    "key": "d225b68f98675e06db79",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Súbele volumen!",
+    "bytes": 50,
+    "cost_usd": 0.00075,
+    "ok": true
+  },
+  {
+    "key": "1358d990a45e44f631cc",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Súbele volumen!",
+    "bytes": 50,
+    "cost_usd": 0.00075,
+    "ok": true
+  },
+  {
+    "key": "1416074539bda5a91e2b",
+    "model": "s3-pro",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "take": 1,
+    "text": "[shouting, epic sports announcer] ¡Golaaazo!",
+    "bytes": 45,
+    "cost_usd": 0.000675,
+    "ok": true
+  },
+  {
+    "key": "dd6da7434cce02d25006",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting, excited] ¡Golaaazo!",
+    "bytes": 31,
+    "cost_usd": 0.000465,
+    "ok": true
+  },
+  {
+    "key": "1714b4ef330c42e50280",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting, excited] ¡Golaaazo!",
+    "bytes": 31,
+    "cost_usd": 0.000465,
+    "ok": true
+  },
+  {
+    "key": "391a11c4e98ab18504eb",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Prendieron las luces!",
+    "bytes": 55,
+    "cost_usd": 0.000825,
+    "ok": true
+  },
+  {
+    "key": "1d69dc521f11ed8267a0",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting to friends, cheerful] ¡Prendieron las luces!",
+    "bytes": 55,
+    "cost_usd": 0.000825,
+    "ok": true
+  },
+  {
+    "key": "7835e7ec22e8a15f48b2",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting to friends, excited] ¡Hoy hay juego en el Universitario!",
+    "bytes": 67,
+    "cost_usd": 0.001005,
+    "ok": true
+  },
+  {
+    "key": "c3d69631ebeb92df91d6",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting to friends, excited] ¡Hoy hay juego en el Universitario!",
+    "bytes": 67,
+    "cost_usd": 0.001005,
+    "ok": true
   }
 ]

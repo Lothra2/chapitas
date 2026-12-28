@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "golazo",
+ "entry": {
+  "file": "voz_golazo_narrador_1.mp3",
+  "duration": 1.38,
+  "gain": 1.0,
+  "variants": [
+   "voz_golazo_narrador_1.mp3",
+   "voz_golazo_pana1_2.mp3",
+   "voz_golazo_pana3_3.mp3"
+  ],
+  "durations": [
+   1.38,
+   1.481,
+   1.801
+  ],
+  "speakers": [
+   "narrador",
+   "pana1",
+   "pana3"
+  ],
+  "speaker": "narrador",
+  "text": "¡Golazo!",
+  "event": "golazo"
+ }
+}

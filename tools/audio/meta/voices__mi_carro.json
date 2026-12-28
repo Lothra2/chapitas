@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "mi_carro",
+ "entry": {
+  "file": "voz_mi_carro_pana1_1.mp3",
+  "duration": 1.371,
+  "gain": 1.0,
+  "variants": [
+   "voz_mi_carro_pana1_1.mp3",
+   "voz_mi_carro_pana2_2.mp3",
+   "voz_mi_carro_pana3_3.mp3"
+  ],
+  "durations": [
+   1.371,
+   1.107,
+   1.341
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Epa, mi carro!",
+  "event": "mi_carro"
+ }
+}

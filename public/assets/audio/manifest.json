@@ -5262,6 +5262,29 @@
       "text": "¡Chuuuúpalo!",
       "event": "chupalo"
     },
+    "corneta": {
+      "file": "voz_corneta_pana1_1.mp3",
+      "duration": 2.198,
+      "gain": 1.0,
+      "variants": [
+        "voz_corneta_pana1_1.mp3",
+        "voz_corneta_pana2_2.mp3",
+        "voz_corneta_pana3_3.mp3"
+      ],
+      "durations": [
+        2.198,
+        1.905,
+        1.924
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡La corneta, vale, la corneta!",
+      "event": "corneta"
+    },
     "dale": {
       "file": "voz_dale_pana2_1.mp3",
       "duration": 0.689,
@@ -5301,6 +5324,26 @@
       "speaker": "narrador",
       "text": "¡Doble!",
       "event": "doble"
+    },
+    "en_la_maleta": {
+      "file": "voz_en_la_maleta_narrador_1.mp3",
+      "duration": 1.051,
+      "gain": 1.0,
+      "variants": [
+        "voz_en_la_maleta_narrador_1.mp3",
+        "voz_en_la_maleta_pana1_2.mp3"
+      ],
+      "durations": [
+        1.051,
+        0.956
+      ],
+      "speakers": [
+        "narrador",
+        "pana1"
+      ],
+      "speaker": "narrador",
+      "text": "¡En la maleta!",
+      "event": "en_la_maleta"
     },
     "epa_chamo": {
       "file": "voz_epa_chamo_pana1_1.mp3",
@@ -5428,6 +5471,29 @@
       "text": "¡Llamen a Gasbarri!",
       "event": "gasbarri"
     },
+    "golazo": {
+      "file": "voz_golazo_narrador_1.mp3",
+      "duration": 1.38,
+      "gain": 1.0,
+      "variants": [
+        "voz_golazo_narrador_1.mp3",
+        "voz_golazo_pana1_2.mp3",
+        "voz_golazo_pana3_3.mp3"
+      ],
+      "durations": [
+        1.38,
+        1.481,
+        1.801
+      ],
+      "speakers": [
+        "narrador",
+        "pana1",
+        "pana3"
+      ],
+      "speaker": "narrador",
+      "text": "¡Golazo!",
+      "event": "golazo"
+    },
     "guille": {
       "file": "voz_guille_pana1_1.mp3",
       "duration": 1.337,
@@ -5450,6 +5516,26 @@
       "speaker": "pana1",
       "text": "¡Se volteó Guille!",
       "event": "guille"
+    },
+    "hay_juego": {
+      "file": "voz_hay_juego_pana1_1.mp3",
+      "duration": 1.841,
+      "gain": 1.0,
+      "variants": [
+        "voz_hay_juego_pana1_1.mp3",
+        "voz_hay_juego_pana3_2.mp3"
+      ],
+      "durations": [
+        1.841,
+        2.091
+      ],
+      "speakers": [
+        "pana1",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Hoy hay juego en el Universitario!",
+      "event": "hay_juego"
     },
     "hit": {
       "file": "voz_hit_narrador_1.mp3",
@@ -5533,6 +5619,29 @@
       "speaker": "pana1",
       "text": "¡Llegó Goleo!",
       "event": "llego_goleo"
+    },
+    "mi_carro": {
+      "file": "voz_mi_carro_pana1_1.mp3",
+      "duration": 1.371,
+      "gain": 1.0,
+      "variants": [
+        "voz_mi_carro_pana1_1.mp3",
+        "voz_mi_carro_pana2_2.mp3",
+        "voz_mi_carro_pana3_3.mp3"
+      ],
+      "durations": [
+        1.371,
+        1.107,
+        1.341
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Epa, mi carro!",
+      "event": "mi_carro"
     },
     "mio": {
       "file": "voz_mio_pana2_1.mp3",
@@ -5875,6 +5984,26 @@
       "text": "¡Ponchao!",
       "event": "ponche"
     },
+    "prendieron": {
+      "file": "voz_prendieron_pana2_1.mp3",
+      "duration": 1.346,
+      "gain": 1.0,
+      "variants": [
+        "voz_prendieron_pana2_1.mp3",
+        "voz_prendieron_pana3_2.mp3"
+      ],
+      "durations": [
+        1.346,
+        1.45
+      ],
+      "speakers": [
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana2",
+      "text": "¡Prendieron las luces!",
+      "event": "prendieron"
+    },
     "quieto": {
       "file": "voz_quieto_narrador_1.mp3",
       "duration": 0.665,
@@ -5957,6 +6086,29 @@
       "speaker": "narrador",
       "text": "¡Strike!",
       "event": "strike"
+    },
+    "subele": {
+      "file": "voz_subele_pana1_1.mp3",
+      "duration": 1.173,
+      "gain": 1.0,
+      "variants": [
+        "voz_subele_pana1_1.mp3",
+        "voz_subele_pana2_2.mp3",
+        "voz_subele_pana3_3.mp3"
+      ],
+      "durations": [
+        1.173,
+        1.104,
+        1.318
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Súbele volumen!",
+      "event": "subele"
     },
     "tirala": {
       "file": "voz_tirala_pana1_1.mp3",

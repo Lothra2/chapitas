@@ -1188,5 +1188,131 @@
     "model": "s3-pro",
     "take": 2,
     "file": "e0425b758bebc977f60e.mp3"
+  },
+  "08cfdbe7c994f6e26f33": {
+    "text": "[shouting, excited] ¡En la maleta!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "08cfdbe7c994f6e26f33.mp3"
+  },
+  "d971bce81c2c64123da2": {
+    "text": "[shouting, epic sports announcer] ¡En la maleta!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "d971bce81c2c64123da2.mp3"
+  },
+  "52423080b802d00a0589": {
+    "text": "[shouting, alarmed] ¡Epa, mi carro!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "52423080b802d00a0589.mp3"
+  },
+  "09073c087fc6bb43bcaa": {
+    "text": "[shouting, alarmed] ¡Epa, mi carro!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "09073c087fc6bb43bcaa.mp3"
+  },
+  "0b15572497d85c6c2ee5": {
+    "text": "[shouting, alarmed] ¡Epa, mi carro!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "0b15572497d85c6c2ee5.mp3"
+  },
+  "939790aee3feb3ca6f5d": {
+    "text": "[shouting, mock despair] ¡La corneta, vale, la corneta!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "939790aee3feb3ca6f5d.mp3"
+  },
+  "f5f6e9e8a2ec8ef66605": {
+    "text": "[shouting, mock despair] ¡La corneta, vale, la corneta!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "f5f6e9e8a2ec8ef66605.mp3"
+  },
+  "68b5f06e4ddbed430ff4": {
+    "text": "[shouting, mock despair] ¡La corneta, vale, la corneta!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "68b5f06e4ddbed430ff4.mp3"
+  },
+  "705c9767553642e555da": {
+    "text": "[shouting to friends, cheerful] ¡Súbele volumen!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "705c9767553642e555da.mp3"
+  },
+  "d225b68f98675e06db79": {
+    "text": "[shouting to friends, cheerful] ¡Súbele volumen!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "d225b68f98675e06db79.mp3"
+  },
+  "1358d990a45e44f631cc": {
+    "text": "[shouting to friends, cheerful] ¡Súbele volumen!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1358d990a45e44f631cc.mp3"
+  },
+  "1416074539bda5a91e2b": {
+    "text": "[shouting, epic sports announcer] ¡Golaaazo!",
+    "voice": "3f251f6dd1804c0c88993fe834d3aeb1",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1416074539bda5a91e2b.mp3"
+  },
+  "dd6da7434cce02d25006": {
+    "text": "[shouting, excited] ¡Golaaazo!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "dd6da7434cce02d25006.mp3"
+  },
+  "1714b4ef330c42e50280": {
+    "text": "[shouting, excited] ¡Golaaazo!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1714b4ef330c42e50280.mp3"
+  },
+  "391a11c4e98ab18504eb": {
+    "text": "[shouting to friends, cheerful] ¡Prendieron las luces!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "391a11c4e98ab18504eb.mp3"
+  },
+  "1d69dc521f11ed8267a0": {
+    "text": "[shouting to friends, cheerful] ¡Prendieron las luces!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "1d69dc521f11ed8267a0.mp3"
+  },
+  "7835e7ec22e8a15f48b2": {
+    "text": "[shouting to friends, excited] ¡Hoy hay juego en el Universitario!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "7835e7ec22e8a15f48b2.mp3"
+  },
+  "c3d69631ebeb92df91d6": {
+    "text": "[shouting to friends, excited] ¡Hoy hay juego en el Universitario!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "c3d69631ebeb92df91d6.mp3"
   }
 }

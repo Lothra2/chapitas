@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "corneta",
+ "entry": {
+  "file": "voz_corneta_pana1_1.mp3",
+  "duration": 2.198,
+  "gain": 1.0,
+  "variants": [
+   "voz_corneta_pana1_1.mp3",
+   "voz_corneta_pana2_2.mp3",
+   "voz_corneta_pana3_3.mp3"
+  ],
+  "durations": [
+   2.198,
+   1.905,
+   1.924
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡La corneta, vale, la corneta!",
+  "event": "corneta"
+ }
+}

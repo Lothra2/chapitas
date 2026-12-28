@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "prendieron",
+ "entry": {
+  "file": "voz_prendieron_pana2_1.mp3",
+  "duration": 1.346,
+  "gain": 1.0,
+  "variants": [
+   "voz_prendieron_pana2_1.mp3",
+   "voz_prendieron_pana3_2.mp3"
+  ],
+  "durations": [
+   1.346,
+   1.45
+  ],
+  "speakers": [
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana2",
+  "text": "¡Prendieron las luces!",
+  "event": "prendieron"
+ }
+}

@@ -330,9 +330,14 @@ export class Game {
     if (this.clock < this.charlaEn) return;
     this.charlaEn = this.clock + 9 + Math.random() * 8;
     const m = this.match;
-    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria', ...this.convida().slice(0, 1)], this.batTeam, 0.8);
+    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria', ...this.convida().slice(0, 1), ...(this.world.lugar === 'honor' ? ['hay_juego'] : [])], this.batTeam, 0.8);
     else if (m.strikes === 2) this.shout(['dale', 'tomate_otra', 'canoa'], this.fldTeam, 0.8);
     else this.shout(['batea', 'dale', 'fria', 'champedro'], this.batTeam, 0.8);
+  }
+
+  /** Le dieron a un carro y el dueno esta ahi. No reclama por cada golpe. */
+  private elDueno(): void {
+    if (this.clock - (this.dicho.get('mi_carro') ?? -99) > 45) this.shout(['mi_carro'], 0);
   }
 
   /** A donde se convida despues: nadie invita al sitio donde ya esta parado. */
@@ -633,7 +638,7 @@ export class Game {
     // El redoble cae en 2.4 s: ahi entran el letrero, la voz y la camara.
     this.audio.sting('sting_playball');
     this.ui.callout(this.teams[0].name, 'contra ' + this.teams[1].name, 2100);
-    this.at(0.7, () => this.shout(['epa_chamo', 'champedro'], 1));
+    this.at(0.7, () => this.shout(this.world.lugar === 'honor' ? ['prendieron'] : ['epa_chamo', 'champedro'], 1));
     this.at(2.4, () => {
       this.ui.banner('¡Play ball!', { size: 'grande', ms: 1500 });
       this.voice('play', 'narrador');
@@ -1216,6 +1221,7 @@ export class Game {
       case 'alarma':
         this.audio.sfx('alarma_carro', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         this.at(4.1, () => this.audio.sfx('alarma_off', { gain: g }));
+        if (!demo) this.at(0.9, () => this.elDueno());
         break;
       case 'premio': {
         this.audio.sfx(this.sonidoPremio(e.name), { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
@@ -1548,12 +1554,15 @@ export class Game {
         const word = o.bases === 1 ? '¡Hit!' : o.bases === 2 ? '¡Doble!' : '¡Triple!';
         const sub = canto ?? (o.carro ? '¡le dio al carro!' : o.metros ? `${Math.round(o.metros)} metros` : '');
         this.ui.banner(word, { kind: goodFor(bat), sub, ms: 1700 });
-        this.voice(o.bases === 1 ? (Math.random() < 0.35 ? 'quieto' : 'hit') : o.bases === 2 ? 'doble' : 'triple', 'narrador');
+        const maleta = premioBase(o.premio ?? '') === 'maleta';
+        this.voice(maleta ? 'en_la_maleta' : o.bases === 1 ? (Math.random() < 0.35 ? 'quieto' : 'hit') : o.bases === 2 ? 'doble' : 'triple', 'narrador');
         if (o.carro) {
           // Al dueno no le hizo gracia.
-          this.at(0.6, () => this.voice('carro'));
+          this.at(0.6, () => this.elDueno());
           for (const [t, r] of [[1.5, 1.04], [1.78, 1.04]]) this.at(t, () => this.audio.sfx('corneta', { gain: 0.42, pan: -0.3, wet: 0.3, rate: r }));
         }
+        // El del sonido es de los del lugar, bateen ellos o no.
+        else if (maleta) this.at(1.1, () => this.shout(['corneta'], 0));
         else if (o.bases > 1) this.at(0.8, () => this.shout(['epa_chamo', 'champedro', 'batazo', 'chupalo'], bat));
         this.palmas(3 + o.bases * 2, 0.5);
         this.audio.sting('sting_hit', 0.8);
@@ -1565,8 +1574,9 @@ export class Game {
       }
       case 'jonron': {
         this.ui.banner('¡Jonrón!', { kind: goodFor(bat), size: 'grande', sub: canto ?? (o.metros ? `${Math.round(o.metros)} metros` : 'la botó'), ms: 2600 });
-        this.voice('jonron', 'narrador');
-        this.at(0.8, () => this.shout(['la_boto'], bat));
+        const gol = premioBase(o.premio ?? '') === 'arco';
+        this.voice(gol ? 'golazo' : 'jonron', 'narrador');
+        this.at(gol ? 1.0 : 0.8, () => this.shout([gol ? 'golazo' : 'la_boto'], bat));
         this.at(2.0, () => this.shout(['chupalo', 'champedro', 'si_lloras', 'gasbarri', 'tomate_otra'], bat));
         this.palmas(12, 0.9);
         this.audio.sting('sting_jonron');
@@ -1619,7 +1629,7 @@ export class Game {
         w.cam.go(this.vistaGeneral(), 0);
         // Entre innings la musica se oye desde el carro.
         this.rocola.carro();
-        this.at(1.5, () => this.shout([...this.convida(), 'fria', 'tomate_otra'], bat));
+        this.at(1.5, () => this.shout([...this.convida(), 'fria', 'tomate_otra', ...(this.rocola.emisora === 'nada' ? [] : ['subele'])], bat));
         this.at(2.3, () => this.audio.sfx('destapa', { gain: 0.5, pan: 0.6, wet: 0.2 }));
         this.at(3.1, () => this.nextPitch());
       };

@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "en_la_maleta",
+ "entry": {
+  "file": "voz_en_la_maleta_narrador_1.mp3",
+  "duration": 1.051,
+  "gain": 1.0,
+  "variants": [
+   "voz_en_la_maleta_narrador_1.mp3",
+   "voz_en_la_maleta_pana1_2.mp3"
+  ],
+  "durations": [
+   1.051,
+   0.956
+  ],
+  "speakers": [
+   "narrador",
+   "pana1"
+  ],
+  "speaker": "narrador",
+  "text": "¡En la maleta!",
+  "event": "en_la_maleta"
+ }
+}

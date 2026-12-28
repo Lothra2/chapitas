@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "subele",
+ "entry": {
+  "file": "voz_subele_pana1_1.mp3",
+  "duration": 1.173,
+  "gain": 1.0,
+  "variants": [
+   "voz_subele_pana1_1.mp3",
+   "voz_subele_pana2_2.mp3",
+   "voz_subele_pana3_3.mp3"
+  ],
+  "durations": [
+   1.173,
+   1.104,
+   1.318
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Súbele volumen!",
+  "event": "subele"
+ }
+}

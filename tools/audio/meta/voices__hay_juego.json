@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "hay_juego",
+ "entry": {
+  "file": "voz_hay_juego_pana1_1.mp3",
+  "duration": 1.841,
+  "gain": 1.0,
+  "variants": [
+   "voz_hay_juego_pana1_1.mp3",
+   "voz_hay_juego_pana3_2.mp3"
+  ],
+  "durations": [
+   1.841,
+   2.091
+  ],
+  "speakers": [
+   "pana1",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Hoy hay juego en el Universitario!",
+  "event": "hay_juego"
+ }
+}
