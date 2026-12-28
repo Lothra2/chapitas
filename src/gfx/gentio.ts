@@ -583,36 +583,43 @@ export class Gentio {
       const p0: Node = positionGeometry.toVar();
       const n0: Node = normalGeometry.toVar();
 
-      // La cabeza se voltea antes de que el cuerpo la lleve, alrededor de su articulacion.
-      const cg: Node = cos(cab.x).toVar();
-      const sg: Node = sin(cab.x).toVar();
-      const cc: Node = cos(cab.y).toVar();
-      const sc: Node = sin(cab.y).toVar();
-      const voltea = (v: Node): Node => {
-        const y: Node = v.y.mul(cc).sub(v.z.mul(sc)).toVar();
-        const z: Node = v.y.mul(sc).add(v.z.mul(cc)).toVar();
-        return vec3(v.x.mul(cg).add(z.mul(sg)), y, z.mul(cg).sub(v.x.mul(sg)));
-      };
-      const eje: Node = vec3(0, cab.z, cab.w);
-      const pCab: Node = voltea(p0.sub(eje)).add(eje).toVar();
-      const nCab: Node = voltea(n0).toVar();
-
       const rota = (q: Node, v: Node): Node => v.add(cross(q.xyz as any, (cross(q.xyz as any, v as any) as Node).add(v.mul(q.w)) as any).mul(2));
+      // La cabeza se voltea antes de que el cuerpo la lleve, alrededor de su articulacion.
+      const cg: Node = cos(cab.x.mul(0.5)).toVar();
+      const sg: Node = sin(cab.x.mul(0.5)).toVar();
+      const cc: Node = cos(cab.y.mul(0.5)).toVar();
+      const sc: Node = sin(cab.y.mul(0.5)).toVar();
+      const qCab: Node = vec4(cg.mul(sc), sg.mul(cc), sg.mul(sc).negate(), cg.mul(cc)).toVar();
+      const eje: Node = vec3(0, cab.z, cab.w).toVar();
+      const tCab: Node = eje.sub(rota(qCab, eje)).toVar();
+
+      // Se mezclan los movimientos de los huesos y no los puntos que cada uno propone:
+      // mezclando puntos, un codo muy doblado se aplasta como una manguera.
       const pose = (fila: Node): { p: Node; n: Node } => {
         const y: Node = fila.add(0.5).div(filas).toVar();
-        const P: Node = vec3(0).toVar();
-        const N: Node = vec3(0).toVar();
+        const giro: Node = vec4(0).toVar();
+        const corre: Node = vec4(0).toVar();
+        let guia: Node | null = null;
         for (const e of ['x', 'y', 'z'] as const) {
           const h: Node = J[e];
           const w: Node = W[e];
           const x: Node = columna.add(float(h).mul(2)).add(0.5).toVar();
-          const q: Node = normalize((texture(huesos, vec2(x.div(ancho), y)) as Node).level(0) as any).toVar() as any;
-          const t: Node = (texture(huesos, vec2(x.add(1).div(ancho), y)) as Node).level(0).xyz;
+          const q0: Node = normalize((texture(huesos, vec2(x.div(ancho), y)) as Node).level(0) as any).toVar() as any;
+          const t0: Node = (texture(huesos, vec2(x.add(1).div(ancho), y)) as Node).level(0).xyz;
           const es: Node = h.equal(CABEZA);
-          P.addAssign(rota(q, select(es, pCab, p0)).add(t).mul(w));
-          N.addAssign(rota(q, select(es, nCab, n0)).mul(w));
+          const conCab: Node = vec4(cross(q0.xyz as any, qCab.xyz as any).add(qCab.xyz.mul(q0.w)).add(q0.xyz.mul(qCab.w)), q0.w.mul(qCab.w).sub(dot(q0.xyz as any, qCab.xyz as any)));
+          const q: Node = select(es, conCab, q0).toVar();
+          const t: Node = select(es, rota(q0, tCab), vec3(0)).add(t0).toVar();
+          const k: Node = guia ? select((dot(guia as any, q as any) as Node).lessThan(0), w.negate(), w).toVar() : w;
+          giro.addAssign(q.mul(k));
+          corre.addAssign(vec4((cross(t as any, q.xyz as any) as Node).add(t.mul(q.w)), (dot(t as any, q.xyz as any) as Node).negate()).mul(k));
+          guia ??= q;
         }
-        return { p: P, n: N };
+        const u: Node = float(1).div(giro.length()).toVar();
+        const q: Node = giro.mul(u).toVar();
+        const d: Node = corre.mul(u).toVar();
+        const t: Node = d.xyz.mul(q.w).sub(q.xyz.mul(d.w)).add(cross(q.xyz as any, d.xyz as any));
+        return { p: rota(q, p0).add(t), n: rota(q, n0) };
       };
       const a = pose(paso.x);
       const b = pose(paso.y);
