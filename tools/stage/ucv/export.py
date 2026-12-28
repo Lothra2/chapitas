@@ -46,13 +46,15 @@ def main():
         "do not add diffuse IBL on lightmapped meshes (specular IBL only).",
         "The sun is the only run-time light. It stands 41 degrees high in the west (-X, a little toward +Z): every shadow of the picture is cast toward +X, 1.09 m per metre "
         "of height. shadow_hint is the box the shadow map has to cover: the lightmaps contain no direct sun.",
-        "The leaf shade on the street comes from `follaje` (the crowns of the saman and of the royal palms): let those meshes cast alpha tested shadows "
+        "The leaf shade on the street comes from `follaje*` (the crowns of the saman, of the other trees and of the royal palms): let those meshes cast alpha tested shadows "
         "(alphaTest 0.4, both sides), otherwise the street is evenly lit and the place loses its afternoon.",
         "lights is empty: nothing to create at run time. Probes: SH9 radiance in three.js SphericalHarmonics3 order, sun disc excluded, sunlit surfaces included.",
         "An unoccluded upward facing surface has lightmap radiance of about %s (E_sky/pi, also in piso_abierto as luminance); a wall in open shade about 0.12." % open_floor,
-        "Nodes that the game moves (no lightmap, light them like dynamic objects): `follaje` (leaf cards of the trees: every card is one connected quad with authored "
-        "normals that point out of its crown; palm fronds are one strip each), `matas` (small plants and the loose shoots of the hedge, one quad per card), `ropa` "
-        "(the banner of the tournament: one connected 21 x 5 grid that hangs from its top edge), and the pump jacks, see animados.",
+        "Nodes that the game moves (no lightmap, light them like dynamic objects): `follaje*` (sprays of leaves: every card is one connected quad that starts on its "
+        "branch, with authored normals that point out of its crown; palm fronds are one or two strips each), `matas` (small plants, the leaves of the hedge, what fell "
+        "from the trees, one quad per card), `ropa` (the banner of the tournament: one connected 21 x 5 grid that hangs from its top edge), and the pump jacks, see animados.",
+        "`pipote_1` .. `pipote_7` are the oil drums (six in the pile, the last one is the trash bin): each one is a node with its pivot at its foot, so the game can rock it when a cap hits it. They keep the lightmap of "
+        "the drum at rest. Their landmarks have premio 'doble' and solido true: the prize is won by hitting the drum's own box, not by passing near it.",
         "animados: every moving part of a pump jack is a parent node (extras.articulado = true) placed at its pivot with identity rotation at rest; rotate / move that node, "
         "not the mesh under it. They were present, at rest, while the light was baked, but carry no lightmap themselves.",
         "Meshes with extras decal:true (signs, flyers, stains, the coloured fields of the mosaic, street patches) are alpha blended and sit 3 to 8 mm in front of the "
@@ -90,6 +92,9 @@ def main():
                               "school wall; the saman shades the walkway and the west half of the street"),
         piso_abierto=round(float(np.dot(E, [0.2126, 0.7152, 0.0722]) / math.pi), 3),
         vida=dict(guacamayas=True, papagayos=False, zamuros=True),
+        hojas=dict(frente=0.7, paso=0.22),
+        # the first fielder waits on the side of the school, out of the frame of the pitcher, so the lane of the drums stays open; the second one shows beside the pile
+        terreno=dict(carroDoble=False, puestos=[[1.85, -15.6], [-0.9, -20.5], [1.0, -29.0]]),
         animados=meta.animados,
         notes=notes,
         stats=st,

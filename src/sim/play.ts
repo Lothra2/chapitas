@@ -14,6 +14,7 @@ import {
   firstBoxHit,
   isFair,
   leDio,
+  solidoDe,
   basesForZ,
   cabe,
   rodeo,
@@ -267,6 +268,12 @@ export function presiente(cfg: PlayConfig, input: SwingInput | null): Presagio {
     if (imp) {
       if (!toco) out.foul = !isFair(imp.p);
       if (out.foul) break;
+      const lm = toco ? undefined : solidoDe(cfg.stage, imp.name);
+      if (lm) {
+        out.sale = true;
+        out.premio = { name: lm.name, p: { ...imp.p } };
+        break;
+      }
       // Pegar en una pared y embarcarse despues de la raya tambien es botarla.
       if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > cfg.stage.terreno.perdida)) {
         out.sale = imp.p.z <= FIELD.lines.jonron;
@@ -537,7 +544,7 @@ export class PlaySim {
       const imp = stepWorld(ghost, h, this.cfg.stage, rng, null);
       if (imp) {
         // Lo mismo que decide onImpact, para saber hasta donde sigue viva.
-        if (!touched && (!isFair(imp.p) || (imp.kind === 'carro' && this.terreno.carroDoble))) fin = true;
+        if (!touched && (!isFair(imp.p) || (imp.kind === 'carro' && this.terreno.carroDoble) || solidoDe(this.cfg.stage, imp.name))) fin = true;
         if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > this.terreno.perdida)) fin = true;
         touched = true;
       } else if (!touched && ((z > FIELD.lines.jonron && ghost.p.z <= FIELD.lines.jonron) || this.cfg.stage.landmarks.some((l) => leDio(l, ghost.p, ghost.v, h)))) fin = true;
@@ -935,6 +942,13 @@ export class PlaySim {
       // una pared: despues de la raya de jonron la boto, antes es out.
       if (imp.p.z <= FIELD.lines.jonron) this.finish('jonron', 4, { contact: this.contact!, where: imp.p }, 2.4);
       else this.finish('out_techo', 0, { contact: this.contact!, where: imp.p }, 2.0);
+      return;
+    }
+    const lm = first ? solidoDe(this.cfg.stage, imp.name) : undefined;
+    if (lm) {
+      this.premiado = true;
+      this.events.push({ tick: this.tick, type: 'premio', name: lm.name, p: { ...imp.p } });
+      this.finish(lm.premio === 'napa' ? 'jonron' : 'hit', lm.premio === 'napa' ? 4 : 2, { contact: this.contact!, where: imp.p, premio: lm.name, napa: lm.premio === 'napa' || undefined }, 2.6);
       return;
     }
     if (first && imp.kind === 'carro' && this.terreno.carroDoble) {

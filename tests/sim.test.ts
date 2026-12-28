@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { describe, it, expect } from 'vitest';
-import { PlaySim, defaultFielders, Outcome } from '../src/sim/play';
+import { PlaySim, defaultFielders, presiente, Outcome } from '../src/sim/play';
 import { CALLE, DT, altoPiso, cabe, leDio, rodeo, stageFromJson, terrenoDe, type StageGeom, type Terreno } from '../src/sim/field';
 import { newChapa, stepWorld } from '../src/sim/chapa';
 import { newMatch, applyOutcome, batting, MatchState } from '../src/sim/rules';
@@ -425,5 +425,47 @@ describe('el arco de la Cancha de Honor', () => {
     expect(patea(-2.4, 0.8, 0).entro).toBe(0);
     expect(patea(0, 2.9, 0).entro).toBe(0);
     expect(patea(2.6, 1, 0, -33, 14).entro).toBe(0);
+  });
+});
+
+describe('los pipotes de la Escuela de Petroleo', () => {
+  const ucv = stageFromJson(JSON.parse(readFileSync('public/assets/stage/ucv/stage.json', 'utf8')));
+
+  it('no hay carros, y los pipotes amontonados se rodean como una sola cosa', () => {
+    expect(ucv.boxes.some((b) => b.tag === 'car')).toBe(false);
+    expect(ucv.landmarks.filter((l) => l.solido).map((l) => l.name).sort()).toEqual(['pipote_1', 'pipote_2', 'pipote_3', 'pipote_4', 'pipote_5', 'pipote_6', 'pipote_7']);
+    const pila = ucv.estorbos.filter((o) => o.z0 < -16.5 && o.z1 > -17 && o.x0 < -2);
+    expect(pila.length).toBe(1);
+    expect(ucv.terreno.puestos.length).toBe(3);
+    for (const p of ucv.terreno.puestos) expect(cabe(ucv.estorbos, p.x, p.z)).toBe(true);
+  });
+
+  it('el que la chapa toca de aire es doble, con la caja y no por pasarle cerca', () => {
+    let dobles = 0;
+    let rodando = 0;
+    let cerca = 0;
+    for (let k = 0; k < 900; k++) {
+      const call = { pitchId: 'goldo', aimU: 0, aimV: 0, effort: 0.5, errU: 0, errV: 0, errSpeed: 0, seed: 3000 + k };
+      const cfg = { stage: ucv, call, fielders: [], batR: 0.05, timingAssist: 0 };
+      const s = new PlaySim(cfg);
+      // Hacia el lado de los pipotes: un pelo temprano.
+      const swing = { tick: s.idealSwingTick() - 2 - (k % 4), aimX: s.launch.cross.x, aimY: s.launch.cross.y - (k % 15) * 0.0016, power: k % 3 === 0 };
+      s.queueSwing(swing);
+      const o = s.runToEnd();
+      const toques = s.events.filter((e) => e.type === 'impacto').map((e) => e.impact!.name ?? '');
+      const primero = /^pipote/.test(toques[0] ?? '');
+      if (primero) {
+        dobles++;
+        expect(o).toMatchObject({ type: 'hit', bases: 2, premio: toques[0] });
+        expect(presiente(cfg, swing)).toMatchObject({ sale: true, premio: { name: toques[0] } });
+      } else {
+        expect(o.premio === undefined || o.premio === 'balancin').toBe(true);
+        if (toques.some((n) => /^pipote/.test(n))) rodando++;
+        if (s.trail.some((p) => ucv.landmarks.some((l) => l.solido && Math.hypot(p.x - l.p.x, p.y - l.p.y, p.z - l.p.z) < 0.6))) cerca++;
+      }
+    }
+    console.log(`pipotes: ${dobles} dobles, ${rodando} de rebote, ${cerca} cerca sin premio`);
+    expect(dobles).toBeGreaterThan(8);
+    expect(cerca).toBeGreaterThan(0);
   });
 });

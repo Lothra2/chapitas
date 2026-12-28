@@ -10,6 +10,7 @@ import { Air, AirOpts } from './air';
 import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson, RELLENO, MARGEN } from './lighting';
 import { Farol, FarolJson, luzDeFarol } from './farol';
 import { halo, type NocheJson } from './noche';
+import type { HojasJson } from './hojas';
 import type { SitioJson } from './gentio';
 import type { CervezaJson } from './cervezas';
 import { bota, sueltaCopia } from './memoria';
@@ -67,6 +68,8 @@ export interface StageInfo {
   animados: unknown;
   /** Lo menudo que se riega por codigo: chapas viejas y monte. */
   menudo: MenudoJson;
+  /** La luz de las hojas, si el lugar trae copas con su normal hacia afuera. */
+  hojas: HojasJson | null;
   /** Las luces que se mueven solas: carros que pasan lejos y camaras en la tribuna. */
   noche: NocheJson;
   /** Donde se para la gente que no juega, los mejores sitios de primeros. */
@@ -86,6 +89,7 @@ interface FullStageJson extends StageJson {
   vida?: VidaJson;
   animados?: unknown;
   menudo?: MenudoJson;
+  hojas?: HojasJson;
   noche?: NocheJson;
   gentio?: SitioJson[];
   cervezas?: CervezaJson[];
@@ -307,6 +311,7 @@ async function buildBaked(
     cavas: (json.cavas ?? []).map((c) => v3(c[0], c[1], c[2])),
     animados: json.animados,
     menudo: json.menudo ?? {},
+    hojas: json.hojas ?? null,
     dispose: () => desarma(gfx, group, disco, [...lightmaps, env, cielo]),
   };
 }
@@ -713,6 +718,7 @@ function buildFallback(gfx: Gfx): StageInfo {
     vida: { guacamayas: true, papagayos: true, zamuros: true },
     animados: null,
     menudo: {},
+    hojas: null,
     noche: {},
     gentio: [],
     cervezas: [],

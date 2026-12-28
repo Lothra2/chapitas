@@ -358,6 +358,26 @@ def chapa_carro(i):
     return fade(y, 0.0, 0.08)
 
 
+def premio_pipote(i):
+    """An empty oil drum: a real one is hit, its body booms, and then it chatters on its rim until it stands still.
+    The chatter keeps the times of the drum that rocks in the game (src/gfx/detail.ts, Pipote)."""
+    s = seed_of("real", "premio_pipote", i)
+    r = rng(s)
+    y = np.zeros(secs(1.45))
+    place(y, toma(("pipote1", "pipote3", "pipote2")[i], (0.84, 0.80, 0.88)[i], graves=95, dura=0.60, cae=(0.10, 0.19)), 0.0, 1.0)
+    place(y, toma(("pipote5", "pipote4", "pipote6")[i], (0.90, 0.84, 0.95)[i], graves=48, agudos=5200, dura=0.42, cae=(0.09, 0.12)), 0.0, 0.90)
+    y = densa(y, 4.0)
+    place(y, _chapa(i, 1.02, graves=1200, dura=0.30, cae=(0.03, 0.06)), 0.0, 0.26)
+    t, w = 0.0, 0.60
+    for k in range(6):
+        t += 2 * w / 6.4
+        w *= 0.66
+        n = ("pipote4", "pipote6", "pipote5")[(i + k) % 3]
+        place(y, toma(n, r.uniform(0.62, 0.74), graves=70, agudos=3200, dura=0.16, cae=(0.012, 0.040)), t, 0.36 * 0.70 ** k)
+    place(y, _chapa(i + 2, 1.0, graves=1100, dura=0.40, cae=(0.08, 0.09)), r.uniform(0.30, 0.36), 0.08)
+    return fade(sala(y, t60=0.55, nivel=0.10, s=s, dur=1.45), 0.0, 0.25)
+
+
 # ---------------------------------------------------------------------------
 # air
 # ---------------------------------------------------------------------------
@@ -1317,6 +1337,7 @@ FAMILIAS = {
     "chapa_pared": F(chapa_pared, 3, 0.85, -18.5),
     "chapa_techo": F(chapa_techo, 3, 0.9, -12.5),
     "chapa_carro": F(chapa_carro, 3, 0.9, -12.8),
+    "premio_pipote": F(premio_pipote, 3, 0.95, -12.4),
     "swing": F(swing, 4, 0.8, -15.0, clava=0.11),
     "swing_fuerte": F(swing_fuerte, 3, 0.95, -13.0, clava=0.15),
     "lanzamiento": F(lanzamiento, 3, 0.7, -17.5, clava=0.09, win=0.006),

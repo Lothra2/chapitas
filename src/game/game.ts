@@ -11,7 +11,7 @@ import { Suspenso } from './suspenso';
 import { Parranda } from './parranda';
 import { Intro, TEMA } from './intro';
 import { World, TeamDef, Control } from './world';
-import { LUGARES, LugarId, abiertos, cantoDe, lugarValido, premioBase } from './lugares';
+import { LUGARES, LugarId, abiertos, cantoDe, lugarValido, marcaDe, porConocer, premioBase } from './lugares';
 import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
 import { Rocola } from '../audio/rocola';
@@ -333,8 +333,8 @@ export class Game {
   private charla(): void {
     if (this.phase !== 'apunta' && this.phase !== 'espera') return;
     if (this.clock > this.motoEn) {
-      // Por la otra calle pasa una moto.
-      if (this.motoEn) this.audio.sfx('moto_pasa', { gain: 0.32, pan: Math.random() < 0.5 ? -0.5 : 0.5, wet: 0.3, rate: 0.95 + Math.random() * 0.1 });
+      // Por la otra calle pasa una moto. Detras de Petroleo no hay otra calle.
+      if (this.motoEn && this.world.lugar !== 'ucv') this.audio.sfx('moto_pasa', { gain: 0.32, pan: Math.random() < 0.5 ? -0.5 : 0.5, wet: 0.3, rate: 0.95 + Math.random() * 0.1 });
       this.motoEn = this.clock + 50 + Math.random() * 60;
     }
     if (this.clock < this.charlaEn) return;
@@ -448,7 +448,7 @@ export class Game {
     this.audio.tension(0);
     // En un lugar recien abierto lo primero que suena es su cancion. En los demas, el tema del juego.
     const aqui = LUGARES[this.world.lugar];
-    this.rocola.menu(aqui.nuevo && !this.settings.conoce.includes(aqui.id) ? aqui.cancion : undefined);
+    this.rocola.menu(porConocer(aqui, this.settings.conoce) ? aqui.cancion : undefined);
     void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
     // De fondo, un partido de la maquina contra si misma.
     this.teams = teamsFor('demo', true, this.world.lugar);
@@ -608,13 +608,14 @@ export class Game {
       void this.muda(lugar).then(() => this.start(mode, { ...s, lugar: this.world.lugar }, opts));
       return;
     }
-    if (!this.settings.conoce.includes(lugar)) {
-      this.settings.conoce.push(lugar);
+    const marca = marcaDe(LUGARES[lugar]);
+    if (!this.settings.conoce.includes(marca)) {
+      this.settings.conoce.push(marca);
       saveSettings(this.settings);
     }
     const premios = Object.keys(LUGARES[lugar].premios).map((k) => 'premio_' + k).filter((k) => this.audio.has(k));
     const calle = lugar === 'parroquia' ? ['risa', 'brindis_salud', 'brindis_dentro', 'destapa', 'lata', 'lata_aplasta', 'hielo'] : [];
-    const suyos = lugar === 'parroquia' ? ['en_la_maleta', 'corneta', 'mi_carro', 'llegaron_frias'] : lugar === 'honor' ? ['golazo', 'prendieron'] : ['mi_carro'];
+    const suyos = lugar === 'parroquia' ? ['en_la_maleta', 'corneta', 'mi_carro', 'llegaron_frias'] : lugar === 'honor' ? ['golazo', 'prendieron'] : lugar === 'lasminas' ? ['mi_carro'] : [];
     this.audio.preload(
       [...premios, 'swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga', 'barrido', 'vidrio', 'papelillo', 'corneta', 'cine_reves', ...calle],
       ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo', 'champedro', 'guille', 'si_lloras', 'gasbarri', ...suyos],
@@ -1208,7 +1209,12 @@ export class Game {
         const loud = Math.min(1, 0.25 + k.speed / 18) * g;
         const pan = this.lado(k.p);
         // Los golpes contra pared, carro y techo ya traen su rebote grabado.
-        if (k.kind === 'piso' || k.kind === 'acera') {
+        if (/^pipote/.test(k.name ?? '')) {
+          this.audio.sfx('premio_pipote', { gain: Math.min(1, loud * 1.15), pan, rate: k.p.y > 1.78 ? 1.09 : k.p.y > 0.9 ? 1.04 : 1 });
+          this.calla = this.clock + 0.5;
+          w.vida.pipotazo(k.name!, k.p, k.speed);
+          w.fx.puff(k.p, [0.95, 0.86, 0.68], 0.9);
+        } else if (k.kind === 'piso' || k.kind === 'acera') {
           if (this.clock > this.calla) this.audio.sfx('chapa_piso', { gain: loud, pan });
           if (k.speed > 2) w.fx.dust(k.p, Math.min(1.2, k.speed / 9));
         } else if (k.kind === 'carro') {
@@ -1251,6 +1257,11 @@ export class Game {
         if (!demo) this.at(0.9, () => this.elDueno());
         break;
       case 'premio': {
+        // El pipote ya sono con el trancazo.
+        if (/^pipote/.test(e.name ?? '')) {
+          if (!demo) w.cam.impact(0.5);
+          break;
+        }
         this.audio.sfx(this.sonidoPremio(e.name), { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         if (!demo && premioBase(e.name ?? '') === 'maleta') {
           this.audio.seCorta(1.5);
@@ -1617,9 +1628,12 @@ export class Game {
           w.fx.confetti({ x: FIELD.batterRoot.x + 0.4, y: 3.1, z: FIELD.batterRoot.z }, 2.4, 170);
           this.audio.sfx('papelillo', { gain: 0.8 });
         });
-        // El que iba pasando tambien lo celebra.
-        this.at(1.7, () => this.audio.sfx('corneta', { gain: 0.55, pan: -0.45, wet: 0.35 }));
-        this.at(2.15, () => this.audio.sfx('corneta', { gain: 0.45, pan: -0.45, wet: 0.35, rate: 0.98 }));
+        // El que iba pasando tambien lo celebra. Por Petroleo no pasan carros: ahi le caen a palmadas a los pipotes.
+        if (w.lugar === 'ucv') for (const [t, g] of [[1.7, 0.5], [1.96, 0.38], [2.22, 0.5], [2.35, 0.36], [2.48, 0.56]]) this.at(t, () => this.audio.sfx('premio_pipote', { gain: g, pan: -0.4, wet: 0.4 }));
+        else {
+          this.at(1.7, () => this.audio.sfx('corneta', { gain: 0.55, pan: -0.45, wet: 0.35 }));
+          this.at(2.15, () => this.audio.sfx('corneta', { gain: 0.45, pan: -0.45, wet: 0.35, rate: 0.98 }));
+        }
         benchDo('cheer', 'bien');
         fieldDo('lament', 'mal');
         // De la chapa volando se corta al que la boto.
@@ -1735,8 +1749,11 @@ export class Game {
       w.batterMira();
       w.gentio?.viene(sim.camino);
       this.audio.sfx('hit_clean', { rate: 0.52, gain: 1, wet: 0.9 });
-    } else if (e.type === 'impacto' && e.impact!.speed > 3) w.fx.puff(e.impact!.p, [0.85, 0.8, 0.74], 0.7);
-    else if (e.type === 'premio') {
+    } else if (e.type === 'impacto') {
+      const k = e.impact!;
+      if (k.speed > 3) w.fx.puff(k.p, [0.85, 0.8, 0.74], 0.7);
+      if (/^pipote/.test(k.name ?? '')) w.vida.pipotazo(k.name!, k.p, k.speed);
+    } else if (e.type === 'premio') {
       this.audio.sfx(this.sonidoPremio(e.name), { rate: 0.62, gain: 1, wet: 0.7 });
       w.cam.impact(0.9);
       const pozo = w.vida.golpea(e.name ?? '', sim.chapa.p, sim.chapa.v, 0.12);

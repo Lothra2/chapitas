@@ -5,8 +5,7 @@
     python3 build_all.py --only export      one step
     python3 build_all.py --rebake           bake even if the published lightmaps still fit the geometry
     python3 build_all.py --keep-bake        never bake
-    python3 build_all.py --previews         also render the path traced previews of the seven game cameras (slow) and, when
-                                            there is none yet, the picture of the place for the menu (foto.webp)
+    python3 build_all.py --previews         also render the path traced previews of the seven game cameras (slow)
     python3 build_all.py --list
 
 Steps (each one runs in its own process; the generic ones live in tools/stage and get CHAPITAS_STAGE=ucv):
@@ -48,8 +47,7 @@ STEPS = [                                       # name, working directory, comma
     ("validate", GEN, ["validate.py", "ucv"]),
     ("emulate", GEN, ["emulate.py", "--views", VIEWS, "--exposure", "0.32"]),      # not the game's exposure_hint: see export.py
 ]
-PREVIEWS = [("preview", GEN, ["preview.py", "--final", "--views", VIEWS, "--samples", "64", "--exposure", "0.32"]),
-            ("foto", HERE, ["foto.py"])]              # the picture for the menu, only when there is none yet
+PREVIEWS = [("preview", GEN, ["preview.py", "--final", "--views", VIEWS, "--samples", "64", "--exposure", "0.32"])]
 NOISE = ("CUEW", "DeprecationWarning", "use_nodes", "EGL", "Vulkan", "Fra:", " Time:", "Saved:", "| INFO")
 ENV = dict(os.environ, CHAPITAS_STAGE="ucv")
 ENV.setdefault("BAKE_SA", "160")                # samples of the two bake passes the published lightmaps were made with

@@ -27,9 +27,9 @@ SPECS = dict(
                   corridor=(1.2, 3.0, -45.0), road_z=(-50.0, 6.0)),
     # the phone budgets of the later stages: 75k triangles, 80 draw calls, 8 MB of GLB, 1.2 MB of lightmaps, 2 MB of sky
     ucv=dict(stage_glb=8e6, lightmaps=1.2e6, draws=80, tris=75000, sky=2e6, props=False,
-             nodes=("escena", "carro", "follaje", "matas", "ropa", "letreros", "balancin", "backdrop_avila", "backdrop_fondo")
+             nodes=("escena", "follaje", "matas", "ropa", "letreros", "balancin", "backdrop_avila", "backdrop_fondo") + tuple("pipote_%d" % i for i in range(1, 8))
              + tuple("balancin%s_%s" % (j, n) for j in "AB" for n in ("viga", "manivela", "biela", "barra")),
-             landmarks=("balancin", "carro", "mosaico", "pancarta", "letras_escuela") + tuple("spot_%d" % i for i in range(10)),
+             landmarks=("balancin", "radio", "mosaico", "pancarta", "letras_escuela") + tuple("pipote_%d" % i for i in range(1, 8)) + tuple("spot_%d" % i for i in range(10)),
              corridor=(2.97, 4.0, -36.0), road_z=(-36.0, 4.0)),
     # the row of cars with their trunks open is the picture of this place: it gets more triangles than the others
     parroquia=dict(stage_glb=9e6, lightmaps=1.2e6, draws=95, tris=115000, sky=2e6, props=False,
@@ -199,7 +199,7 @@ def stage_checks():
                 tri_all.append(T)
             col = (np.abs(c[:, 0]) < cw) & (c[:, 2] < cz0) & (c[:, 2] > cz1) & (c[:, 1] > 0.03)
             inside = col & (c[:, 1] < 4.0)
-            if inside.any() and not name.startswith("backdrop") and not (STAGE != "lasminas" and name.startswith("carro")):
+            if inside.any() and not name.startswith("backdrop") and not (STAGE != "lasminas" and name.startswith("pipote")):
                 corridor += int(inside.sum())
                 bad("%s: %d triangles inside the clear corridor (|x| < %.2f, z %+.0f .. %.0f, 0.03 < y < 4.0)" % (name, int(inside.sum()), cw, cz0, cz1))
             over = col & (c[:, 1] >= 4.0) & (c[:, 1] < 12.0)
@@ -246,9 +246,9 @@ def stage_checks():
         tags[c.get("tag")] = tags.get(c.get("tag"), 0) + 1
         if c.get("type") != "box" or len(c["center"]) != 3 or len(c["size"]) != 3 or min(c["size"]) <= 0:
             bad("collider %s" % c)
-        # nothing tall on the roadway except the car
+        # nothing tall on the roadway except the car, or the oil drums where there is no car
         cx, cy, cz = c["center"]; sx, sy, sz = c["size"]
-        if c.get("tag") not in ("ground", "car", "roof") and abs(cx) + sx / 2 < 3.0 and cz - sz / 2 > SPEC["road_z"][0] and cz + sz / 2 < SPEC["road_z"][1] and cy + sy / 2 > 0.3 and abs(c.get("rotY", 0)) < 1e-6:
+        if c.get("tag") not in ("ground", "car", "roof") and not str(c.get("name", "")).startswith("pipote") and abs(cx) + sx / 2 < 3.0 and cz - sz / 2 > SPEC["road_z"][0] and cz + sz / 2 < SPEC["road_z"][1] and cy + sy / 2 > 0.3 and abs(c.get("rotY", 0)) < 1e-6:
             bad("collider on the roadway: %s" % c)
     if set(tags) - TAGS:
         bad("collider tags outside the game's set: %s" % (set(tags) - TAGS))
@@ -298,7 +298,7 @@ def ucv_checks(J, T):
             if all(abs(p - cc) <= ss / 2 + 1e-6 for p, cc, ss in zip((x, y, z), c["center"], c["size"])):
                 out.append(c)
         return out
-    # the roadway is flat and empty, the sidewalks are 0.15 high, something stops a cap at |x| = 3.9, the end wall is at z = -58
+    # the roadway is flat and empty, the sidewalks are 0.15 high, something stops a cap at |x| = 3.9, a wall closes the end
     for z in np.arange(3.5, -35.6, -1.5):
         for sx in (-1, 1):
             if not boxes_at(sx * 3.45, 0.10, z, ("ground",)):
@@ -308,15 +308,21 @@ def ucv_checks(J, T):
             if not boxes_at(sx * 4.0, 0.40, z, ("wall", "prop", "pole")):
                 bad("nothing stops a ground cap at x %+.2f z %.1f" % (sx * 4.0, z))
         for x in (-2.5, 0.0, 2.5):
-            hit = [c for c in boxes_at(x, 0.5, z) if c.get("tag") != "car"]
+            hit = [c for c in boxes_at(x, 0.5, z) if not str(c.get("name", "")).startswith("pipote")]
             if hit:
                 bad("collider over the roadway at (%.1f, 0.5, %.1f): %s" % (x, z, hit[0].get("name")))
-    if not any(c for c in boxes_at(0.0, 2.0, -58.3, ("wall",))):
-        bad("no end wall behind z = -58")
-    car = [c for c in C if c.get("tag") == "car"]
-    if len(car) != 1 or abs(car[0]["center"][0] + 2.15) > 0.2 or abs(car[0]["center"][2] + 17.0) > 0.5:
-        bad("the parked car is not one box near (-2.15, 0, -17): %s" % car)
-    # geometry check of the same: nothing but the car above the asphalt between the curbs
+    if not any(c["tag"] == "wall" and c["center"][2] < -56 and abs(c["center"][0]) <= c["size"][0] / 2 and c["size"][1] >= 3 for c in C):
+        bad("nothing closes the end of the street behind z = -56")
+    if any(c.get("tag") == "car" for c in C) or any(n.startswith("carro") for n in J.get("_nodes", ())):
+        bad("no cars in this street")
+    # the oil drums: a box each, on the line of the double, clear of the middle of the street, and a prize that is won by contact
+    drums = sorted((c for c in C if str(c.get("name", "")).startswith("pipote_")), key=lambda c: c["name"])
+    if [c["name"] for c in drums] != ["pipote_%d" % i for i in range(1, 8)]:
+        bad("the drums are not pipote_1 .. pipote_7: %s" % [c["name"] for c in drums])
+    for c in drums[:6]:
+        if not (-2.95 < c["center"][0] - c["size"][0] / 2 and c["center"][0] + c["size"][0] / 2 < -0.95 and -18.0 < c["center"][2] < -16.0):
+            bad("%s is out of its place: %s" % (c["name"], c["center"]))
+    # geometry check of the same: nothing below the street plane between the curbs
     c = T.mean(1)
     lo = (np.abs(c[:, 0]) < 2.97) & (c[:, 2] < 4.0) & (c[:, 2] > -36.0) & (c[:, 1] < -0.02)
     if lo.any():
@@ -342,8 +348,11 @@ def ucv_checks(J, T):
             if h is None or abs(h - 0.385) > 0.012:
                 bad("spot_%d: the seat surface under it is at %s m above the sidewalk (0.385 wanted)" % (i, None if h is None else round(h, 3)))
     b = L.get("balancin", {})
-    if b.get("premio") != "jonron" or abs(b.get("r", 0) - 0.9) > 1e-6 or len([k for k, v in L.items() if isinstance(v, dict) and "premio" in v]) != 1:
-        bad("landmarks.balancin must be the only prize landmark: %s" % b)
+    if b.get("premio") != "jonron" or abs(b.get("r", 0) - 0.9) > 1e-6:
+        bad("landmarks.balancin must be the home run: %s" % b)
+    prizes = {k: v for k, v in L.items() if isinstance(v, dict) and "premio" in v and k != "balancin"}
+    if sorted(prizes) != ["pipote_%d" % i for i in range(1, 8)] or any(v["premio"] != "doble" or not v.get("solido") for v in prizes.values()):
+        bad("the other prizes must be the seven drums, doubles won by contact: %s" % prizes)
     A = J.get("animados") or {}
     for jk in ("balancinA", "balancinB"):
         a = A.get(jk)

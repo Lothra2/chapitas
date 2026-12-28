@@ -19,9 +19,9 @@ No other third-party artwork is used.
 
 ## Made by the pipeline (no third-party source)
 
-- Architecture, street, plaza, covered walkway, the two pump jacks, the car, the kiosk, furniture, motorbikes, trunks and the shapes of the tree crowns and palms: procedural geometry (`tools/stage/ucv/*.py`).
+- Architecture, street, plaza, covered walkways, the two pump jacks, the oil drums, the radio, the kiosk, furniture, trees and palms: procedural geometry (`tools/stage/ucv/*.py`).
 - The mountain, its clouds and the city in the backdrop: painted by code (`backdrop.py`); only the sky behind them comes from the HDRI above.
-- The glass mosaic (an original abstract composition), perforated blocks, louvre windows, hedge, leaf clusters of the trees, palm fronds, signs, flyers, banner, stains and street decals: painted by code (`textures.py`, `rotulos.py`, `foliage.py`, `detail.py`, `tools/stage/signs.py`).
+- The glass mosaic (an original abstract composition), perforated blocks, louvre windows, sprays of leaves and flowers of the trees, hedge, shrubs, weeds, palm fronds, signs, flyers, banner, stains and street decals: painted by code (`textures.py`, `rotulos.py`, `foliage.py`, `detail.py`, `tools/stage/signs.py`).
 - The stage evokes a modern university campus in Caracas with original designs. No artwork, mural, sculpture, seal or logo of any real institution is reproduced, and all names on signs are generic or invented (Cafetín El Barril).
 
 ## Fonts

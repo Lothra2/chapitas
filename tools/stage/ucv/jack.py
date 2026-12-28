@@ -176,6 +176,22 @@ def _beam(mb, j):
         mb.tube(pts, 0.012, n=4)
 
 
+def _tabla(mb, R):
+    """What the students wired to the beam: a board that says what it is worth to hit it.  It looks at the plate and rocks with the beam."""
+    if not R or "jonron" not in R:
+        return
+    w, h = R["jonron"]["size"]; u0, v0, u1, v1 = R["jonron"]["uv"]
+    lo, hi = 3.25 - h / 2, 3.25 + h / 2
+    M(mb, "balancin", col=(0.60, 0.58, 0.52))
+    K.slab(mb, (-w / 2, 0.104, lo), (w / 2, 0.128, hi))
+    mb.set(col=OSC)
+    for u in (-0.86, 0.86):                                                    # the wire
+        K.slab(mb, (u - 0.008, -0.106, lo - 0.004), (u + 0.008, 0.132, hi + 0.004), faces="xXyYzZ")
+    M(mb, "rotulos", col=(1, 1, 1))
+    P = [(w / 2, 0.134, lo), (-w / 2, 0.134, lo), (-w / 2, 0.134, hi), (w / 2, 0.134, hi)]          # +u is the left side seen from the plate
+    K.fquad(mb, *P, (0, 1, 0), uv=[(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+
+
 def _crank(mb, j):
     C = LINK["crank"]
     for sv in (-1, 1):
@@ -213,6 +229,8 @@ def _rod(mb, j):
 
 def build(mb, meta):
     import build as BD
+    p = os.path.join(WORK, "rotulos.json")
+    R = load_json(p)["rects"] if os.path.exists(p) else None
     for name, j in JACKS.items():
         z0 = BD.island_h(j["x"], j["d"]) + 0.30                      # the pad stands proud of the grass
         F = frame(j, z0)
@@ -224,6 +242,8 @@ def build(mb, meta):
             for part, fn in (("viga", _beam), ("manivela", _crank), ("biela", _pitman), ("barra", _rod)):
                 mb.set(node=f"{name}_{part}")
                 fn(mb, j)
+                if name == "balancinA" and part == "viga":
+                    _tabla(mb, R)
             mb.set(nolm=False)
         # ---- pivots and linkage data (game coordinates)
         W = lambda u, v, w: (F @ np.array([u, v, w, 1.0]))[:3]

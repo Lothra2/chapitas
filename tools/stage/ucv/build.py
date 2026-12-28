@@ -20,8 +20,8 @@ from kit import rgb, M
 S0, S1 = LM_SPLIT_D
 
 # ------------------------------------------------------------------ paint (linear, they multiply a near white base)
-CREMA = (0.78, 0.72, 0.56)
-BLANCO = (0.90, 0.89, 0.85)
+CREMA = (0.80, 0.755, 0.62)
+BLANCO = (0.92, 0.91, 0.875)
 GRIS = (0.55, 0.55, 0.54)
 ZOCALO = (0.20, 0.27, 0.33)
 AZUL = (0.035, 0.13, 0.46)
@@ -32,8 +32,8 @@ NARANJA = (0.82, 0.27, 0.03)
 VERDE = (0.08, 0.30, 0.14)
 NEGRO = (0.035, 0.035, 0.04)
 PUERTA = (0.10, 0.22, 0.30)
-FIN_SUR = [AMARILLO, AMARILLO, NARANJA, NARANJA, ROJO, ROJO, AZUL, AZUL, CELESTE, CELESTE, BLANCO]     # fin faces seen by the batter
-FIN_NORTE = [CELESTE, AZUL, AZUL, BLANCO, AMARILLO, AMARILLO, BLANCO, CELESTE, AZUL, AZUL, AMARILLO]   # seen by the pitcher
+OCRE = (0.72, 0.47, 0.055)                             # the two mosaics of the railings
+GRISMOS = (0.36, 0.385, 0.40)
 
 
 def seed_of(name):
@@ -150,20 +150,31 @@ def ground(mb, meta):
         K.slab(mb, (xa, D_N + 1.2 if sx > 0 else D_N, 0.0), (xb, FAR_D, 0.75), faces="xXZyY")
         meta.box((xa, D_N, 0.0), (xb, FAR_D, 0.75), "wall", "muro_patio")
     # ---- lawns
+    import arboles
+    SOMBRAS = arboles.sombras()
+
     def lawn_tint(x, d):
-        a = vnoise(x, d, 5.0, 21); b = vnoise(x, d, 1.7, 22)
-        t = 0.80 + 0.25 * a + 0.08 * (b - 0.5)
-        dry = np.clip((vnoise(x, d, 9.0, 23) - 0.62) * 3.0, 0, 1)               # sun-burnt patches
-        return np.stack([t * (1 + 0.35 * dry), t * (1 + 0.12 * dry), t * (1 - 0.25 * dry)], -1).clip(0, 1)
+        a = vnoise(x, d, 6.0, 21); b = vnoise(x, d, 2.1, 22); c = vnoise(x, d, 17.0, 24)
+        t = 0.50 + 0.30 * a + 0.16 * b + 0.14 * c
+        dry = np.clip((vnoise(x, d, 9.0, 23) - 0.60) * 3.2, 0, 1) * 0.85         # sun-burnt patches
+        col = np.stack([t * (0.84 + 0.42 * dry), t * (1.0 + 0.04 * dry), t * (0.86 - 0.22 * dry)], -1)
+        for (sx, sd, sr) in SOMBRAS:                                             # the shade of the trees that the shadow map does not reach
+            q = np.hypot((np.asarray(x) - sx) / sr, (np.asarray(d) - sd) / (sr * 0.8))
+            col = col * (1 - 0.52 * np.clip((1.12 - q) * 2.6, 0, 1))[..., None]
+        return col.clip(0, 1)
 
     M(mb, "cesped", node=N, lm=1, dens=0.16, col=(1, 1, 1))
-    flat(mb, -46.0, -8.6, -4.0, D_N, 0, nx=14, nd=14, hfn=lawn_h, colfn=lawn_tint)                 # beside the walkway
+    flat(mb, -24.0, -8.6, -4.0, D_N, 0, nx=14, nd=30, hfn=lawn_h, colfn=lawn_tint)                 # beside the walkway
+    flat(mb, -46.0, -24.0, -4.0, D_N, 0, nx=8, nd=14, hfn=lawn_h, colfn=lawn_tint)
     flat(mb, -46.0, -15.3, D_N, 72.0, 0, nx=10, nd=10, hfn=lawn_h, colfn=lawn_tint)                # west of the court
     mb.set(dens=0.07)
     flat(mb, -46.0, -17.0, -60.0, -4.0, 0, nx=8, nd=12, hfn=lambda x, d: np.maximum(lawn_h(x, d), 0.5), colfn=lawn_tint)
-    flat(mb, -17.0, 46.0, -60.0, -18.0, PLAZA_H, nx=12, nd=8, colfn=lawn_tint)                     # south of the plaza
+    flat(mb, -17.0, 19.0, -44.0, -18.0, PLAZA_H, nx=18, nd=18, colfn=lawn_tint)                    # south of the plaza
+    flat(mb, -17.0, 19.0, -60.0, -44.0, PLAZA_H, nx=9, nd=5, colfn=lawn_tint)
+    flat(mb, 19.0, 46.0, -60.0, -18.0, PLAZA_H, nx=6, nd=8, colfn=lawn_tint)
     flat(mb, 17.0, 46.0, -18.0, 72.0, 0.15, nx=4, nd=8, colfn=lawn_tint)                           # behind the school
     flat(mb, 15.3, 17.0, D_N, 72.0, 0.15, colfn=lawn_tint)
+    flat(mb, -15.3, 15.3, FONDO["d"], 72.0, 0.15, nx=8, nd=4, colfn=lawn_tint)                     # the garden behind the corridor
     mb.set(dens=0.02)
     flat(mb, -160.0, 160.0, -200.0, -60.0, PLAZA_H - 0.3, nx=8, nd=4, colfn=lawn_tint)             # far south, up to the clock tower
 
@@ -215,7 +226,8 @@ def plaza(mb, meta):
 
 
 # =====================================================================================================================
-# the school (+x): ground floor with doors and the mosaic, two upper floors behind an egg-crate of sunshades
+# the school (+x): a white frame of columns and one long cornice; the walls stand a hand behind it.  Ground floor with doors and the
+# mosaic, two upper floors with railings of yellow and gray tesserae and windows behind upright white blades
 # =====================================================================================================================
 COLS_D = [-3.9 + 3.6 * k for k in range(12)]           # column lines of the school
 MURAL = (7.1, 21.1)                                    # the mosaic along d
@@ -240,10 +252,6 @@ def school(mb, meta):
         mb.set(node=N, lm=lm_for((da + db) / 2))
         U = lambda d: db - d
         regs = []
-        for c in COLS_D:                               # pilasters: the columns of the frame show on the wall
-            lo, hi = max(c - 0.2, da), min(c + 0.2, db)
-            if hi - lo > 0.05 and not (MURAL[0] - 0.3 < c < MURAL[1] + 0.3):
-                regs.append(dict(rect=(U(hi), 0.0, hi - lo, Hw), kind="solid", mat="concreto", proud=0.05, col=(1, 1, 1)))
         if da < MURAL[0] < db:
             regs.append(dict(rect=(U(MURAL[1]), 0.42, MURAL[1] - MURAL[0], 2.72), kind="solid", mat="mosaico", proud=0.06, col=BLANCO, name="mural"))
             regs.append(dict(rect=(U(MURAL[1] + 0.06), 0.0, MURAL[1] - MURAL[0] + 0.12, 0.42), kind="solid", mat="concreto", proud=0.10, col=(0.9, 0.9, 0.9)))
@@ -253,6 +261,11 @@ def school(mb, meta):
         if da <= CALADO_BAY[0] and CALADO_BAY[1] <= db:
             regs.append(dict(rect=(U(CALADO_BAY[1]), 1.0, CALADO_BAY[1] - CALADO_BAY[0], 2.0), kind="hole", depth=0.16, name="calado",
                              reveal_mat="concreto", reveal_col=(0.9, 0.9, 0.9)))
+        regs.append(dict(rect=(0.0, Hw - 0.20, db - da, 0.20), kind="solid", mat="friso", proud=0.07, col=BLANCO))     # string course under the first floor
+        for c in COLS_D:
+            lo, hi = max(c - ESC["col_w"] / 2, da), min(c + ESC["col_w"] / 2, db)
+            if hi - lo > 0.05:
+                regs.append(dict(rect=(U(hi), 0.0, hi - lo, Hw), kind="solid", mat="friso", proud=ESC["proud"], col=BLANCO))
         ch, holes = SB.wall(mb, (xw, db, hb), eu, ev, db - da, Hw, regions=regs, bands=[(0.95, ZOCALO)], mat="friso", col=CREMA,
                             dens=1.0, name="escuela_pb")
         for hinfo in holes:
@@ -275,95 +288,14 @@ def school(mb, meta):
     mb.quad(P(u0, v0, -0.03), P(u0 + w, v0, -0.03), P(u0 + w, v0 + h, -0.03), P(u0, v0 + h, -0.03), chart=hi["chart"],
             st=[[a0, b0], [a1, b0], [a1, b1], [a0, b1]], uv=np.array([[0, 0], [w, 0], [w, h], [0, h]]) * s)
     A0 = ESC["alto_d0"]                                  # the upper floors start here; south of it the ground floor has a roof terrace
+    ztop = ESC["h0"] + ESC["floor"] * ESC["floors"]
+    hc = ztop + ESC["cornisa"]                           # top of the cornice
     meta.box((xw, -4.2, 0.0), (17.0, A0, ESC["h0"] + 0.45), "wall", "escuela_sur")
-    meta.box((xw, A0, 0.0), (17.0, D_N, 10.9), "wall", "escuela")
-    # ---- upper floors
-    xf = xw - ESC["over"]                                # front plane of the sunshades
-    z0 = ESC["h0"]; fh = ESC["floor"]; slab = 0.34
-    ztop = z0 + fh * ESC["floors"]
-    for da, db in ((A0, S1), (S1, D_N)):
-        lm = lm_for((da + db) / 2)
-        L = db - da
-        mb.set(node=N, lm=lm)
-        for f in range(ESC["floors"] + 1):
-            zs = z0 + fh * f
-            # slab edge: front, underside, top (the top is seen from the high cameras)
-            M(mb, "concreto", dens=0.7, col=(0.97, 0.96, 0.93))
-            ch = mb.new_chart()
-            K.fquad(mb, (xf, da, zs), (xf, db, zs), (xf, db, zs + slab), (xf, da, zs + slab), (-1, 0, 0), chart=ch, st=[[0, 0], [L, 0], [L, slab], [0, slab]])
-            meta.anchors["escuela_losa_%d_%d" % (lm, f)] = dict(chart=ch, da=da, db=db, zs=zs, x=xf)       # st = (d - da, h - zs)
-            K.fquad(mb, (xf, da, zs), (xf, db, zs), (xw, db, zs), (xw, da, zs), (0, 0, -1), chart=ch, st=[[0, 0.4], [L, 0.4], [L, 1.2], [0, 1.2]])
-            if f < ESC["floors"]:
-                K.fquad(mb, (xf, da, zs + slab), (xf, db, zs + slab), (xw, db, zs + slab), (xw, da, zs + slab), (0, 0, 1), chart=ch,
-                        st=[[0, 1.26], [L, 1.26], [L, 2.06], [0, 2.06]])
-        for f in range(ESC["floors"]):
-            zs = z0 + fh * f + slab
-            zc = z0 + fh * (f + 1)
-            # the wall behind the sunshades: sill, band of louvre windows, lintel
-            ch = mb.new_chart()
-            v = [zs, zs + 0.86, zs + 2.30, zc]
-            for i, (mat, col) in enumerate((("friso", BLANCO if f else CREMA), ("ventana", (1, 1, 1)), ("concreto", (0.95, 0.95, 0.93)))):
-                M(mb, mat, col=col, dens=0.6)
-                s = matlib.uvs(mat)
-                if mat == "ventana":                                    # two modules of 1.2 m per repeat, in step with the fins
-                    ua, ub = (da + 3.9) / 2.4, (db + 3.9) / 2.4
-                    uv = [[ua, 0], [ub, 0], [ub, 1], [ua, 1]]
-                else:
-                    uv = [[da * s, v[i] * s], [db * s, v[i] * s], [db * s, v[i + 1] * s], [da * s, v[i + 1] * s]]
-                K.fquad(mb, (xw, da, v[i]), (xw, db, v[i]), (xw, db, v[i + 1]), (xw, da, v[i + 1]), (-1, 0, 0), chart=ch,
-                        st=[[0, v[i] - zs], [L, v[i] - zs], [L, v[i + 1] - zs], [0, v[i + 1] - zs]], uv=uv)
-            meta.anchors["escuela_piso_%d_%d" % (lm, f)] = dict(chart=ch, da=da, db=db, zs=zs, x=xw)      # st = (d - da, h - zs)
-        # parapet
-        M(mb, "concreto", dens=0.5, col=(0.97, 0.96, 0.93))
-        ch = mb.new_chart()
-        K.fquad(mb, (xf, da, ztop + slab), (xf, db, ztop + slab), (xf, db, ztop + 0.95), (xf, da, ztop + 0.95), (-1, 0, 0), chart=ch, st=[[0, 0], [L, 0], [L, 0.61], [0, 0.61]])
-        meta.anchors["escuela_parapeto_%d" % lm] = dict(chart=ch, da=da, db=db, zs=ztop + slab, x=xf)
-        K.fquad(mb, (xf, da, ztop + 0.95), (xf, db, ztop + 0.95), (xf + 0.25, db, ztop + 0.95), (xf + 0.25, da, ztop + 0.95), (0, 0, 1), chart=ch,
-                st=[[0, 0.7], [L, 0.7], [L, 0.95], [0, 0.95]])
-    # ---- fins: thin painted blades every 1.2 m, a concrete column blade every third
-    nf = int(round((D_N - (-4.2) - 0.6) / 1.2))
-    for j in range(nf + 1):
-        dj = -3.9 + 1.2 * j
-        if dj < A0:
-            continue
-        is_col = j % 3 == 0
-        t = 0.30 if is_col else 0.07
-        bay = min(j // 3, 10)
-        for f in range(ESC["floors"]):
-            zs = z0 + fh * f + slab
-            zc = z0 + fh * (f + 1)
-            lm = lm_for(dj)
-            mb.set(node=N, lm=lm, dens=0.45)
-            if is_col:
-                M(mb, "concreto", col=(0.97, 0.96, 0.93))
-                cs = cn = cf = (0.97, 0.96, 0.93)
-            else:
-                M(mb, "friso")
-                cs = FIN_SUR[(bay + f * 2) % len(FIN_SUR)]; cn = FIN_NORTE[(bay + f * 3) % len(FIN_NORTE)]; cf = BLANCO
-            xa = xf + (0.0 if is_col else 0.05)
-            mb.box((xa, dj - t / 2, zs), (xw, dj + t / 2, zc), faces="y", col=cs)
-            mb.box((xa, dj - t / 2, zs), (xw, dj + t / 2, zc), faces="Y", col=cn)
-            mb.box((xa, dj - t / 2, zs), (xw, dj + t / 2, zc), faces="x", col=cf)
-    meta.box((xf, A0, z0), (xw, D_N, ztop + 0.95), "wall", "escuela_alto")
-    meta.roof((xf, A0, ztop + 0.75), (17.0, D_N, ztop + 0.95), "escuela", "slab")
-    meta.roof((xw, -4.2, z0 - 0.2), (17.0, A0, z0 + 0.45), "escuela", "terraza")
-    # ---- end walls and the hidden sides (cheap: they only matter for bounced light and for replays)
-    for dd, nrm, lm in ((-4.2, -1, lm_for(-4.2)), (D_N, 1, 1)):
-        du = A0 if nrm < 0 else dd                       # the upper floors end at the terrace on the south side
-        M(mb, "concreto", node=N, lm=lm, dens=0.35, col=(0.97, 0.96, 0.93))
-        ch = mb.new_chart()
-        K.fquad(mb, (xw, dd, hb), (17.0, dd, hb), (17.0, dd, z0), (xw, dd, z0), (0, nrm, 0), chart=ch, st=[[0, 0], [13.1, 0], [13.1, z0 - hb], [0, z0 - hb]])
-        M(mb, "concreto", node=N, lm=lm_for(du), dens=0.5 if nrm < 0 else 0.35, col=(0.97, 0.96, 0.93))
-        ch = mb.new_chart()
-        K.fquad(mb, (xf, du, z0), (17.0, du, z0), (17.0, du, ztop + 0.95), (xf, du, ztop + 0.95), (0, nrm, 0), chart=ch,
-                st=[[0, 0], [13.9, 0], [13.9, ztop + 0.95 - z0], [0, ztop + 0.95 - z0]])
-        if nrm < 0:
-            meta.anchors["escuela_testero"] = dict(chart=ch, x0=xf, d=du, z0=z0)          # st = (x - x0, h - z0); it faces the plaza
-        dq = du - 0.012 * nrm                            # the same wall seen from between the fins
-        K.fquad(mb, (xf, dq, z0), (xw, dq, z0), (xw, dq, ztop + 0.95), (xf, dq, ztop + 0.95), (0, -nrm, 0))
-    M(mb, "concreto", node=N, lm=1, dens=0.08, col=(0.9, 0.9, 0.88))
-    K.fquad(mb, (17.0, -4.2, 0.15), (17.0, D_N, 0.15), (17.0, D_N, ztop + 0.95), (17.0, -4.2, ztop + 0.95), (1, 0, 0))
-    K.fquad(mb, (xf, A0, ztop + 0.8), (17.0, A0, ztop + 0.8), (17.0, D_N, ztop + 0.8), (xf, D_N, ztop + 0.8), (0, 0, 1))
+    meta.box((xw, A0, 0.0), (17.0, D_N, hc), "wall", "escuela")
+    for c in COLS_D:
+        meta.box((xw - ESC["proud"], c - ESC["col_w"] / 2, 0.0), (xw, c + ESC["col_w"] / 2, hc - 0.02 if c > A0 else ESC["h0"]), "wall", "columna")
+    school_upper(mb, meta, A0, ztop, hc)
+    z0 = ESC["h0"]
     # ---- roof terrace of the south wing: weathered slab, a low parapet, a plastic water tank and a condenser
     lm = lm_for(-4.2)
     pt = z0 + 0.45
@@ -397,16 +329,163 @@ def school(mb, meta):
     return holes_all
 
 
+def school_upper(mb, meta, A0, ztop, hc):
+    """The two upper floors: per bay a railing of mosaic, a window set back behind four upright blades, a plain lintel."""
+    N = "escuela"
+    xw = FACADE
+    xf = xw - ESC["proud"]                               # face of the columns, of the blades and of the frames
+    xr = xw + ESC["hondo"]                               # glass
+    z0, fh, cw = ESC["h0"], ESC["floor"], ESC["col_w"]
+    va, vb = 1.02, 2.56                                  # window opening above each floor
+    cols = [c for c in COLS_D if c > A0]
+    for da, db in ((A0, S1), (S1, D_N)):
+        lm = lm_for((da + db) / 2)
+        L = db - da
+        mb.set(node=N, lm=lm)
+        for f in range(ESC["floors"]):
+            zs = z0 + fh * f
+            # ---- railing: one strip, the tesserae change colour at every column
+            ch = mb.new_chart(dens=0.7)
+            M(mb, "mosaico", col=(1, 1, 1))
+            s = mb.uvs
+            for k, c in enumerate(cols):
+                a, b = c, (cols[k + 1] if k + 1 < len(cols) else D_N)
+                if k == 0:
+                    a = A0
+                if not (da - 1e-6 <= a and b <= db + 1e-6):
+                    a, b = max(a, da), min(b, db)
+                if b - a < 0.1:
+                    continue
+                q = OCRE if (k + f) % 2 == 0 else GRISMOS
+                K.fquad(mb, (xw, a, zs), (xw, b, zs), (xw, b, zs + va), (xw, a, zs + va), (-1, 0, 0), chart=ch, col=q,
+                        st=[[a - da, 0], [b - da, 0], [b - da, va], [a - da, va]], uv=np.array([[a, zs], [b, zs], [b, zs + va], [a, zs + va]]) * s)
+            meta.anchors["escuela_baranda_%d_%d" % (lm, f)] = dict(chart=ch, da=da, db=db, zs=zs, x=xw)         # st = (d - da, h - zs)
+            # ---- lintel and the plain band up to the next floor
+            M(mb, "friso", dens=0.7, col=BLANCO)
+            ch = mb.new_chart()
+            K.fquad(mb, (xw, da, zs + vb), (xw, db, zs + vb), (xw, db, zs + fh), (xw, da, zs + fh), (-1, 0, 0), chart=ch, st=[[0, 0], [L, 0], [L, fh - vb], [0, fh - vb]])
+            meta.anchors["escuela_dintel_%d_%d" % (lm, f)] = dict(chart=ch, da=da, db=db, zs=zs + vb, x=xw)
+            # ---- the opening: sill, soffit and the glass at the back
+            M(mb, "friso", dens=0.45, col=BLANCO)
+            ch = mb.new_chart()
+            w = xr - xw
+            K.fquad(mb, (xw, da, zs + va), (xw, db, zs + va), (xr, db, zs + va), (xr, da, zs + va), (0, 0, 1), chart=ch, st=[[0, 0], [L, 0], [L, w], [0, w]])
+            K.fquad(mb, (xw, da, zs + vb), (xw, db, zs + vb), (xr, db, zs + vb), (xr, da, zs + vb), (0, 0, -1), chart=ch, st=[[0, w + .05], [L, w + .05], [L, 2 * w + .05], [0, 2 * w + .05]])
+            M(mb, "ventana", dens=0.4, col=(1, 1, 1))
+            ua, ub = (da + 3.9) / 2.4, (db + 3.9) / 2.4
+            K.fquad(mb, (xr, da, zs + va), (xr, db, zs + va), (xr, db, zs + vb), (xr, da, zs + vb), (-1, 0, 0), uv=[[ua, 0.02], [ub, 0.02], [ub, 0.98], [ua, 0.98]])
+            # ---- thin lips above and below the blades: a line of shade on the mosaic
+            M(mb, "friso", dens=0.6, col=BLANCO)
+            for h in (va - 0.07, vb):
+                K.slab(mb, (xw - 0.09, da, zs + h), (xw, db, zs + h + 0.07), faces="xzZ")
+        # ---- columns, blades
+        for k, c in enumerate(cols):
+            if not (da <= c < db):
+                continue
+            a, b = c - cw / 2, c + cw / 2
+            if k == 0:
+                a = A0                                   # the corner piers are wider: they close the end walls
+            if k == len(cols) - 1:
+                b = D_N
+            M(mb, "friso", dens=0.6, col=BLANCO)
+            mb.box((xf, a, z0), (xw, b, ztop), faces="xyY", one_chart=True)
+            c2 = cols[k + 1] if k + 1 < len(cols) else None
+            if c2 is None:
+                continue
+            for f in range(ESC["floors"]):
+                zs = z0 + fh * f
+                for j in range(4):
+                    dj = b + (c2 - cw / 2 - b) * (j + 1) / 5
+                    mb.set(dens=0.4)
+                    mb.box((xw - 0.05, dj - 0.04, zs + va), (xr, dj + 0.04, zs + vb), faces="xyY", one_chart=True)
+        # ---- the cornice: one long white eave
+        M(mb, "friso", dens=0.6, col=BLANCO)
+        xc = xf - 0.22
+        ch = mb.new_chart()
+        ht = ESC["cornisa"]
+        K.fquad(mb, (xc, da, ztop), (xc, db, ztop), (xc, db, hc), (xc, da, hc), (-1, 0, 0), chart=ch, st=[[0, 0], [L, 0], [L, ht], [0, ht]])
+        meta.anchors["escuela_cornisa_%d" % lm] = dict(chart=ch, da=da, db=db, zs=ztop, x=xc)
+        K.fquad(mb, (xc, da, ztop), (xc, db, ztop), (xr, db, ztop), (xr, da, ztop), (0, 0, -1), chart=ch, st=[[0, .5], [L, .5], [L, .5 + xr - xc], [0, .5 + xr - xc]])
+    # ---- end walls
+    xc = xf - 0.22
+    for dd, nrm, h0 in ((A0, -1, z0), (D_N, 1, CURB_H)):
+        lm = lm_for(dd)
+        M(mb, "friso", node=N, lm=lm, dens=0.55 if nrm < 0 else 0.3, col=BLANCO)
+        ch = mb.new_chart()
+        W = 17.0 - xf
+        K.fquad(mb, (xf, dd, h0), (17.0, dd, h0), (17.0, dd, ztop), (xf, dd, ztop), (0, nrm, 0), chart=ch, st=[[0, 0], [W, 0], [W, ztop - h0], [0, ztop - h0]])
+        if nrm < 0:
+            meta.anchors["escuela_testero"] = dict(chart=ch, x0=xf, d=dd, z0=h0)          # st = (x - x0, h - z0); it faces the plaza
+        # the eave turns the corner
+        dq = dd + 0.22 * nrm
+        ch = mb.new_chart()
+        Wc = 17.0 - xc
+        K.fquad(mb, (xc, dq, ztop), (17.0, dq, ztop), (17.0, dq, hc), (xc, dq, hc), (0, nrm, 0), chart=ch, st=[[0, 0], [Wc, 0], [Wc, hc - ztop], [0, hc - ztop]])
+        K.fquad(mb, (xc, dq, ztop), (17.0, dq, ztop), (17.0, dd, ztop), (xc, dd, ztop), (0, 0, -1), chart=ch, st=[[0, .5], [Wc, .5], [Wc, .72], [0, .72]])
+        lo, hi = sorted((dd, dq))
+        K.fquad(mb, (xc, lo, ztop), (xc, hi, ztop), (xc, hi, hc), (xc, lo, hc), (-1, 0, 0), chart=ch, st=[[0, .8], [.22, .8], [.22, .8 + hc - ztop], [0, .8 + hc - ztop]])
+    # ---- the two perforated screens and the small windows of the end wall, as in the real one: they air the stairs
+    lm = lm_for(A0)
+    for f in range(ESC["floors"]):
+        zs = z0 + fh * f
+        calado(mb, meta, "y", A0, (6.3, 11.6), (zs + (0.55 if f == 0 else 0.42), zs + (3.0 if f == 0 else 2.98)), lm)
+        for x0 in (12.7, 14.6):
+            ventanita(mb, x0, A0, zs + 1.15, 1.35, 1.05, lm)
+    # ---- roof
+    M(mb, "concreto", node=N, lm=1, dens=0.08, col=(0.9, 0.9, 0.88))
+    K.fquad(mb, (17.0, -4.2, 0.15), (17.0, D_N, 0.15), (17.0, D_N, hc), (17.0, -4.2, hc), (1, 0, 0))
+    K.fquad(mb, (xc, A0 - 0.22, hc), (17.0, A0 - 0.22, hc), (17.0, D_N + 0.22, hc), (xc, D_N + 0.22, hc), (0, 0, 1))
+    meta.roof((xc, A0 - 0.22, ztop + 0.05), (17.0, D_N + 0.22, hc), "escuela", "slab")
+    meta.roof((xw, -4.2, z0 - 0.2), (17.0, A0, z0 + 0.45), "escuela", "terraza")
+    # ---- south wing: its end wall
+    M(mb, "friso", node=N, lm=lm_for(-4.2), dens=0.35, col=CREMA)
+    ch = mb.new_chart()
+    K.fquad(mb, (xw, -4.2, CURB_H), (17.0, -4.2, CURB_H), (17.0, -4.2, z0), (xw, -4.2, z0), (0, -1, 0), chart=ch, st=[[0, 0], [13.1, 0], [13.1, z0 - CURB_H], [0, z0 - CURB_H]])
+
+
+def calado(mb, meta, eje, plano, a, h, lm, node="escuela", dens=0.5, marco=BLANCO):
+    """A screen of perforated blocks in a white frame that stands proud of a wall which faces south.  a = range along x, h = heights."""
+    a0, a1 = a; h0, h1 = h
+    t = 0.10
+    M(mb, "friso", node=node, lm=lm, nolm=False, dens=dens, col=marco)
+    for lo, hi in (((a0 - 0.12, plano - t, h0 - 0.12), (a1 + 0.12, plano, h0)), ((a0 - 0.12, plano - t, h1), (a1 + 0.12, plano, h1 + 0.12)),
+                   ((a0 - 0.12, plano - t, h0), (a0, plano, h1)), ((a1, plano - t, h0), (a1 + 0.12, plano, h1))):
+        K.slab(mb, lo, hi, faces="yxXzZ")
+    M(mb, "interior", col=(1, 1, 1), dens=0.2)
+    K.fquad(mb, (a0, plano - 0.005, h0), (a1, plano - 0.005, h0), (a1, plano - 0.005, h1), (a0, plano - 0.005, h1), (0, -1, 0))
+    M(mb, "calado", col=(1, 1, 1), dens=dens)
+    s = matlib.uvs("calado")
+    n, m = round((a1 - a0) * s * 4) / 4, round((h1 - h0) * s * 4) / 4                    # whole blocks
+    K.fquad(mb, (a0, plano - 0.06, h0), (a1, plano - 0.06, h0), (a1, plano - 0.06, h1), (a0, plano - 0.06, h1), (0, -1, 0), uv=[[0, 0], [n, 0], [n, m], [0, m]])
+
+
+def ventanita(mb, x0, d, h0, w, hh, lm, node="escuela", dens=0.5):
+    """A small window with its white frame on a wall that faces south."""
+    M(mb, "friso", node=node, lm=lm, nolm=False, dens=dens, col=BLANCO)
+    for lo, hi in (((x0 - 0.07, d - 0.06, h0 - 0.07), (x0 + w + 0.07, d, h0)), ((x0 - 0.07, d - 0.06, h0 + hh), (x0 + w + 0.07, d, h0 + hh + 0.07)),
+                   ((x0 - 0.07, d - 0.06, h0), (x0, d, h0 + hh)), ((x0 + w, d - 0.06, h0), (x0 + w + 0.07, d, h0 + hh))):
+        K.slab(mb, lo, hi, faces="yxXzZ")
+    M(mb, "ventana", col=(1, 1, 1))
+    K.fquad(mb, (x0, d - 0.01, h0), (x0 + w, d - 0.01, h0), (x0 + w, d - 0.01, h0 + hh), (x0, d - 0.01, h0 + hh), (0, -1, 0), uv=[[0, 0.02], [0.5, 0.02], [0.5, 0.98], [0, 0.98]])
+
+
 # =====================================================================================================================
 # covered walkway (-x): planter with hedge, thin wavy shell on slanted frames
 # =====================================================================================================================
 FRAMES_D = [-2.2 + 3.6 * k for k in range(11)]
-SHELL = dict(x0=-9.0, x1=-5.2, d0=-4.0, d1=35.6, low=2.78, rise=0.34, t=0.08)   # x1: the edge of its shade stays 0.6 m west of the batter (x -1.06)
+SHELL = dict(x0=-9.0, x1=-5.5, d0=-4.0, d1=35.6, low=2.78, rise=0.62, t=0.08, wing=0.15)   # x1: the edge of its shade stays west of the batter (x -1.06)
+
+
+def arc_h(s, chord, rise):
+    """Height of a round vault above its springing, s metres from its centre."""
+    R = (chord * chord / 4 + rise * rise) / (2 * rise)
+    return np.sqrt(np.maximum(R * R - np.asarray(s, float) ** 2, 0.0)) - (R - rise)
 
 
 def shell_h(d):
-    """Underside of the canopy: it sits on the frames and rises between them."""
-    return SHELL["low"] + SHELL["rise"] * (0.5 - 0.5 * np.cos(2 * np.pi * (np.asarray(d, float) - FRAMES_D[0]) / 3.6))
+    """Underside of the canopy: a round vault from frame to frame."""
+    q = (np.asarray(d, float) - FRAMES_D[0]) / 3.6
+    return SHELL["low"] + arc_h((q - np.floor(q) - 0.5) * 3.6, 3.6, SHELL["rise"])
 
 
 def walkway(mb, meta):
@@ -443,34 +522,32 @@ def walkway(mb, meta):
         K.extrude(mb, col_poly, (0, dk, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), t, caps="ab", skip=(0, 2))
         beam = [(-9.0, 2.66), (-6.95, 2.36), (-5.95, 2.36), (SHELL["x1"], 2.58), (SHELL["x1"], SHELL["low"] + 0.01), (-9.0, SHELL["low"] + 0.01)]
         K.extrude(mb, beam, (0, dk, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), t * 0.9, caps="ab")
-    # ---- the shell
-    for d0, d1 in ((SHELL["d0"], S1), (S1, SHELL["d1"])):
+    # ---- the shell: one patch per vault, so the valley over every frame stays a crease
+    X0, X1 = SHELL["x0"], SHELL["x1"]
+    xs = np.array([X0, X0 + 0.7, (X0 + X1) / 2, X1 - 0.7, X1])
+    lip = np.array([1.0, 0.24, 0.0, 0.24, 1.0]) * SHELL["wing"]                  # both long edges turn up: gull wings on their row of columns
+    cuts = [SHELL["d0"]] + [c for c in FRAMES_D if SHELL["d0"] < c < SHELL["d1"]] + [SHELL["d1"]]
+    for d0, d1 in zip(cuts[:-1], cuts[1:]):
         lm = lm_for((d0 + d1) / 2)
-        n = max(2, int(round((d1 - d0) / 0.45)))
+        n = 8 if d1 - d0 > 2 else 4
         ds = np.linspace(d0, d1, n + 1)
-        hu = shell_h(ds); ht = hu + SHELL["t"]
-        xs = np.array([SHELL["x0"], SHELL["x0"] + 0.5, (SHELL["x0"] + SHELL["x1"]) / 2, SHELL["x1"] - 0.5, SHELL["x1"]])
-        lip = np.array([0.10, 0.0, 0.0, 0.0, 0.10])                              # both long edges turn up a little
+        hu = shell_h(np.clip(ds, d0 + 1e-6, d1 - 1e-6)); ht = hu + SHELL["t"]
         M(mb, "concreto", node=N, lm=lm, dens=0.55, col=(1, 1, 1))
         for top in (True, False):
             P = np.zeros((n + 1, len(xs), 3))
             P[..., 0] = xs[None, :]; P[..., 1] = ds[:, None]
             P[..., 2] = (ht if top else hu)[:, None] + lip[None, :]
-            if top:
-                mb.set(col=(0.80, 0.79, 0.75))                                   # weathered top
-            else:
-                mb.set(col=(1, 1, 1))
+            mb.set(col=(0.80, 0.79, 0.75) if top else (1, 1, 1))                 # weathered top
             K.patch(mb, P, uv=P[..., :2] * mb.uvs, st=P[..., :2].copy(), hint=(0, 0, 1 if top else -1))
-        for xe, sgn in ((SHELL["x1"], 1), (SHELL["x0"], -1)):                    # the thin edges
+        mb.set(col=(1, 1, 1))
+        for xe, sgn in ((X1, 1), (X0, -1)):                                      # the thin edges
             P = np.zeros((2, n + 1, 3))
             P[..., 0] = xe; P[..., 1] = ds[None, :]
-            P[0, :, 2] = hu + 0.10; P[1, :, 2] = ht + 0.10
+            P[0, :, 2] = hu + SHELL["wing"]; P[1, :, 2] = ht + SHELL["wing"]
             K.patch(mb, P, hint=(sgn, 0, 0))
     for dd, sgn in ((SHELL["d0"], -1), (SHELL["d1"], 1)):                        # end faces
         M(mb, "concreto", node=N, lm=lm_for(dd), dens=0.55, col=(1, 1, 1))
         h = float(shell_h(dd))
-        xs = np.array([SHELL["x0"], SHELL["x0"] + 0.5, (SHELL["x0"] + SHELL["x1"]) / 2, SHELL["x1"] - 0.5, SHELL["x1"]])
-        lip = np.array([0.10, 0.0, 0.0, 0.0, 0.10])
         P = np.zeros((2, len(xs), 3))
         P[..., 0] = xs[None, :]; P[..., 1] = dd
         P[0, :, 2] = h + lip; P[1, :, 2] = h + SHELL["t"] + lip
@@ -479,78 +556,109 @@ def walkway(mb, meta):
 
 
 # =====================================================================================================================
-# end building (north): tall blank volume with the name on the left, a low dark portico in the middle and right
+# the end of the street (north): a covered corridor of round vaults across the court; behind it a white building with the name of the
+# school, and to its right a screen of perforated blocks with the garden and the mountain above it
 # =====================================================================================================================
-REMATE = dict(d=FAR_D, x0=-15.0, x1=15.0, tall=(-9.5, -2.2), h_tall=6.3, h_low=3.9, fascia=3.45, floor=0.3, depth=3.0)
-
-
-def end_building(mb, meta):
+def corridor(mb, meta):
     N = "remate"
-    R = REMATE
-    d0 = R["d"]
+    c = COR
+    x0, x1, d0, d1, g = c["x0"], c["x1"], c["d0"], c["d1"], c["floor"]
+    dc = (d0 + d1) / 2
+    W = x1 - x0
+    # ---- its floor
+    M(mb, "piso", node=N, lm=1, dens=0.3, col=(0.96, 0.96, 0.95))
+    ch = mb.new_chart()
+    K.fquad(mb, (x0, d0 - 0.4, 0), (x1, d0 - 0.4, 0), (x1, d0 - 0.4, g), (x0, d0 - 0.4, g), (0, -1, 0), chart=ch, st=[[0, 0], [W, 0], [W, g], [0, g]])
+    K.fquad(mb, (x0, d0 - 0.4, g), (x1, d0 - 0.4, g), (x1, FONDO["d"], g), (x0, FONDO["d"], g), (0, 0, 1), chart=ch,
+            st=[[0, 0.2], [W, 0.2], [W, 0.6 + FONDO["d"] - d0], [0, 0.6 + FONDO["d"] - d0]])
+    meta.box((x0, d0 - 0.4, 0.0), (x1, FONDO["d"], g), "ground", "anden_remate")
+    # ---- the vaults: round from column to column, both long edges turned up
+    ds = np.array([d0, d0 + 0.6, dc, d1 - 0.6, d1])
+    lift = np.array([1.0, 0.30, 0.0, 0.30, 1.0]) * c["wing"]
+    cols = np.arange(x0 + c["x_col"], x1, c["bay"])
+    cuts = [x0] + list(cols) + [x1]
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        xm = (a + b) / 2 if b - a > 3 else (a if a == x0 else b)                 # the last ones are half a vault
+        n = 12 if b - a > 3 else 6
+        xs = np.linspace(a, b, n + 1)
+        hu = c["spring"] + arc_h(xs - xm, c["bay"], c["rise"])
+        M(mb, "friso", dens=0.42, col=BLANCO)
+        for top in (True, False):
+            P = np.zeros((len(ds), n + 1, 3))
+            P[..., 0] = xs[None, :]; P[..., 1] = ds[:, None]
+            P[..., 2] = hu[None, :] + lift[:, None] + (c["t"] if top else 0)
+            mb.set(col=(0.74, 0.73, 0.69) if top else BLANCO)
+            K.patch(mb, P, uv=P[..., :2] * mb.uvs, st=P[..., :2].copy(), hint=(0, 0, 1 if top else -1))
+        mb.set(col=BLANCO)
+        for dd, sgn in ((d0, -1), (d1, 1)):
+            P = np.zeros((2, n + 1, 3))
+            P[..., 0] = xs[None, :]; P[..., 1] = dd
+            P[0, :, 2] = hu + c["wing"]; P[1, :, 2] = hu + c["wing"] + c["t"]
+            K.patch(mb, P, hint=(0, sgn, 0))
+    for xc in cols:                                                              # slim columns that open like a Y to hold both wings
+        M(mb, "friso", dens=0.5, col=BLANCO)
+        K.extrude(mb, [(-0.15, g), (0.15, g), (0.15, 2.30), (-0.15, 2.30)], (xc, dc, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), 0.24, skip=(0, 2))
+        K.extrude(mb, [(-0.15, 2.30), (0.15, 2.30), (1.30, c["spring"] + 0.03), (-1.30, c["spring"] + 0.03)], (xc, dc, 0), (0, 1, 0), (0, 0, 1), (1, 0, 0), 0.20, skip=(0, 2))
+        meta.box((xc - 0.12, dc - 0.15, 0.0), (xc + 0.12, dc + 0.15, c["spring"]), "pole", "poste")
+    meta.roof((x0, d0, c["spring"]), (x1, d1, c["spring"] + c["rise"] + c["wing"]), "corredor", "shell")
+
+
+def fondo(mb, meta):
+    N = "remate"
+    R = FONDO
+    x0, x1, d0, d1, h = R["x0"], R["x1"], R["d"], R["d1"], R["h"]
+    g = COR["floor"]
+    W = x1 - x0
+    # ---- the white building: plain walls, one eave
     mb.set(node=N, lm=1)
-    # ---- platform with two steps
-    M(mb, "piso", dens=0.3, col=(0.96, 0.96, 0.95))
-    ch = mb.new_chart()
-    K.fquad(mb, (R["x0"], d0 - 1.1, 0), (R["x1"], d0 - 1.1, 0), (R["x1"], d0 - 1.1, 0.15), (R["x0"], d0 - 1.1, 0.15), (0, -1, 0), chart=ch, st=[[0, 0], [30, 0], [30, 0.15], [0, 0.15]])
-    K.fquad(mb, (R["x0"], d0 - 1.1, 0.15), (R["x1"], d0 - 1.1, 0.15), (R["x1"], d0 - 0.75, 0.15), (R["x0"], d0 - 0.75, 0.15), (0, 0, 1), chart=ch, st=[[0, 0.2], [30, 0.2], [30, 0.55], [0, 0.55]])
-    K.fquad(mb, (R["x0"], d0 - 0.75, 0.15), (R["x1"], d0 - 0.75, 0.15), (R["x1"], d0 - 0.75, 0.3), (R["x0"], d0 - 0.75, 0.3), (0, -1, 0), chart=ch, st=[[0, 0.6], [30, 0.6], [30, 0.75], [0, 0.75]])
-    K.fquad(mb, (R["x0"], d0 - 0.75, 0.3), (R["x1"], d0 - 0.75, 0.3), (R["x1"], d0 + R["depth"], 0.3), (R["x0"], d0 + R["depth"], 0.3), (0, 0, 1), chart=ch,
-            st=[[0, 0.8], [30, 0.8], [30, 0.8 + 0.75 + R["depth"]], [0, 0.8 + 0.75 + R["depth"]]])
-    meta.box((R["x0"], d0 - 1.1, 0.0), (R["x1"], d0, 0.3), "ground", "anden_remate")
-    # ---- the tall blank volume (board formed concrete) that carries the letters
-    ta, tb = R["tall"]
-    M(mb, "concreto", dens=0.45, col=(1, 1, 1))
+    M(mb, "friso", dens=0.5, col=BLANCO)
     ch = mb.new_chart(name="remate_alto")
-    W = tb - ta
-    K.fquad(mb, (ta, d0, 0.3), (tb, d0, 0.3), (tb, d0, R["h_tall"]), (ta, d0, R["h_tall"]), (0, -1, 0), chart=ch, st=[[0, 0], [W, 0], [W, R["h_tall"] - 0.3], [0, R["h_tall"] - 0.3]],
-            uv=np.array([[ta, 0.3], [tb, 0.3], [tb, R["h_tall"]], [ta, R["h_tall"]]]) * mb.uvs)
-    meta.anchors["remate_alto"] = dict(chart=ch, x0=ta, d=d0, h0=0.3)
-    K.fquad(mb, (tb, d0, R["h_low"]), (tb, d0 + 8, R["h_low"]), (tb, d0 + 8, R["h_tall"]), (tb, d0, R["h_tall"]), (1, 0, 0))
-    K.fquad(mb, (ta, d0, R["h_low"]), (ta, d0 + 8, R["h_low"]), (ta, d0 + 8, R["h_tall"]), (ta, d0, R["h_tall"]), (-1, 0, 0))
-    K.fquad(mb, (ta, d0, R["h_tall"]), (tb, d0, R["h_tall"]), (tb, d0 + 8, R["h_tall"]), (ta, d0 + 8, R["h_tall"]), (0, 0, 1))
-    # ---- low wing on the far left: plain wall with a band of high windows
-    ch = mb.new_chart()
-    M(mb, "friso", dens=0.3, col=CREMA)
-    K.fquad(mb, (R["x0"], d0, 0.3), (ta, d0, 0.3), (ta, d0, 2.3), (R["x0"], d0, 2.3), (0, -1, 0), chart=ch, st=[[0, 0], [5.5, 0], [5.5, 2.0], [0, 2.0]])
-    M(mb, "ventana", col=(1, 1, 1))
-    K.fquad(mb, (R["x0"], d0, 2.3), (ta, d0, 2.3), (ta, d0, 3.2), (R["x0"], d0, 3.2), (0, -1, 0), chart=ch, st=[[0, 2.0], [5.5, 2.0], [5.5, 2.9], [0, 2.9]],
-            uv=[[0, 0.3], [5.5 / 2.4, 0.3], [5.5 / 2.4, 0.95], [0, 0.95]])
-    M(mb, "concreto", col=(0.97, 0.96, 0.93))
-    K.fquad(mb, (R["x0"], d0, 3.2), (ta, d0, 3.2), (ta, d0, R["h_low"]), (R["x0"], d0, R["h_low"]), (0, -1, 0), chart=ch, st=[[0, 2.9], [5.5, 2.9], [5.5, 3.6], [0, 3.6]])
-    # ---- portico: fascia beam, soffit, columns, back wall in the shade
-    pa, pb = tb, R["x1"]
-    Wp = pb - pa
-    M(mb, "concreto", dens=0.5, col=(0.97, 0.96, 0.93))
-    ch = mb.new_chart()
-    df = d0 - 0.45                                                               # the roof slab flies out a little
-    K.fquad(mb, (pa, df, R["fascia"]), (pb, df, R["fascia"]), (pb, df, R["h_low"]), (pa, df, R["h_low"]), (0, -1, 0), chart=ch, st=[[0, 0], [Wp, 0], [Wp, 0.45], [0, 0.45]])
-    K.fquad(mb, (pa, df, R["fascia"]), (pb, df, R["fascia"]), (pb, d0 + R["depth"], R["fascia"]), (pa, d0 + R["depth"], R["fascia"]), (0, 0, -1), chart=ch,
-            st=[[0, 0.5], [Wp, 0.5], [Wp, 0.5 + 0.45 + R["depth"]], [0, 0.5 + 0.45 + R["depth"]]])
-    K.fquad(mb, (pa, df, R["h_low"]), (pb, df, R["h_low"]), (pb, d0 + 8, R["h_low"]), (pa, d0 + 8, R["h_low"]), (0, 0, 1))
-    K.fquad(mb, (R["x0"], d0, R["h_low"]), (ta, d0, R["h_low"]), (ta, d0 + 8, R["h_low"]), (R["x0"], d0 + 8, R["h_low"]), (0, 0, 1))
-    for xc in np.arange(pa + 3.3, pb - 0.5, 3.44):
-        M(mb, "concreto", dens=0.5, col=(1, 1, 1))
-        mb.cyl((xc, d0 + 0.3, 0.3), (xc, d0 + 0.3, R["fascia"]), 0.16, n=10, caps=(False, False))
-    # back wall: calm and mid toned, it is what the batter sees behind the pitcher's hand
-    db_ = d0 + R["depth"]
-    ch = mb.new_chart(name="remate_portico")
-    M(mb, "friso", dens=0.5, col=(0.60, 0.58, 0.52))
-    K.fquad(mb, (pa, db_, 0.3), (pb, db_, 0.3), (pb, db_, R["fascia"]), (pa, db_, R["fascia"]), (0, -1, 0), chart=ch, st=[[0, 0], [Wp, 0], [Wp, R["fascia"] - 0.3], [0, R["fascia"] - 0.3]])
-    meta.anchors["remate_portico"] = dict(chart=ch, x0=pa, d=db_, h0=0.3)
-    # the side of the tall volume that closes the portico on the left
-    M(mb, "concreto", dens=0.4, col=(1, 1, 1))
-    K.fquad(mb, (tb, d0, 0.3), (tb, db_, 0.3), (tb, db_, R["fascia"]), (tb, d0, R["fascia"]), (1, 0, 0))
-    # ---- set back upper band with a strip of windows
-    M(mb, "ventana", dens=0.2, col=(1, 1, 1))
-    K.fquad(mb, (pa + 1.0, d0 + 3.2, R["h_low"]), (pb - 1.0, d0 + 3.2, R["h_low"]), (pb - 1.0, d0 + 3.2, 4.75), (pa + 1.0, d0 + 3.2, 4.75), (0, -1, 0),
-            uv=[[0, 0.3], [(Wp - 2) / 2.4, 0.3], [(Wp - 2) / 2.4, 0.95], [0, 0.95]])
-    M(mb, "concreto", dens=0.2, col=(0.97, 0.96, 0.93))
-    K.slab(mb, (pa + 0.6, d0 + 2.8, 4.75), (pb - 0.6, d0 + 8.0, 4.93), faces="xXyZz")
-    meta.box((R["x0"], d0, 0.0), (R["x1"], d0 + 8.0, R["h_low"]), "wall", "remate")
-    meta.box((ta, d0, R["h_low"]), (tb, d0 + 8.0, R["h_tall"]), "wall", "remate_alto")
-    meta.roof((R["x0"], d0 - 0.45, R["h_low"] - 0.2), (R["x1"], d0 + 8.0, R["h_low"]), "remate", "slab")
-    meta.mark("letras_escuela", (-5.85, d0, 5.05), text="ESCUELA DE INGENIERÍA DE PETRÓLEO")
+    zoc = g + 0.95
+    K.fquad(mb, (x0, d0, zoc), (x1, d0, zoc), (x1, d0, h), (x0, d0, h), (0, -1, 0), chart=ch, st=[[0, zoc - g], [W, zoc - g], [W, h - g], [0, h - g]],
+            uv=np.array([[x0, zoc], [x1, zoc], [x1, h], [x0, h]]) * mb.uvs)
+    K.fquad(mb, (x0, d0, g), (x1, d0, g), (x1, d0, zoc), (x0, d0, zoc), (0, -1, 0), chart=ch, col=ZOCALO, st=[[0, 0], [W, 0], [W, zoc - g], [0, zoc - g]])
+    meta.anchors["remate_alto"] = dict(chart=ch, x0=x0, d=d0, h0=g)
+    mb.set(dens=0.3)
+    K.fquad(mb, (x1, d0, g), (x1, d1, g), (x1, d1, h), (x1, d0, h), (1, 0, 0))
+    K.fquad(mb, (x0, d0, g), (x0, d1, g), (x0, d1, h), (x0, d0, h), (-1, 0, 0))
+    M(mb, "concreto", dens=0.12, col=(0.85, 0.84, 0.80))
+    K.fquad(mb, (x0 - 0.22, d0 - 0.22, h), (x1 + 0.22, d0 - 0.22, h), (x1 + 0.22, d1, h), (x0 - 0.22, d1, h), (0, 0, 1))
+    M(mb, "friso", dens=0.5, col=BLANCO)
+    K.slab(mb, (x0 - 0.22, d0 - 0.22, h - 0.26), (x1 + 0.22, d0, h), faces="yxXz")
+    K.slab(mb, (x1, d0, h - 0.26), (x1 + 0.22, d1, h), faces="Xz")
+    # ---- the entrance under the vaults: a double door between two perforated panels, windows to the left; a big screen above
+    M(mb, "metal_pintado", dens=0.6, col=PUERTA)
+    for a in (-6.05, -5.18):
+        K.slab(mb, (a, d0 - 0.05, g), (a + 0.83, d0, g + 2.2), faces="yxXZ")
+    calado(mb, meta, "y", d0, (-7.45, -6.25), (g, g + 2.1), 1, node=N, dens=0.3)
+    calado(mb, meta, "y", d0, (-4.15, -2.95), (g, g + 2.1), 1, node=N, dens=0.3)
+    for a in (-9.9, -12.3):
+        ventanita(mb, a, d0, g + 1.1, 1.5, 0.95, 1, node=N, dens=0.3)
+    calado(mb, meta, "y", d0, (-13.2, -9.6), (4.5, 7.2), 1, node=N, dens=0.4)
+    meta.box((x0, d0, 0.0), (x1, d1, h), "wall", "remate_alto")
+    meta.roof((x0 - 0.22, d0 - 0.22, h - 0.2), (x1 + 0.22, d1, h), "remate", "slab")
+    # ---- the screen to its right: up to the vault in the middle of the street, breast wall with the garden above it in the others
+    c = COR
+    dw = d0 + 0.02
+    s = matlib.uvs("calado")
+    M(mb, "calado", dens=0.45, col=(1, 1, 1))
+    for a, b, full in ((x1, 2.5, True), (2.5, 7.5, False), (7.5, 12.5, False), (12.5, 15.0, False)):
+        n = 10 if full else 1
+        xs = np.linspace(a, b, n + 1)
+        top = c["spring"] + arc_h(xs, c["bay"], c["rise"]) + 0.22 if full else np.full(n + 1, g + 2.1)
+        P = np.zeros((2, n + 1, 3))
+        P[..., 0] = xs[None, :]; P[..., 1] = dw
+        P[0, :, 2] = g; P[1, :, 2] = top
+        K.patch(mb, P, uv=np.stack([P[..., 0], P[..., 2] - g], -1) * s, st=np.stack([P[..., 0], P[..., 2]], -1), hint=(0, -1, 0))
+    M(mb, "interior", dens=0.1, col=(1, 1, 1))                                   # hedges in the shade behind the blocks
+    K.fquad(mb, (x1, dw + 0.25, g), (15.0, dw + 0.25, g), (15.0, dw + 0.25, g + 2.08), (x1, dw + 0.25, g + 2.08), (0, -1, 0))
+    K.fquad(mb, (x1, dw + 0.26, g + 2.0), (2.5, dw + 0.26, g + 2.0), (2.5, dw + 0.26, 3.9), (x1, dw + 0.26, 3.9), (0, -1, 0))
+    M(mb, "friso", dens=0.4, col=BLANCO)
+    K.slab(mb, (2.5, dw - 0.10, g + 2.1), (15.0, dw + 0.27, g + 2.22), faces="yzZY")
+    K.slab(mb, (2.38, dw - 0.10, g), (2.62, dw + 0.27, 3.05), faces="yxXZ")
+    meta.box((x1, d0, 0.0), (2.6, d0 + 0.3, 3.9), "wall", "calado")
+    meta.box((2.6, d0, 0.0), (15.0, d0 + 0.3, g + 2.22), "wall", "calado")
+    meta.mark("letras_escuela", (-5.05, d0, 5.9), text="ESCUELA DE INGENIERÍA DE PETRÓLEO")
 
 
 # =====================================================================================================================
@@ -680,7 +788,7 @@ def finish_meta(mb, meta):
     # spots: 0-4 on the left sidewalk, 5-9 on the right one; they look at the play
     target = np.array([0.0, 3.5])                                                # (x, d)
     spots = [(-3.45, -2.4, False), (-3.50, -0.3, True), (-3.45, 2.1, False), (-3.5, 4.6, False), (-3.45, 7.1, False),
-             (3.45, -2.4, False), (3.50, 0.9, True), (3.45, 3.3, False), (3.50, 6.45, True), (3.45, 8.0, False)]
+             (3.45, -2.4, False), (3.50, 0.6, True), (3.45, 2.62, False), (3.50, 6.1, True), (3.45, 8.0, False)]      # nobody stands against a column
     for i, (x, d, sit) in enumerate(spots):
         to = target - (x, d)
         if sit:                                                                   # seated people sit square to the wall, turned a little
@@ -721,7 +829,7 @@ def merge_nodes(mb, names, into):
 
 
 def build(detail=1, merge=True):
-    import jack, veg, props, car
+    import jack, veg, props, pipotes
     import detail as DT
     mb = MB()
     meta = Meta()
@@ -732,11 +840,12 @@ def build(detail=1, merge=True):
     plaza(mb, meta)
     holes = school(mb, meta)
     walkway(mb, meta)
-    end_building(mb, meta)
+    corridor(mb, meta)
+    fondo(mb, meta)
     far_buildings(mb, meta)
     finish_meta(mb, meta)
     jack.build(mb, meta)
-    car.build(mb, meta)
+    pipotes.build(mb, meta)
     props.build(mb, meta, holes, detail)
     DT.build(mb, meta, holes, detail)
     veg.build(mb, meta, detail)

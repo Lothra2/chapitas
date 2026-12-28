@@ -80,6 +80,8 @@ export interface Landmark {
   r: number;
   /** Si es una boca por la que hay que entrar viniendo del home: medio ancho y medio alto. `p` es el centro. */
   boca?: { x: number; y: number };
+  /** Se gana chocando con la caja que lleva su mismo nombre. Pasarle cerca no vale. */
+  solido?: boolean;
   premio: Premio;
 }
 
@@ -136,14 +138,29 @@ export interface StageGeom {
 
 export function estorbosDe(boxes: readonly Box[], tope: number): Estorbo[] {
   const m = 0.3;
-  return boxes
-    .filter((b) => (b.tag === 'car' || /^(poste|palo_arco|red_|balancin)/.test(b.name ?? '')) && Math.abs(b.c.x) < tope + 0.4 && b.c.y - b.h.y < 1.8)
+  const E = boxes
+    .filter((b) => (b.tag === 'car' || /^(poste|palo_arco|red_|balancin|pipote)/.test(b.name ?? '')) && Math.abs(b.c.x) < tope + 0.4 && b.c.y - b.h.y < 1.8)
     .map((b) => {
       // Lo que esta girado estorba en todo lo que ocupa.
       const x = Math.abs(b.cos) * b.h.x + Math.abs(b.sin) * b.h.z + m;
       const z = Math.abs(b.cos) * b.h.z + Math.abs(b.sin) * b.h.x + m;
-      return { x0: b.c.x - x, x1: b.c.x + x, z0: b.c.z - z, z1: b.c.z + z };
+      return { x0: b.c.x - x, x1: b.c.x + x, z0: b.c.z - z, z1: b.c.z + z, pila: /^pipote/.test(b.name ?? '') };
     });
+  // Los pipotes amontonados son una sola cosa: el que rodea uno no se puede meter en el otro.
+  const fin: Estorbo[] = [];
+  let pila: Estorbo | null = null;
+  for (const { pila: p, ...o } of E) {
+    if (p && pila && o.x0 < pila.x1 && o.x1 > pila.x0 && o.z0 < pila.z1 && o.z1 > pila.z0) {
+      pila.x0 = Math.min(pila.x0, o.x0);
+      pila.x1 = Math.max(pila.x1, o.x1);
+      pila.z0 = Math.min(pila.z0, o.z0);
+      pila.z1 = Math.max(pila.z1, o.z1);
+      continue;
+    }
+    fin.push(o);
+    if (p) pila = o;
+  }
+  return fin;
 }
 
 const adentro = (o: Estorbo, x: number, z: number): boolean => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1;
@@ -336,10 +353,14 @@ const TAGS: ColliderTag[] = ['wall', 'ground', 'car', 'roof', 'pole', 'prop'];
 
 /** La chapa, que se acaba de mover `dt` a velocidad `v` y va por `p`, le dio a esto. */
 export function leDio(l: Landmark, p: V3, v: V3, dt: number): boolean {
+  if (l.solido) return false;
   if (!l.boca) return dist(p, l.p) < l.r;
   // Cruzo el plano de la boca en este paso. El pelito es por el redondeo.
   return p.z <= l.p.z && p.z - v.z * dt > l.p.z - 1e-9 && Math.abs(p.x - l.p.x) < l.boca.x && Math.abs(p.y - l.p.y) < l.boca.y;
 }
+
+/** Lo que tiene premio y se gana de un trancazo: la chapa choco con la caja `name`. */
+export const solidoDe = (stage: StageGeom, name: string | undefined): Landmark | undefined => (name ? stage.landmarks.find((l) => l.solido && l.name === name) : undefined);
 
 /** Convierte el stage.json del escenario en la geometria que usa la simulacion. */
 export function stageFromJson(j: StageJson): StageGeom {
@@ -356,13 +377,13 @@ export function stageFromJson(j: StageJson): StageGeom {
   const landmarks: Landmark[] = [];
   const lm = j.landmarks;
   const pushLm = (name: string, raw: unknown) => {
-    const o = raw as { p?: number[]; pos?: number[]; position?: number[]; r?: number; premio?: string; boca?: number[] } | number[];
+    const o = raw as { p?: number[]; pos?: number[]; position?: number[]; r?: number; premio?: string; boca?: number[]; solido?: boolean } | number[];
     const arr = Array.isArray(o) ? o : (o?.p ?? o?.pos ?? o?.position);
     const premio = Array.isArray(o) ? undefined : (o?.premio ?? (name === 'zapatos_cable' ? 'napa' : undefined));
     if (Array.isArray(arr) && arr.length >= 3 && premio) {
       const r = Math.max(0.35, Math.min(1.5, (o as { r?: number }).r ?? 0.35));
       const boca = (o as { boca?: number[] }).boca;
-      landmarks.push({ name, p: v3(arr[0], arr[1], arr[2]), r, premio: premio === 'doble' ? 'doble' : 'napa', ...(boca && { boca: { x: boca[0], y: boca[1] } }) });
+      landmarks.push({ name, p: v3(arr[0], arr[1], arr[2]), r, premio: premio === 'doble' ? 'doble' : 'napa', ...(boca && { boca: { x: boca[0], y: boca[1] } }), ...((o as { solido?: boolean }).solido && { solido: true }) });
     }
   };
   if (Array.isArray(lm)) for (const l of lm) pushLm(l.name, l);

@@ -44,15 +44,18 @@ LUGARES = {
         # el cafetin y la plaza, detras del que batea
         e(1.55, 0.64, 9.55, 'brinda', 2.3, 9.0), e(2.35, 0.64, 9.0, 'charla', 1.6, 9.5),
         e(-2.75, 0.64, 8.75, 'charla', -3.6, 9.1), g(-3.9, 0.64, 9.15, 'mira', 1.43),
-        e(-10.75, 1.02, 9.62, 'sienta', -5.0, 1.0, pies=0.64), e(-10.05, 1.02, 9.62, 'sienta', -4.6, 1.0, pies=0.64),
+        e(-10.8, 1.07, 9.42, 'sienta', -10.6, 2.0, pies=0.64), e(-10.1, 1.07, 9.45, 'sienta', -8.6, 2.0, pies=0.64),
+        # la partida de domino que no se acaba, con uno parado mirando las piedras
+        e(-7.2, 1.06, 10.7, 'sienta', -6.4, 9.9, pies=0.64), e(-5.6, 1.06, 10.7, 'sienta', -6.4, 9.9, pies=0.64), e(-7.2, 1.06, 9.1, 'sienta', -6.4, 9.9, pies=0.64),
+        e(-8.0, 0.64, 9.9, 'mira', -6.4, 9.9),
         # el pasillo techado
         e(-6.55, 0.15, -14.3, 'charla', -6.9, -15.2), e(-6.95, 0.15, -15.15, 'brinda', -6.5, -14.2),
         e(-6.7, 0.15, -20.6, 'mira', -1.0, -10.0),
         e(-6.6, 0.15, -9.0, 'mira', -1.0, -2.0),
-        # la acera del patio y el anden del fondo
+        # la acera del patio y el pasillo de bovedas del fondo
         e(-5.35, 0.15, -36.5, 'charla', -6.2, -36.8), e(-6.2, 0.15, -36.75, 'mira', -2.0, -20.0),
-        e(-4.9, 0.3, -57.3, 'charla', -4.1, -57.3), e(-4.1, 0.3, -57.35, 'brinda', -4.9, -57.2),
-        e(4.9, 0.3, -57.3, 'mira', 1.0, -30.0),
+        e(-5.0, 0.15, -54.75, 'charla', -4.15, -54.7), e(-4.2, 0.15, -54.6, 'brinda', -5.0, -54.65),
+        e(4.9, 0.15, -54.9, 'mira', 1.0, -30.0),
     ],
 }
 

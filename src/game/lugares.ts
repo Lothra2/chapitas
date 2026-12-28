@@ -40,6 +40,8 @@ export interface Lugar {
   rival: Rival;
   /** Acaba de abrir: lleva su calcomania hasta que se juegue ahi una vez. */
   nuevo?: boolean;
+  /** Lo volvieron a hacer. El numero sube con cada reforma, y a quien lo jugo antes se le ensena otra vez. */
+  reforma?: number;
   /** Ya esta construido. */
   listo: boolean;
 }
@@ -73,14 +75,14 @@ export const LUGARES: Record<LugarId, Lugar> = {
     id: 'ucv',
     nombre: 'Escuela de Petróleo',
     hora: 'UCV, cuatro de la tarde',
-    regla: 'Al balancín: jonrón con ñapa, una carrera de más.',
-    premios: { balancin: '¡Al balancín! Con ñapa' },
+    regla: 'A los pipotes: doble. Al balancín: jonrón con ñapa.',
+    premios: { balancin: '¡Al balancín! Con ñapa', pipote: '¡Le sonó el pipote!' },
     ambiente: 'amb_ucv_tarde',
     cancion: 'le_di_al_balancin',
     perdida: 'se perdió en el jardín',
     // Sol de las cuatro y aire limpio: todo se marca. El balancin tiene que verse desde el plato.
     imagen: { contraste: 0.5, color: 1.16, fondo: 0.3 },
-    compensa: 0.78,
+    compensa: 0.9,
     rival: {
       name: 'Los Repitentes',
       short: 'Repit.',
@@ -93,6 +95,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
         { name: 'Bombillo', char: 'gian', voice: 'pana3', piel: [0.68, 0.62, 0.58], cabeza: [0.955, 1.045, 0.97], pantalon: 0x6d7c8f },
       ],
     },
+    reforma: 2,
     listo: true,
   },
   parroquia: {
@@ -182,9 +185,23 @@ export const ORDEN: LugarId[] = ['lasminas', 'ucv', 'parroquia', 'honor', 'polar
 /** Los que ya se pueden jugar. */
 export const abiertos = (): Lugar[] => ORDEN.map((id) => LUGARES[id]).filter((l) => l.listo);
 
-/** El lugar nuevo que todavia no se le ha ensenado al que ya jugaba: abre el juego una sola vez. */
-export const porEstrenar = (conoce: LugarId[], estreno: LugarId[]): LugarId | null =>
-  abiertos().find((l) => l.nuevo && !conoce.includes(l.id) && !estreno.includes(l.id))?.id ?? null;
+/** Con que nombre se anota que alguien ya lo conoce: despues de una reforma hay que volver a conocerlo. */
+export const marcaDe = (l: Lugar): string => l.id + (l.reforma ?? '');
+
+/** Tiene algo que ensenarle a quien ha jugado en `conoce`. */
+export const porConocer = (l: Lugar, conoce: string[]): boolean => (!!l.nuevo || !!l.reforma) && !conoce.includes(marcaDe(l));
+
+/** La calcomania de su tarjeta. Lo renovado solo le dice algo a quien lo jugo como era antes. */
+export const calcomaniaDe = (l: Lugar, conoce: string[]): string | null =>
+  !porConocer(l, conoce) ? null : l.nuevo ? 'Nuevo' : conoce.includes(l.id) ? 'Renovado' : null;
+
+/** Lo que hay guardado en el navegador puede ser cualquier cosa: aqui solo entran marcas de lugares. */
+export const marcasValidas = (x: unknown): string[] =>
+  Array.isArray(x) ? x.filter((m): m is string => typeof m === 'string' && ORDEN.some((id) => m === id || m === marcaDe(LUGARES[id]))) : [];
+
+/** El lugar nuevo o reformado que todavia no se le ha ensenado al que ya jugaba: abre el juego una sola vez. */
+export const porEstrenar = (conoce: string[], estreno: string[]): Lugar | null =>
+  abiertos().find((l) => porConocer(l, conoce) && !estreno.includes(marcaDe(l))) ?? null;
 
 export function esLugar(x: unknown): x is LugarId {
   return typeof x === 'string' && Object.hasOwn(LUGARES, x);

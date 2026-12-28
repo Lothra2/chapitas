@@ -3288,5 +3288,63 @@
   "usada_en": [
    "lata_aplasta"
   ]
+ },
+ {
+  "id": "340496",
+  "titulo": "Metallic_Barrel_Hits_Various.wav",
+  "autor": "mickyman5000",
+  "url": "https://freesound.org/people/mickyman5000/sounds/340496/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pipote1",
+    "desde": 0.522,
+    "hasta": 1.062
+   },
+   {
+    "pieza": "pipote2",
+    "desde": 3.422,
+    "hasta": 3.932
+   },
+   {
+    "pieza": "pipote3",
+    "desde": 7.522,
+    "hasta": 8.01
+   }
+  ],
+  "usada_en": [
+   "premio_pipote"
+  ]
+ },
+ {
+  "id": "340533",
+  "titulo": "Metallic_Barrel_Hits_Various_2.wav",
+  "autor": "mickyman5000",
+  "url": "https://freesound.org/people/mickyman5000/sounds/340533/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "pipote4",
+    "desde": 2.562,
+    "hasta": 2.96
+   },
+   {
+    "pieza": "pipote5",
+    "desde": 3.032,
+    "hasta": 3.42
+   },
+   {
+    "pieza": "pipote6",
+    "desde": 4.892,
+    "hasta": 5.3
+   }
+  ],
+  "usada_en": [
+   "premio_pipote"
+  ]
  }
 ]

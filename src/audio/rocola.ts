@@ -13,7 +13,7 @@ export interface Emisora {
 }
 
 export const EMISORAS: Emisora[] = [
-  { id: 'mezcla', nombre: 'De todo', sub: 'la mezcla del carro' },
+  { id: 'mezcla', nombre: 'De todo', sub: 'un poquito de cada una' },
   { id: 'regueton', nombre: 'Reguetón', sub: 'del bueno, del 2005' },
   { id: 'playa', nombre: 'Playero', sub: 'cava, arena y cornetas' },
   { id: 'rumba', nombre: 'Rumba', sub: 'cumbia, gaita y bachata' },

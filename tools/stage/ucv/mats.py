@@ -42,10 +42,6 @@ MATS = {
     "pancarta":    dict(base=(1, 1, 1, 1), rough=0.9, tex="u_rotulos", alpha="MASK", cutoff=0.5, clamp=True, double=True, flat=(0.8, 0.8, 0.75)),
     "decals":      dict(base=(1, 1, 1, 1), rough=1.0, metal=1.0, tex="decals", alpha="BLEND", clamp=True, decal=True, use_ao=False),
     "tela":        dict(base=(1, 1, 1, 1), rough=0.95, double=True, tile=0.5, tex="tela"),
-    # ---- car
-    "carro_pintura": dict(base=(1, 1, 1, 1), rough=0.32, metal=0.0, double=True),
-    "carro_vidrio": dict(base=(0.02, 0.028, 0.032, 0.55), rough=0.04, metal=0.0, alpha="BLEND"),
-    "carro_detalle": dict(base=(1, 1, 1, 1), rough=0.6, metal=0.0, double=True),
     # ---- backdrop (unlit shells; the factor above 1 is deliberate: the paintings store radiance / factor so that the
     #      sunlit clouds keep their brightness next to the HDR sky)
     "backdrop_avila": dict(base=(KB, KB, KB, 1), tex="backdrop_avila", unlit=True, alpha="BLEND", clamp=True, double=True, flat=(0.25, 0.35, 0.3)),

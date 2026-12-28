@@ -17,7 +17,7 @@ is a few bars of the songs of this game heard from outside the boot.
 
 ## Recorded sounds (CC0 1.0, public domain)
 
-153 recordings were cut, filtered and mixed into the effects. CC0 asks for no credit; this is the list
+155 recordings were cut, filtered and mixed into the effects. CC0 asks for no credit; this is the list
 anyway, with thanks. The licence of each one is the one stated in the per-clip licence field of FSD50K, the
 dataset that the Freesound team publishes with sounds of freesound.org (https://doi.org/10.5281/zenodo.4060432),
 or in the licence field of the item page at archive.org. The clips that are used, with these same data, are in
@@ -178,6 +178,8 @@ or in the licence field of the item page at archive.org. The clips that are used
 | Steam.wav | SukritSen | https://freesound.org/people/SukritSen/sounds/398077/ | lata |
 | soda - can - crunch 01.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/398984/ | lata_aplasta |
 | soda - can - crunch 02.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/398983/ | lata_aplasta |
+| Metallic_Barrel_Hits_Various.wav | mickyman5000 | https://freesound.org/people/mickyman5000/sounds/340496/ | premio_pipote |
+| Metallic_Barrel_Hits_Various_2.wav | mickyman5000 | https://freesound.org/people/mickyman5000/sounds/340533/ | premio_pipote |
 
 ## Songs
 

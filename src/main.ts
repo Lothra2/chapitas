@@ -8,7 +8,7 @@ import { UI } from './ui/ui';
 import { AudioEngine } from './audio/engine';
 import { World } from './game/world';
 import { Game } from './game/game';
-import { LugarId, lugarValido, porEstrenar } from './game/lugares';
+import { LugarId, lugarValido, marcaDe, porEstrenar } from './game/lugares';
 
 const BASE = import.meta.env.BASE_URL;
 /** Ya vio el intro completo. Si el intro cambia, cambia el numero y se vuelve a ver. */
@@ -50,11 +50,11 @@ async function start(saved: unknown): Promise<void> {
 
   const audio = new AudioEngine();
   const arma = (lugar: LugarId, antes: World | null = null) => World.create(gfx, BASE, lugar, (p, t) => ui.loading(p, t), antes);
-  // A quien ya conoce el juego, un lugar nuevo le abre la puerta una vez, con el intro completo.
+  // A quien ya conoce el juego, un lugar nuevo o reformado le abre la puerta una vez, con el intro completo.
   const estreno = saved || flags.lugar || !settings.seenHelp ? null : porEstrenar(settings.conoce, settings.estreno);
   if (estreno) {
-    settings.estreno.push(estreno);
-    settings.lugar = estreno;
+    settings.estreno.push(marcaDe(estreno));
+    settings.lugar = estreno.id;
     saveSettings(settings);
   }
   const lugar = lugarValido(flags.lugar ?? (saved as { lugar?: string } | null)?.lugar ?? settings.lugar, flags.obra === '1');

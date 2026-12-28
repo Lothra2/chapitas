@@ -1,9 +1,9 @@
-"""Vegetation of the UCV stage: a saman, two mangos, royal palms, the clipped hedge of the walkway and small plants.
+"""Vegetation of the UCV stage: royal palms, the clipped hedge of the walkway, the shrubs of the island and small plants (the trees are
+in arboles.py).
 
-Crowns are leaf cluster cards spread over lumpy volumes (node `follaje`, material `follaje`, no lightmap: the game sways
-them and lights them with the sun and the probes).  Every card carries a shading normal that leans toward "out of the
-crown", so a crown shades as one volume: bright on the side of the sun, dark below.  Trunks and limbs are lightmapped
-(node `arboles`).  Small plants and the loose shoots of the hedge are node `matas`.
+Leaves are cards of the foliage atlas without lightmap: the game sways them and lights them with the sun and the probes.  Every card
+carries a shading normal that leans toward "out of the plant", so a plant shades as one volume: bright on the side of the sun, dark
+below.  Trunks are lightmapped (node `arboles`).  Small plants and the leaves of the hedge are node `matas`.
 """
 import cfg
 from cfg import *
@@ -12,12 +12,10 @@ import numpy as np
 import kit as K
 from kit import M
 
-SAMAN = dict(x=-16.0, d=26.0, r=9.6, h0=4.4, h1=10.4)
-MANGOS = [dict(x=-10.5, d=-10.5, r=4.5, h0=2.7, h1=8.6), dict(x=12.0, d=-14.5, r=3.7, h0=2.8, h1=7.6)]
 # royal palms: x, d, height of the top of the trunk.  The row west of the walkway throws its shade across the street; the far
 # ones are placed where the batter (north) and the pitcher (south) see their crowns against the mountain or the sky.
 PALMS = [(-9.8, 3.0, 12.4), (-9.8, 10.2, 13.4), (-9.8, 17.4, 12.8),
-         (-10.7, 55.6, 8.6), (3.7, 66.5, 10.2), (1.2, 70.0, 8.7), (9.8, 67.5, 12.6), (-16.4, 50.5, 11.2), (16.6, 55.0, 10.8),
+         (-10.7, 52.9, 8.6), (3.7, 66.5, 10.2), (1.2, 70.0, 8.7), (9.8, 67.5, 12.6), (-16.4, 50.5, 11.2), (16.6, 55.0, 10.8),
          (-20.0, 6.0, 12.0), (-3.6, -76.0, 10.6), (10.4, -74.0, 11.4), (-11.0, -78.0, 10.0), (18.5, -70.0, 11.8), (-19.0, -72.0, 11.0)]
 
 
@@ -94,80 +92,33 @@ def limb(mb, pts, radii, n=6, col=None):
     K.patch(mb, P, uv=uv, st=st, col=col, hint=hint)                  # front = outward (ring x axis)
 
 
-def crown(mb, rs, c, rad, lobes, n_shell, n_inner, cells, size, tint, lobe_r=(0.50, 0.62), low=-0.30, ao=(0.42, 1.0), squash=1.0):
-    """Leaf cards over a crown made of overlapping lobes.  c centre, rad (rx, rd, rh).  Returns the lobe centres (for limbs)."""
-    c = np.asarray(c, float); rad = np.asarray(rad, float)
-    L = []
-    for (a, rr, e) in lobes:                                           # azimuth, distance from the axis (0..1), height (-1..1)
-        lc = c + rad * np.array([rr * math.cos(a), rr * math.sin(a), e])
-        lr = rad * rs.uniform(*lobe_r) * np.array([1.0, 1.0, squash])
-        L.append((lc, lr))
-    C, NC, NS, SZ, TI = [], [], [], [], []
-    per = max(1, n_shell // len(L))
-    for li, (lc, lr) in enumerate(L):
-        k = 0; tries = 0
-        while k < per and tries < per * 30:
-            tries += 1
-            z = rs.uniform(low, 1.0); a = rs.uniform(0, 2 * math.pi); q = math.sqrt(max(0.0, 1 - z * z))
-            u = np.array([q * math.cos(a), q * math.sin(a), z])
-            p = lc + lr * u * rs.uniform(0.9, 1.02)
-            buried = False
-            for lj, (oc, orr) in enumerate(L):
-                if lj != li and np.sum(((p - oc) / orr) ** 2) < 0.62:
-                    buried = True; break
-            if buried:
-                continue
-            nrm = u / lr; nrm /= np.linalg.norm(nrm)
-            out = (p - c) / rad; out = out / max(np.linalg.norm(out), 1e-6)
-            tilt = rs.normal(0, 0.38, 3)
-            C.append(p); NC.append(nrm + tilt); NS.append(0.55 * out + 0.45 * nrm + np.array([0, 0, 0.18]))
-            SZ.append(size * rs.uniform(0.82, 1.28))
-            hrel = float(np.clip((p[2] - (c[2] - rad[2])) / (2 * rad[2]), 0, 1))
-            shade = ao[0] + (ao[1] - ao[0]) * (hrel ** 0.8) * (0.75 + 0.25 * max(0.0, nrm[2]))
-            TI.append(np.asarray(tint) * shade * rs.uniform(0.86, 1.12) * np.array([rs.uniform(0.92, 1.08), 1.0, rs.uniform(0.9, 1.1)]))
-            k += 1
-    for i in range(n_inner):                                           # a few deeper cards close the gaps
-        lc, lr = L[rs.randint(len(L))]
-        z = rs.uniform(-0.2, 0.9); a = rs.uniform(0, 2 * math.pi); q = math.sqrt(max(0.0, 1 - z * z))
-        u = np.array([q * math.cos(a), q * math.sin(a), z])
-        p = lc + lr * u * rs.uniform(0.45, 0.8)
-        out = (p - c) / rad; out = out / max(np.linalg.norm(out), 1e-6)
-        C.append(p); NC.append(u + rs.normal(0, 0.5, 3)); NS.append(out + np.array([0, 0, 0.2]))
-        SZ.append(size * rs.uniform(0.9, 1.3))
-        TI.append(np.asarray(tint) * ao[0] * rs.uniform(0.8, 1.15))
-    n = len(C)
-    names = list(cells.keys()) if isinstance(cells, dict) else None
-    cell = np.array([cells[names[rs.randint(len(names))]] for _ in range(n)])
-    add_cards(mb, np.array(C), np.array(NC), np.array(NS), np.array(SZ), cell, np.clip(np.array(TI), 0, 1.6), roll=rs.uniform(-0.6, 0.6, n), flip=rs.rand(n) < 0.5)
-    return [l[0] for l in L]
-
-
-def palm(mb, rs, F, x, d, h, g=0.2, nf=15):
-    """Royal palm: pale ringed trunk with a slight belly, green crownshaft, arching fronds."""
-    M(mb, "palma", node="arboles", lm=1, nolm=False, dens=0.22, col=(1, 1, 1))
-    hs = np.array([0.0, 0.5, 1.5, 0.45 * h, 0.8 * h, h - 1.5]) if h > 6 else np.array([0.0, 0.5, 1.5, 0.5 * h, h - 1.5])
-    rr = np.interp(hs, [0.0, 0.5, 1.5, 0.45 * h, h - 1.5], [0.36, 0.29, 0.25, 0.27, 0.19])
+def palm(mb, rs, F, x, d, h, g=0.2, nf=17):
+    """Royal palm: pale ringed trunk with a slight belly, green crownshaft, a round head of arching feathery fronds."""
+    lejos = d < -60
+    M(mb, "palma", node="arboles", lm=1, nolm=False, dens=0.12 if lejos else 0.22, col=(1, 1, 1))
+    hs = np.array([0.0, 0.25, 0.7, 1.6, 0.30 * h, 0.55 * h, 0.8 * h, h - 1.5])
+    rr = np.interp(hs, [0.0, 0.25, 0.7, 1.6, 0.45 * h, h - 1.5], [0.40, 0.33, 0.275, 0.25, 0.275, 0.19])
     lean = rs.uniform(-0.25, 0.25, 2)
     pts = np.stack([x + lean[0] * (hs / h) ** 2, d + lean[1] * (hs / h) ** 2, g + hs], 1)
-    limb(mb, pts, rr, n=8)
+    limb(mb, pts, rr, n=8 if lejos else 14)
     top = pts[-1]
     # crownshaft: smooth bright green column where the fronds clasp the trunk
-    limb(mb, [top, top + [0, 0, 0.5], top + [0, 0, 1.25], top + [0, 0, 1.5]], [0.2, 0.215, 0.17, 0.10], n=8, col=(0.42, 0.86, 0.20))
-    base = top + np.array([0, 0, 1.38])
+    limb(mb, [top, top + [0, 0, 0.12], top + [0, 0, 0.5], top + [0, 0, 1.15], top + [0, 0, 1.5]], [0.19, 0.225, 0.225, 0.17, 0.09], n=8 if lejos else 12, col=(0.46, 0.88, 0.22))
+    base = top + np.array([0, 0, 1.36])
     if F is None:
         return
     cell = F["palma"]["uv"]
-    mb.set(node="follaje", mat="follaje", nolm=True)
-    ns = 6
+    mb.set(node="follaje_sur" if d < 0 else ("follaje_norte" if d > 40 else "follaje"), mat="follaje", nolm=True)
+    ns = 5 if lejos else 7
     a0 = rs.uniform(0, 2 * math.pi)
     Pall, Tall, UVall, Call, Nall = [], [], [], [], []
     nv = 0
     for k in range(nf):
         a = a0 + k * 2.399963 + rs.normal(0, 0.08)
         age = (k + 0.5) / nf                                            # 0 = young, upright; 1 = old, hanging
-        e0 = math.radians(74 - 96 * age + rs.normal(0, 5))
-        Lf = rs.uniform(3.3, 4.1) * (0.82 + 0.18 * math.sin(math.pi * age))
-        bend = math.radians(70 + 40 * age)                              # how much the rachis bows over its length
+        e0 = math.radians(80 - 92 * age + rs.normal(0, 5))
+        Lf = rs.uniform(3.2, 3.9) * (0.80 + 0.20 * math.sin(math.pi * age))
+        bend = math.radians(66 + 44 * age)                              # how much the rachis bows over its length
         hd = np.array([math.cos(a), math.sin(a), 0.0])
         p = base.copy(); pts_f = []; tans = []
         for i in range(ns):
@@ -178,27 +129,29 @@ def palm(mb, rs, F, x, d, h, g=0.2, nf=15):
             p = p + tg * Lf / (ns - 1)
         pts_f = np.array(pts_f); tans = np.array(tans)
         side = np.cross(hd, [0, 0, 1.0]); side /= np.linalg.norm(side)
-        tint = np.array([1.0, 1.0, 1.0]) * rs.uniform(0.8, 1.1) * (1.0 - 0.3 * age)
-        for i in range(ns):
-            t = i / (ns - 1)
-            upv = np.cross(side, tans[i]); upv /= np.linalg.norm(upv)
-            if upv[2] < 0:
-                upv = -upv
-            wdt = 0.5 * F["palma"]["size"][0] * (0.9 + 0.1 * math.sin(math.pi * t))
-            droop = math.radians(22 + 30 * age + 18 * t)                # the leaflets hang more on old fronds and toward the tip
-            for sgn, uu in ((-1, 0.0), (0, 0.5), (1, 1.0)):
-                q = pts_f[i] + side * sgn * wdt * math.cos(droop) - upv * abs(sgn) * wdt * math.sin(droop)
-                Pall.append(q)
-                UVall.append([cell[0] + (cell[2] - cell[0]) * uu, cell[1] + (cell[3] - cell[1]) * (0.02 + 0.98 * t)])
-                Call.append(np.append(tint * (0.8 if sgn else 1.0), 1.0))
-                nn = upv * math.cos(droop * 0.6) + side * sgn * math.sin(droop * 0.6) + np.array([0, 0, 0.35])
-                Nall.append(nn / np.linalg.norm(nn))
-        for i in range(ns - 1):
-            for j in range(2):
-                a_, b_ = nv + i * 3 + j, nv + i * 3 + j + 1
-                c_, d_ = a_ + 3, b_ + 3
-                Tall += [[a_, b_, d_], [a_, d_, c_]]
-        nv += ns * 3
+        tint = np.array([1.0, 1.0, 1.0]) * rs.uniform(0.84, 1.06) * (1.0 - 0.22 * age) * np.array([1.0 + 0.25 * max(0.0, age - 0.8), 1.0, 1.0])
+        # the leaflets of a royal palm stand in several planes: a broad pair of rows that droops and, near the camera, a raised one
+        for capa, (ancho, sube) in enumerate(((1.0, 0.0),) if lejos else ((1.0, 0.0), (0.74, 1.0))):
+            for i in range(ns):
+                t = i / (ns - 1)
+                upv = np.cross(side, tans[i]); upv /= np.linalg.norm(upv)
+                if upv[2] < 0:
+                    upv = -upv
+                wdt = 0.5 * F["palma"]["size"][0] * ancho * (0.9 + 0.1 * math.sin(math.pi * t))
+                droop = math.radians(20 + 30 * age + 18 * t) if not sube else -math.radians(46 - 26 * t)
+                for sgn, uu in ((-1, 0.0), (0, 0.5), (1, 1.0)):
+                    q = pts_f[i] + side * sgn * wdt * math.cos(droop) - upv * abs(sgn) * wdt * math.sin(droop)
+                    Pall.append(q)
+                    UVall.append([cell[0] + (cell[2] - cell[0]) * uu, cell[1] + (cell[3] - cell[1]) * (0.02 + 0.98 * t)])
+                    Call.append(np.append(np.clip(tint * (0.86 if not sgn else 1.0) * (1.0 if sube else 0.92), 0, 1), 1.0))
+                    nn = upv * math.cos(droop * 0.6) + side * sgn * math.sin(droop * 0.6) + np.array([0, 0, 0.35]) + hd * 0.25
+                    Nall.append(nn / np.linalg.norm(nn))
+            for i in range(ns - 1):
+                for j in range(2):
+                    a_, b_ = nv + i * 3 + j, nv + i * 3 + j + 1
+                    c_, d_ = a_ + 3, b_ + 3
+                    Tall += [[a_, b_, d_], [a_, d_, c_]]
+            nv += ns * 3
     add_raw(mb, np.array(Pall), np.array(Tall), np.array(UVall), np.array(Call), np.array(Nall))
 
 
@@ -225,123 +178,86 @@ def hedge_top(d):
 
 
 def hedge(mb, rs, F):
-    """Clipped hedge in the planter of the walkway: a rounded leafy body, uneven along its length, and loose shoots that
-    break its outline (their dense foot is buried in the body, only the twigs stand out)."""
-    prof = np.array([(-0.52, 0.0), (-0.58, 0.24), (-0.50, 0.44), (-0.33, 0.54), (0.0, 0.57), (0.32, 0.54), (0.50, 0.44), (0.57, 0.24), (0.51, 0.0)])
+    """Clipped hedge in the planter of the walkway: a dark body, uneven along its length and round at its ends, under a skin of small
+    leaves (sprigs that stand on its surface; those of the ridge break its outline)."""
+    prof = np.array([(-0.50, 0.0), (-0.55, 0.22), (-0.48, 0.40), (-0.32, 0.49), (0.0, 0.52), (0.31, 0.49), (0.48, 0.40), (0.54, 0.22), (0.49, 0.0)])
     xc, zb = -4.62, 0.56
     S1 = LM_SPLIT_D[1]
+
+    def seccion(d, d0, d1):
+        """Cross section at d: (n, 2) points x, h.  It closes like the end of a loaf."""
+        e = min(d - d0, d1 - d)
+        tp = math.sqrt(max(0.0, 1 - (1 - min(1.0, max(e, 0.0) / 0.55)) ** 2))
+        wn = (1.0 + 0.05 * math.sin(d * 2.3 + 2.0) + 0.03 * math.sin(d * 6.1)) * (0.12 + 0.88 * tp)
+        hn = (hedge_top(d) - 0.03 - zb) / 0.52 * (0.35 + 0.65 * tp)
+        xo = 0.025 * math.sin(d * 1.1)
+        return np.stack([xc + xo + prof[:, 0] * wn, zb + prof[:, 1] * hn], 1)
+
     for d0, d1 in HEDGE:
         parts = [(d0, d1)] if not (d0 < S1 < d1) else [(d0, S1), (S1, d1)]
         for a, b in parts:
-            n = max(2, int(math.ceil((b - a) / 0.5)))
-            ds = np.linspace(a, b, n + 1)
-            P = np.zeros((n + 1, len(prof), 3)); C = np.zeros((n + 1, len(prof), 3))
+            ds = np.linspace(a, b, max(2, int(math.ceil((b - a) / 0.6))) + 1)
+            extra = ([a + 0.03, a + 0.12, a + 0.30] if a == d0 else []) + ([b - 0.30, b - 0.12, b - 0.03] if b == d1 else [])
+            ds = np.array(sorted(list(ds) + extra))
+            P = np.zeros((len(ds), len(prof), 3)); C = np.zeros((len(ds), len(prof), 3))
             for i, d in enumerate(ds):
-                e = min(d - d0, d1 - d)                                # distance to the nearest free end
-                tp = 0.70 + 0.30 * math.sqrt(min(1.0, max(e, 0.0) / 0.4))
-                wn = (1.0 + 0.045 * math.sin(d * 2.3 + 2.0)) * tp
-                hn = (hedge_top(d) - zb) / 0.57 * (0.86 + 0.14 * tp)
-                xo = 0.025 * math.sin(d * 1.1)
-                P[i, :, 0] = xc + xo + prof[:, 0] * wn; P[i, :, 1] = d; P[i, :, 2] = zb + prof[:, 1] * hn
-                hrel = prof[:, 1] / 0.57
-                tone = (0.60 + 0.40 * hrel) * (0.92 + 0.14 * np.sin(d * 3.1 + np.arange(len(prof)) * 1.7))
+                q = seccion(d, d0, d1)
+                P[i, :, 0] = q[:, 0]; P[i, :, 1] = d; P[i, :, 2] = q[:, 1]
+                tone = (0.50 + 0.40 * prof[:, 1] / 0.52) * (0.92 + 0.14 * np.sin(d * 3.1 + np.arange(len(prof)) * 1.7))
                 C[i] = tone[:, None] * np.array([1.0, 1.0, 0.94])
             M(mb, "seto", node="pasillo", lm=lm_for((a + b) / 2), nolm=False, dens=0.6, col=(1, 1, 1))
             K.patch(mb, P, col=C)
-            for i, sg in ((0, -1), (n, 1)):                            # the two cut ends
-                if (sg < 0 and a == d0) or (sg > 0 and b == d1):
-                    K.face(mb, P[i], (0, sg, 0), col=(0.62, 0.62, 0.58))
     if F is None:
         return
-    c = F["borde"]["uv"]
-    cu, cv = c[2] - c[0], c[3] - c[1]
     mb.set(node="matas", mat="follaje", nolm=True)
-    C, NC, NS, SZ, TI, CE, AS = [], [], [], [], [], [], []
-
-    def shoot(x, d, nrm, w, h, ns):
-        """One card of twigs: its foot (the dense part of the picture) stays 0.25 m inside the hedge."""
-        u0 = rs.uniform(0.0, 1.0 - w)
-        v0 = rs.uniform(0.05, 0.10)
-        C.append([x, d, hedge_top(d) - 0.25 + h / 2]); NC.append(nrm); NS.append(ns)
-        SZ.append(w); AS.append(h / w); TI.append(np.array([1.0, 1.0, 0.95]) * rs.uniform(0.85, 1.15))
-        CE.append([c[0] + cu * u0, c[1] + cv * v0, c[0] + cu * (u0 + w), c[1] + cv * min(1.0, v0 + h)])
-
+    C, NC, NS, SZ, TI, UP = [], [], [], [], [], []
+    seg = np.concatenate([[0], np.cumsum(np.hypot(np.diff(prof[:, 0]), np.diff(prof[:, 1])))])
     for d0, d1 in HEDGE:
-        d = d0 + 0.45
-        while d < d1 - 0.4:                                             # across the ridge: seen face on by the batter and the pitcher
-            ang = rs.uniform(-0.45, 0.45)
-            shoot(xc + rs.uniform(-0.06, 0.06), d, [math.sin(ang), math.cos(ang), 0.0], rs.uniform(0.55, 0.72), rs.uniform(0.40, 0.56), [0.0, 0.0, 1.0])
-            d += rs.uniform(0.30, 0.52)
-        for xs, nx in ((xc + 0.2, 1.0), (xc - 0.22, -1.0)):             # along the ridge: seen from the sidewalk and from the walkway
-            d = d0 + rs.uniform(0.3, 0.5)
-            while d < d1 - 1.1:
-                w = rs.uniform(0.75, 1.0)
-                shoot(xs + rs.uniform(-0.04, 0.04), d + w / 2, [nx, rs.uniform(-0.18, 0.18), 0.0], w, rs.uniform(0.38, 0.52), [nx * 0.4, 0.0, 1.0])
-                d += w * rs.uniform(0.8, 1.15)
+        for i in range(int((d1 - d0) * 17) + 16):
+            d = rs.uniform(d0, d1) if i >= 16 else (d0 + abs(rs.normal(0, 0.10)) if i % 2 else d1 - abs(rs.normal(0, 0.10)))
+            q = seccion(d, d0, d1); q2 = seccion(min(d + 0.05, d1), d0, d1); q1 = seccion(max(d - 0.05, d0), d0, d1)
+            s = rs.uniform(0.10, 0.90) * seg[-1]                            # nothing at the foot: it hides in the planter
+            f = lambda Q: np.array([np.interp(s, seg, Q[:, 0]), np.interp(s, seg, Q[:, 1])])
+            p, pa, pb = f(q), f(q1), f(q2)
+            ds_ = 0.03
+            g = lambda Q, ss: np.array([np.interp(ss, seg, Q[:, 0]), np.interp(ss, seg, Q[:, 1])])
+            tv = g(q, min(seg[-1], s + ds_)) - g(q, max(0, s - ds_))
+            t1 = np.array([tv[0], 0.0, tv[1]]); t2 = np.array([pb[0] - pa[0], max(1e-3, min(d + 0.05, d1) - max(d - 0.05, d0)), pb[1] - pa[1]])
+            nrm = np.cross(t1, t2); nrm /= max(1e-9, np.linalg.norm(nrm))
+            if nrm @ np.array([p[0] - xc, 0.0, p[1] - zb - 0.1]) < 0:
+                nrm = -nrm
+            size = rs.uniform(0.22, 0.34)
+            w = nrm * rs.uniform(0.45, 0.9) + np.array([0, 0, 0.55]) + rs.normal(0, 0.35, 3); w /= np.linalg.norm(w)
+            pl = nrm + rs.normal(0, 0.55, 3); pl -= w * (pl @ w)
+            C.append(np.array([p[0], d, p[1]]) - nrm * 0.03 + w * size * 0.42); UP.append(w); NC.append(pl); SZ.append(size)
+            NS.append(nrm * 0.8 + np.array([0, 0, 0.5]) + rs.normal(0, 0.12, 3))
+            alto = float(np.clip((p[1] - zb) / 0.5, 0, 1))
+            TI.append(np.clip((0.55 + 0.45 * alto) * rs.uniform(0.82, 1.10) * np.array([rs.uniform(0.85, 1.05), 1.0, 0.95]), 0, 1))
     n = len(C)
-    add_cards(mb, np.array(C), np.array(NC), np.array(NS), np.array(SZ), np.array(CE), np.array(TI), flip=rs.rand(n) < 0.5, aspect=np.array(AS)[:, None])
+    add_cards(mb, np.array(C), np.array(NC), np.array(NS), np.array(SZ), np.array(F["ramo_seto"]["uv"]), np.array(TI), up=np.array(UP), flip=rs.rand(n) < 0.5)
+
+
+def arbusto(mb, rs, F, p, r, h, n=11, kind="ixora", tint=(1, 1, 1)):
+    """A round shrub: sprigs that leave its foot in every direction, their flowers on the outside."""
+    p = np.asarray(p, float)
+    C, NC, NS, SZ, TI, UP = [], [], [], [], [], []
+    for k in range(n):
+        a = 2.399963 * k + rs.uniform(-0.3, 0.3); e = math.radians(12 + 78 * ((k + 0.5) / n) ** 0.9)
+        u = np.array([math.cos(a) * math.cos(e) * r, math.sin(a) * math.cos(e) * r, math.sin(e) * h])
+        L = float(np.linalg.norm(u)); w = u / L
+        size = L * rs.uniform(1.0, 1.2)
+        pl = np.array([-math.sin(a), math.cos(a), 0.0]) * rs.uniform(-0.8, 0.8) + np.array([math.cos(a), math.sin(a), 0.0]) * 0.8 + [0, 0, 0.5]; pl -= w * (pl @ w)
+        C.append(p + w * size * 0.44); UP.append(w); NC.append(pl); SZ.append(size); NS.append(w + np.array([0, 0, 0.45]))
+        TI.append(np.clip(np.asarray(tint) * rs.uniform(0.80, 1.05) * (0.72 + 0.28 * math.sin(e)), 0, 1))
+    add_cards(mb, np.array(C), np.array(NC), np.array(NS), np.array(SZ), np.array(F[kind]["uv"]), np.array(TI), up=np.array(UP), flip=rs.rand(n) < 0.5)
 
 
 def build(mb, meta, detail=1):
     import build as BD
     F = _cells()
     rs = np.random.RandomState(1958)
-    fol = lambda: mb.set(node="follaje", mat="follaje", nolm=True, col=(1, 1, 1))
-    # ------------------------------------------------------------------ saman: short thick trunk, wide umbrella
-    s = SAMAN
-    g = float(BD.lawn_h(s["x"], s["d"]))
-    cz = (s["h0"] + s["h1"]) / 2
-    rad = (s["r"], s["r"] * 0.97, (s["h1"] - s["h0"]) / 2)
-    lobes = [(a + rs.uniform(-0.15, 0.15), rs.uniform(0.56, 0.68), rs.uniform(-0.25, 0.1)) for a in np.linspace(0, 2 * math.pi, 10)[:-1]]
-    lobes += [(a + 0.4, rs.uniform(0.22, 0.34), rs.uniform(0.2, 0.42)) for a in np.linspace(0, 2 * math.pi, 5)[:-1]] + [(0.0, 0.0, 0.5)]
-    if F is not None:
-        fol()
-        cells = {k: F[k]["uv"] for k in ("saman_a", "saman_b")}
-        lc = crown(mb, rs, (s["x"], s["d"], cz), rad, lobes, int(1250 * detail), int(200 * detail), cells, 3.0, (1.0, 1.0, 0.92), lobe_r=(0.36, 0.46), low=-0.45,
-                   ao=(0.40, 1.0), squash=1.15)
-    else:
-        lc = [np.array([s["x"] + rad[0] * l[1] * math.cos(l[0]), s["d"] + rad[1] * l[1] * math.sin(l[0]), cz + rad[2] * l[2]]) for l in lobes]
-    M(mb, "corteza", node="arboles", lm=1, nolm=False, dens=0.3, col=(0.92, 0.9, 0.86))
-    fork = np.array([s["x"] + 0.15, s["d"], g + 2.9])
-    limb(mb, [(s["x"], s["d"], g - 0.15), (s["x"] + 0.03, s["d"], g + 0.5), (s["x"] + 0.1, s["d"], g + 1.8), fork], [0.86, 0.62, 0.52, 0.5], n=10)
-    for i in range(0, 9, 1):                                            # the big limbs fan out low, as in every saman
-        e = lc[i].copy(); e[2] -= 0.4
-        mid = fork + (e - fork) * 0.45 + np.array([0, 0, 0.9])
-        limb(mb, [fork - [0, 0, 0.3], mid, e], [0.3, 0.19, 0.07], n=6)
-        for j in range(2):
-            t2 = e + np.array([rs.uniform(-2.2, 2.2), rs.uniform(-2.2, 2.2), rs.uniform(0.4, 1.4)])
-            limb(mb, [mid, (mid + t2) / 2 + [0, 0, 0.3], t2], [0.12, 0.08, 0.03], n=4)
-    meta.box((s["x"] - 0.6, s["d"] - 0.6, 0.0), (s["x"] + 0.6, s["d"] + 0.6, 3.2), "pole", "saman")
-    meta.mark("saman", (s["x"], s["d"], cz), r=s["r"])
-    # ------------------------------------------------------------------ mangos: dense dark domes
-    for i, t in enumerate(MANGOS):
-        g = PLAZA_H
-        cz = (t["h0"] + t["h1"]) / 2
-        rad = (t["r"], t["r"] * 0.95, (t["h1"] - t["h0"]) / 2)
-        lobes = [(a + rs.uniform(-0.2, 0.2), rs.uniform(0.42, 0.55), rs.uniform(-0.3, 0.15)) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]
-        lobes += [(rs.uniform(0, 6.28), 0.2, 0.42), (rs.uniform(0, 6.28), 0.1, 0.1)]
-        if F is not None:
-            fol()
-            cells = dict(a=F["mango_a"]["uv"], b=F["mango_a"]["uv"], c=F["mango_b"]["uv"])      # one twig end in three carries new leaves
-            lc = crown(mb, rs, (t["x"], t["d"], cz), rad, lobes, int((560 if i == 0 else 340) * detail), int(90 * detail), cells, 1.9, (1.0, 1.0, 1.0),
-                       lobe_r=(0.5, 0.62), low=-0.5, ao=(0.38, 1.0))
-        else:
-            lc = [np.array([t["x"] + rad[0] * l[1] * math.cos(l[0]), t["d"] + rad[1] * l[1] * math.sin(l[0]), cz + rad[2] * l[2]]) for l in lobes]
-        M(mb, "corteza", node="arboles", lm=1, nolm=False, dens=0.3, col=(0.8, 0.78, 0.74))
-        fork = np.array([t["x"], t["d"], g + 1.9])
-        limb(mb, [(t["x"], t["d"], g - 0.05), (t["x"], t["d"], g + 0.5), fork], [0.42, 0.31, 0.28], n=8)
-        for j in range(5):
-            e = lc[j].copy(); e[2] -= 0.3
-            limb(mb, [fork - [0, 0, 0.2], fork + (e - fork) * 0.5 + [0, 0, 0.5], e], [0.17, 0.11, 0.04], n=5)
-        meta.box((t["x"] - 0.35, t["d"] - 0.35, 0.0), (t["x"] + 0.35, t["d"] + 0.35, 2.6), "pole", "mango_%d" % i)
-        # a ring of concrete around the foot, as around every tree of a plaza
-        M(mb, "concreto", node="arboles", lm=1, dens=0.35, col=(0.96, 0.95, 0.92))
-        K.band(mb, (t["x"], t["d"], 0), 1.25, g, g + 0.38, n=14)
-        K.disc(mb, (t["x"], t["d"], g + 0.38), 1.05, 1.25, n=14)
-        K.band(mb, (t["x"], t["d"], 0), 1.05, g + 0.30, g + 0.38, n=14, out=False)
-        M(mb, "tierra", col=(1, 1, 1))
-        K.disc(mb, (t["x"], t["d"], g + 0.30), 0.0, 1.05, n=14)
-        meta.box((t["x"] - 1.1, t["d"] - 1.1, 0.0), (t["x"] + 1.1, t["d"] + 1.1, g + 0.38), "wall", "alcorque_%d" % i)
+    import arboles
+    arboles.build(mb, meta, F, detail)
     # ------------------------------------------------------------------ royal palms
     for i, (x, d, h) in enumerate(PALMS):
         if d < -60:
@@ -370,17 +286,41 @@ def build(mb, meta, detail=1):
         for sx in (1, -1):                                              # planters at both ends of the steps of the plaza
             for k in range(9):
                 x = sx * rs.uniform(11.4, 16.6); d = rs.uniform(-7.3, -5.8)
-                kind = "mata_a" if rs.rand() < 0.55 else "mata_b"
-                plant(mb, rs, F, kind, (x, d, PLAZA_H + 0.40), rs.uniform(0.55, 0.95))
-        for k in range(17):                                             # flowering shrubs around the pump jacks
-            a = 2 * math.pi * (k + rs.uniform(-0.25, 0.25)) / 17
-            r = ISLA["r"] - rs.uniform(0.9, 1.5)
+                if rs.rand() < 0.45:
+                    plant(mb, rs, F, "mata_a", (x, d, PLAZA_H + 0.40), rs.uniform(0.55, 0.95))
+                else:
+                    arbusto(mb, rs, F, (x, d, PLAZA_H + 0.36), rs.uniform(0.36, 0.50), rs.uniform(0.45, 0.70))
+        for k in range(19):                                             # flowering shrubs around the pump jacks, in groups
+            a = 2 * math.pi * (k + rs.uniform(-0.30, 0.30)) / 19
+            r = ISLA["r"] - rs.uniform(0.75, 1.35)
             x, d = ISLA["x"] + r * math.cos(a), ISLA["d"] + r * math.sin(a)
-            plant(mb, rs, F, "mata_b", (x, d, BD.island_h(x, d) - 0.03), rs.uniform(0.6, 0.9))
+            arbusto(mb, rs, F, (x, d, BD.island_h(x, d) - 0.04), rs.uniform(0.42, 0.60), rs.uniform(0.50, 0.78), n=12)
+        for k in range(26):                                             # weeds between them and around the pads
+            a = rs.uniform(0, 6.28); r = ISLA["r"] - abs(rs.normal(0.5, 1.6)) - 0.35
+            x, d = ISLA["x"] + r * math.cos(a), ISLA["d"] + r * math.sin(a)
+            plant(mb, rs, F, "monte", (x, d, BD.island_h(x, d) - 0.02), rs.uniform(0.22, 0.42), tint=np.array([1.0, 1.0, 0.95]) * rs.uniform(0.75, 1.0), n=2)
         for (x, d) in ((-4.7, 5.9), (-4.6, 16.4), (-4.75, 17.5), (-4.6, 28.5), (-4.7, -3.85)):      # in the gaps of the hedge
             plant(mb, rs, F, "mata_a", (x, d, 0.55), rs.uniform(0.5, 0.75))
-        for t in MANGOS:
-            for k in range(3):
+        # ---- tufts that the mower forgets: along the walkway, around the trunks, at the foot of the low walls and over the lawns
+        P = [(rs.uniform(-9.05, -8.72), rs.uniform(-3.5, 35.5)) for _ in range(46)]
+        P += [(-16.0 + 1.1 * math.cos(q), 26.0 + 1.1 * math.sin(q)) for q in rs.uniform(0, 6.28, 9)]
+        P += [(rs.uniform(-23, -9.2), rs.uniform(-3, 35.5)) for _ in range(90)]
+        for (x, d) in P:
+            plant(mb, rs, F, "monte", (x, d, float(BD.lawn_h(x, d)) - 0.02), rs.uniform(0.16, 0.36), tint=np.array([0.95, 1.0, 0.85]) * rs.uniform(0.62, 0.95), n=2)
+        P = [(rs.uniform(-16.5, 18.5), rs.uniform(-19.0, -18.05)) for _ in range(60)] + [(rs.uniform(-17, 19), -18.3 - abs(rs.normal(0, 9.0))) for _ in range(90)]
+        for (x, d) in P:
+            plant(mb, rs, F, "monte", (x, d, PLAZA_H - 0.02), rs.uniform(0.20, 0.46), tint=np.array([0.95, 1.0, 0.85]) * rs.uniform(0.62, 0.95), n=2)
+        for t in arboles.ARBOLES[1:3]:
+            for k in range(4):
                 a = rs.uniform(0, 6.28)
-                plant(mb, rs, F, "mata_a", (t["x"] + 0.7 * math.cos(a), t["d"] + 0.7 * math.sin(a), PLAZA_H + 0.28), rs.uniform(0.4, 0.6))
+                plant(mb, rs, F, "mata_a", (t["x"] + 0.7 * math.cos(a), t["d"] + 0.7 * math.sin(a), PLAZA_H + 0.28), rs.uniform(0.35, 0.55))
+        # shrubs at the foot of the south lawn, in front of the far blocks, and behind the screen of the corridor
+        for k in range(30):
+            x = rs.uniform(-16, 24); d = rs.uniform(-37, -33) if k % 2 else rs.uniform(-23, -19.5)
+            if -3.5 < x < 6.5 and d > -30:
+                continue
+            arbusto(mb, rs, F, (x, d, PLAZA_H - 0.05), rs.uniform(0.7, 1.2), rs.uniform(0.8, 1.4), n=12, kind="ixora" if k % 3 else "ramo_seto", tint=(0.9, 0.95, 0.9))
+        for k in range(16):
+            x = 2.9 + 12.0 * (k + rs.uniform(-0.3, 0.3)) / 15; d = FONDO["d"] + rs.uniform(1.0, 2.2)
+            arbusto(mb, rs, F, (x, d, 0.12), rs.uniform(0.9, 1.3), rs.uniform(2.3, 3.2), n=12, kind="ramo_seto", tint=(0.86, 0.92, 0.82))
     mb.set(nolm=False)

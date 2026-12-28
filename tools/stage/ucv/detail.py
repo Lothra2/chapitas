@@ -1,5 +1,5 @@
 """The small print of the UCV stage: painted signs, notice boards, flyers, the mosaic, stains, street decals, air
-conditioners, the banner of the tournament, lamp posts and the motorbikes of the plaza.
+conditioners, the banner of the tournament and lamp posts.
 
 Signs and stains are alpha blended quads a few millimetres in front of a surface whose lightmap they reuse
 (material `rotulos` / `decals` / `mosaico_fig`, extras decal: true).
@@ -77,10 +77,10 @@ def signs(mb, meta, holes, R):
     put("humedad", 26.7, 0.47, scale=0.9)
     put("humedad", 6.4, 0.40, size=(1.25, 0.44), crop=(0.0, 0, 0.55, 1))
     put("humedad", 33.9, 0.42, size=(1.9, 0.5), crop=(0.2, 0, 1.0, 1))
-    # ---- flyers: on the pilasters (5 cm proud of the wall) and straight on the plaster
-    PIL = 0.056
-    for name, d, h, pr in (("afiche_torneo", 3.3, 1.62, PIL), ("afiche_calculo", -0.3, 1.70, PIL), ("afiche_busca", -0.3, 1.33, PIL), ("afiche_tesis", 6.72, 1.72, 0.006),
-                           ("afiche_fiesta", 21.42, 1.6, 0.006), ("afiche_asamblea", 28.5, 2.02, PIL), ("afiche_torneo", 28.5, 1.55, PIL), ("afiche_tesis", 32.1, 1.66, PIL),
+    # ---- flyers: on the faces of the columns
+    PIL = ESC["proud"] + 0.006
+    for name, d, h, pr in (("afiche_torneo", 3.3, 1.62, PIL), ("afiche_calculo", -0.3, 1.70, PIL), ("afiche_busca", -0.3, 1.33, PIL), ("afiche_tesis", 6.9, 1.72, PIL),
+                           ("afiche_fiesta", 21.3, 1.6, PIL), ("afiche_asamblea", 28.5, 2.02, PIL), ("afiche_torneo", 28.5, 1.55, PIL), ("afiche_tesis", 32.1, 1.66, PIL),
                            ("afiche_calculo", 32.1, 1.30, PIL), ("afiche_fiesta", 35.7 - 0.02, 1.6, PIL)):
         put(name, d, h, proud=pr)
     # ---- flyers taped to the doors (the doors sit 20 cm inside the wall)
@@ -114,23 +114,23 @@ def signs(mb, meta, holes, R):
         if not A:
             continue
         Wp = Wall(A["chart"], (A["x"], 0.0, 0.0), (0, 1, 0), (lambda p, A=A: (p[1] - A["d0"], p[2] - CURB_H)), (1, 0, 0))
-        for name, d, h, kw in (("promo", 1.75, 0.385, dict(size=(0.459, 0.37))), ("no_estacione", 13.6, 0.41, dict(size=(1.5, 0.2))), ("humedad", 8.6, 0.36, dict(size=(2.4, 0.40))),
+        for name, d, h, kw in (("promo", 1.75, 0.385, dict(size=(0.459, 0.37))), ("humedad", 8.6, 0.36, dict(size=(2.4, 0.40))),
                                ("humedad", 21.0, 0.35, dict(size=(2.0, 0.36))), ("humedad", 30.6, 0.36, dict(size=(2.4, 0.40))), ("chorro_b", 4.3, 0.385, dict(size=(0.30, 0.45), crop=(0, 0.45, 1, 1))),
                                ("chorro_b", 11.4, 0.385, dict(size=(0.30, 0.45), crop=(0, 0.45, 1, 1))), ("chorro_a", 26.6, 0.385, dict(size=(0.36, 0.45), crop=(0, 0.5, 1, 1))),
                                ("chorro_a", 17.2, 0.385, dict(size=(0.36, 0.45), crop=(0, 0.5, 1, 1))), ("corazon", 6.1, 0.40, dict(size=(0.3, 0.24)))):
             hw_ = kw["size"][0] / 2 + 0.03
             if A["d0"] < d - hw_ and d + hw_ < A["d1"]:
                 Wp.put(mb, R, name, d, h, **kw)
-    # ---- metal letters on the tall volume at the end of the street, with what the rain left under them
+    # ---- the name of the school on the white building at the end of the street, and what the rain left on it
     A = meta.anchors["remate_alto"]
     Wr = Wall(A["chart"], (0.0, A["d"], 0.0), (1, 0, 0), (lambda p, A=A: (p[0] - A["x0"], p[2] - A["h0"])), (0, -1, 0))
-    top = BD.REMATE["h_tall"]
-    Wr.put(mb, R, "chorro_c", -8.75, top - 1.3, proud=0.004)
-    Wr.put(mb, R, "chorro_a", -2.75, top - 1.0, proud=0.004)
-    Wr.put(mb, R, "chorro_b", -6.6, 3.2, proud=0.004)
-    Wr.put(mb, R, "chorro_b", -4.3, 3.25, proud=0.004, scale=0.9)
-    Wr.put(mb, R, "humedad", -6.0, 0.66, proud=0.004, scale=1.2)
-    Wr.put(mb, R, "letras", -5.85, 5.05, proud=0.008)
+    top = FONDO["h"] - 0.26
+    Wr.put(mb, R, "chorro_c", -9.3, top - 1.3, proud=0.004, scale=0.95)
+    Wr.put(mb, R, "chorro_a", -2.25, top - 1.0, proud=0.004)
+    Wr.put(mb, R, "chorro_b", -13.6, top - 0.9, proud=0.004, scale=1.1)
+    Wr.put(mb, R, "goteo", -11.4, 4.10, proud=0.004, size=(3.4, 0.5))
+    Wr.put(mb, R, "goteo", -5.4, top - 0.2, proud=0.004, size=(5.2, 0.42), crop=(0.0, 0.3, 1.0, 1.0))
+    Wr.put(mb, R, "letras", -5.70, 5.85, proud=0.008)
     # ---- the clock of the tower
     A = meta.anchors["reloj"]
     c = A["c"]; r = A["r"] * 0.9
@@ -207,36 +207,42 @@ def aires(mb, meta, R):
         meta.box((FACADE - 0.34, dc - 0.31, z0 - 0.02), (FACADE, dc + 0.31, z0 + 0.40), "wall", "aire")
         W[lm].put(mb, R, stain, -(dc + 0.04 * (-1) ** k), z0 - 0.03 - sz[1] / 2, size=sz, crop=crop, proud=0.004)
     A = meta.anchors.get("escuela_testero")
-    if A:                                                 # the blank end wall over the terrace: rain marks from its parapet
+    if A:                                                 # the white end wall over the terrace: rain marks from its eave and under its windows
         Wt = Wall(A["chart"], (A["x0"], A["d"], 0.0), (1, 0, 0), (lambda p, A=A: (p[0] - A["x0"], p[2] - A["z0"])), (0, -1, 0))
-        top = A["z0"] + ESC["floor"] * ESC["floors"] + 0.95
-        for a, name, sc in ((1.6, "chorro_c", 1.0), (4.9, "chorro_a", 1.15), (7.3, "chorro_c", 0.8), (10.6, "chorro_b", 1.3)):
+        top = ESC["h0"] + ESC["floor"] * ESC["floors"]
+        for a, name, sc in ((0.75, "chorro_b", 1.1), (1.75, "chorro_c", 0.9), (8.35, "chorro_a", 1.05), (12.7, "chorro_c", 0.8)):
             r = R[name]
-            Wt.put(mb, R, name, a, top - 0.02 - r["size"][1] * sc / 2, proud=0.004, scale=sc)
+            Wt.put(mb, R, name, a, top - 0.01 - r["size"][1] * sc / 2, proud=0.004, scale=sc)
+        for f in range(ESC["floors"]):
+            zs = ESC["h0"] + ESC["floor"] * f
+            for a in (9.6, 11.5):
+                Wt.put(mb, R, "goteo", a, zs + 0.84, proud=0.004, size=(1.4, 0.44))
+            Wt.put(mb, R, "goteo", 5.18, zs + (0.24 if f == 0 else 0.13), proud=0.004, size=(5.0, 0.32), crop=(0.0, 0.35, 1.0, 1.0))
     A = meta.anchors.get("escuela_terraza")
     if A:
         Wf = Wall(A["chart"], (A["x"], 0.0, 0.0), (0, -1, 0), (lambda p, A=A: (p[1] - A["da"], p[2] - A["zs"])), (-1, 0, 0))
         Wf.put(mb, R, "goteo", -(A["da"] + 3.4), A["zs"] + 0.45 - 0.2, proud=0.004, size=(3.6, 0.40), crop=(0.0, 0.27, 1.0, 1.0))
+    # ---- the white bands between the floors and the cornice: streaks under the lips, bay by bay
+    rs = np.random.RandomState(12)
     for lm in (0, 1):
-        A = meta.anchors.get("escuela_parapeto_%d" % lm)
-        if A:
-            Wf = Wall(A["chart"], (A["x"], 0.0, 0.0), (0, -1, 0), (lambda p, A=A: (p[1] - A["da"], p[2] - A["zs"])), (-1, 0, 0))
-            d = A["da"] + 2.4
-            k = 0
-            while d + 1.9 < A["db"]:
-                sc = 1.0 if k % 2 == 0 else 0.86
-                Wf.put(mb, R, "goteo", -d, A["zs"] + 0.608 - 0.55 * sc / 2, proud=0.004, scale=sc)
-                d += 5.3 + 1.7 * (k % 3); k += 1
-        for f in range(3):
-            A = meta.anchors.get("escuela_losa_%d_%d" % (lm, f))
+        for f in range(ESC["floors"]):
+            A = meta.anchors.get("escuela_dintel_%d_%d" % (lm, f))
             if not A:
                 continue
             Wf = Wall(A["chart"], (A["x"], 0.0, 0.0), (0, -1, 0), (lambda p, A=A: (p[1] - A["da"], p[2] - A["zs"])), (-1, 0, 0))
-            d = A["da"] + 2.1 + 2.3 * f
-            k = f
-            while d + 1.6 < A["db"]:
-                Wf.put(mb, R, "goteo", -d, A["zs"] + 0.17, proud=0.004, size=(3.0, 0.335), crop=(0.0, 0.40, 1.0, 1.0))
-                d += 6.1 + 2.2 * (k % 3); k += 1
+            alto = ESC["floor"] - 2.56
+            for c in BD.COLS_D:
+                a, b = c + ESC["col_w"] / 2, c + 3.6 - ESC["col_w"] / 2
+                if a > A["da"] and b < A["db"] and rs.rand() < 0.62:
+                    w = rs.uniform(1.6, 3.0); q = rs.uniform(a + w / 2, b - w / 2)
+                    Wf.put(mb, R, "goteo", -q, A["zs"] + alto - 0.24, proud=0.004, size=(w, 0.46), crop=(0.0, 0.16, 1.0, 1.0))
+        A = meta.anchors.get("escuela_cornisa_%d" % lm)
+        if A:
+            Wf = Wall(A["chart"], (A["x"], 0.0, 0.0), (0, -1, 0), (lambda p, A=A: (p[1] - A["da"], p[2] - A["zs"])), (-1, 0, 0))
+            d = A["da"] + 2.2
+            while d + 1.7 < A["db"]:
+                Wf.put(mb, R, "goteo", -d, A["zs"] + ESC["cornisa"] - 0.165, proud=0.004, size=(3.2, 0.32), crop=(0.0, 0.40, 1.0, 1.0))
+                d += rs.uniform(3.6, 7.5)
 
 
 # =====================================================================================================================
@@ -386,13 +392,12 @@ def street_decals(mb, meta):
         ("parche", 1.2, 15.4, 4.0, 1.0), ("parche", -0.9, 30.6, -6.0, 0.9), ("parche_2", 1.45, 5.6, 90.0, 0.9), ("parche_2", -1.3, 26.0, 2.0, 1.0),
         ("alcantarilla", 1.2, 21.9, 6.0, 1.0), ("alcantarilla", -0.3, 32.2, -12.0, 1.0),
         ("grieta", 0.4, 17.9, 14.0, 0.9), ("grieta", -0.8, 8.2, -24.0, 0.7), ("grieta", 0.9, 29.6, 70.0, 0.7), ("grieta", -0.2, 3.6, 18.0, 0.6),
-        ("aceite_1", -2.05, 15.9, 30.0, 1.0), ("aceite_3", -2.2, 18.4, 120.0, 0.9), ("aceite_2", -2.15, 9.3, 0.0, 1.0), ("aceite_3", -2.1, 12.3, 45.0, 0.9),
-        ("aceite_2", -2.2, 23.8, 200.0, 0.9), ("aceite_1", -2.1, 28.3, 250.0, 0.9), ("aceite_3", -2.0, 31.9, 0.0, 1.0), ("aceite_2", 2.2, 33.6, 80.0, 0.8),
+        ("aceite_1", -1.95, 16.0, 30.0, 0.9), ("aceite_3", -2.0, 17.9, 120.0, 0.8),          # what the drums dripped
         ("cemento", 2.3, 20.1, 30.0, 1.0), ("cemento", 2.2, 4.9, 200.0, 0.8),
         ("agua", 2.64, 9.2, 180.0, 1.0), ("agua", 2.63, 10.9, 181.0, 1.0), ("agua", 2.64, 12.6, 179.0, 1.0), ("agua", 2.63, 14.3, 180.0, 0.9),
         ("agua", 2.64, 27.4, 180.0, 1.0), ("agua", 2.63, 29.1, 181.0, 1.0), ("agua", -2.64, 20.6, 0.0, 0.9), ("agua", 2.64, 6.3, 180.0, 0.8),
-        ("aceite_2", 9.0, 40.5, 40.0, 1.2), ("aceite_1", -9.5, 39.2, 0.0, 1.3), ("grieta", 10.6, 47.0, 80.0, 1.0), ("parche", -10.6, 50.6, 20.0, 1.2), ("grieta", -8.5, 38.95, -20.0, 0.8),
-        ("aceite_3", 6.4, 37.9, 10.0, 1.0), ("parche_2", 9.2, 53.2, 35.0, 1.0), ("aceite_1", -6.2, 53.4, 100.0, 1.0),
+        ("grieta", 10.6, 47.0, 80.0, 1.0), ("parche", -10.6, 50.6, 20.0, 1.2), ("grieta", -8.5, 38.95, -20.0, 0.8),
+        ("parche_2", 9.2, 53.2, 35.0, 1.0),
     ):
         ground(*it, xlim=(-14.5, 14.5) if it[2] > D_N else (-2.97, 2.97))
     ac = meta.anchors.get("acera") or []
@@ -442,62 +447,6 @@ def banner(mb, meta, R):
     meta.mark("pancarta", ((xa + xb) / 2, d, top - hgt / 2), size=[w, hgt], text="GRAN TORNEO DE CHAPITAS")
 
 
-def torus(mb, c, R, r, axis, n=14, m=5, col=None):
-    """Tyre: ring of radius R around `axis` through c (no lightmap chart)."""
-    axis = np.asarray(axis, float) / np.linalg.norm(axis)
-    t = np.array([0, 0, 1.0]) if abs(axis[2]) < 0.9 else np.array([1.0, 0, 0])
-    e1 = np.cross(axis, t); e1 /= np.linalg.norm(e1); e2 = np.cross(axis, e1)
-    P = np.zeros((m + 1, n + 1, 3))
-    for i in range(m + 1):
-        b = 2 * math.pi * i / m
-        for j in range(n + 1):
-            a = 2 * math.pi * j / n
-            rad = e1 * math.cos(a) + e2 * math.sin(a)
-            P[i, j] = np.asarray(c, float) + rad * (R + r * math.cos(b)) + axis * r * math.sin(b)
-    K.patch(mb, P, col=col, chart=None, hint=None)
-    # make sure it faces out: compare one triangle with the outward direction
-    return P
-
-
-def moto(mb, meta, x, d, g, yaw, paint, name):
-    """A small street motorbike on its side stand.  Frame: x forward, y left, z up."""
-    lean = math.radians(-9.0)
-    F = K.trans(x, d, g) @ K.rot_z(yaw) @ K.rot_x(lean)
-    dark = (0.06, 0.06, 0.065)
-    with K.xf(mb, F):
-        # tyres and seat
-        mb.set(node="mobiliario", mat="caucho", nolm=True, col=(1, 1, 1))
-        for wx_ in (-0.62, 0.63):
-            torus(mb, (wx_, 0.0, 0.295), 0.245, 0.05, (0, 1, 0), n=14, m=5)
-        K.extrude(mb, [(-0.66, 0.70), (-0.06, 0.70), (-0.02, 0.79), (-0.62, 0.81)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.25, one_chart=False)
-        # chrome and bare metal
-        mb.set(mat="cromo", col=(1, 1, 1))
-        for wx_ in (-0.62, 0.63):
-            mb.cyl((wx_, -0.035, 0.295), (wx_, 0.035, 0.295), 0.20, 0.20, n=12, caps=(True, True))
-        for sy in (-1, 1):
-            mb.tube([(0.63, sy * 0.075, 0.295), (0.44, sy * 0.075, 0.80), (0.40, sy * 0.075, 0.95)], 0.02, n=5)
-            mb.tube([(-0.62, sy * 0.10, 0.30), (-0.36, sy * 0.10, 0.66)], 0.018, n=5)
-        mb.tube([(0.39, -0.33, 1.02), (0.37, -0.12, 0.97), (0.37, 0.12, 0.97), (0.39, 0.33, 1.02)], 0.014, n=5)
-        mb.tube([(0.10, -0.14, 0.33), (-0.30, -0.15, 0.30), (-0.80, -0.16, 0.38)], [0.022, 0.03, 0.04], n=6, caps=True)
-        mb.cyl((0.44, 0.0, 0.86), (0.535, 0.0, 0.86), 0.085, 0.095, n=10, caps=(False, False))
-        mb.tube([(-0.05, 0.12, 0.30), (-0.10, 0.27, 0.02)], 0.012, n=4)                       # side stand
-        # painted parts (lightmapped)
-        M(mb, "metal_pintado", node="mobiliario", lm=1, nolm=False, dens=1.0, col=paint)
-        K.extrude(mb, [(-0.04, 0.63), (0.40, 0.63), (0.46, 0.74), (0.36, 0.85), (0.04, 0.83), (-0.05, 0.73)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.25)
-        K.extrude(mb, [(-0.86, 0.60), (-0.62, 0.62), (-0.62, 0.70), (-0.90, 0.72)], (0, 0, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0), 0.20)
-        an = np.linspace(math.radians(35), math.radians(150), 7)                               # front mudguard
-        P = np.zeros((2, len(an), 3))
-        for j, a in enumerate(an):
-            P[0, j] = (0.63 + 0.33 * math.cos(a), -0.06, 0.295 + 0.33 * math.sin(a)); P[1, j] = (0.63 + 0.33 * math.cos(a), 0.06, 0.295 + 0.33 * math.sin(a))
-        K.patch(mb, P, hint=(0, 0, 1))
-        mb.set(col=dark)
-        K.slab(mb, (-0.24, -0.12, 0.26), (0.20, 0.12, 0.60))                                   # engine
-        K.slab(mb, (-0.50, -0.09, 0.42), (-0.24, 0.09, 0.66))
-        K.face(mb, [(0.536, -0.075, 0.795), (0.536, 0.075, 0.795), (0.536, 0.075, 0.925), (0.536, -0.075, 0.925)], (1, 0, 0), col=(0.8, 0.8, 0.74))   # lamp glass
-        K.face(mb, [(-0.905, -0.07, 0.62), (-0.905, 0.07, 0.62), (-0.905, 0.07, 0.70), (-0.905, -0.07, 0.70)], (-1, 0, 0), col=(0.5, 0.03, 0.02))
-    meta.box((x - 0.55, d - 0.55, 0.0), (x + 0.55, d + 0.55, g + 1.05), "prop", name)
-
-
 def build(mb, meta, holes, detail=1):
     R = (_json("rotulos.json") or {}).get("rects")
     mosaic(mb, meta)
@@ -506,9 +455,6 @@ def build(mb, meta, holes, detail=1):
         aires(mb, meta, R)
         banner(mb, meta, R)
     street_decals(mb, meta)
-    moto(mb, meta, -5.2, -9.5, PLAZA_H, math.radians(62), (0.05, 0.10, 0.38), "moto_a")
-    moto(mb, meta, -6.4, -9.9, PLAZA_H, math.radians(74), (0.50, 0.05, 0.03), "moto_b")
-    moto(mb, meta, -7.7, -9.6, PLAZA_H, math.radians(55), (0.07, 0.07, 0.075), "moto_c")
     lamp_post(mb, 8.4, -9.6, PLAZA_H, arm=(-1, 0))
     meta.box((8.3, -9.7, 0.0), (8.5, -9.5, PLAZA_H + 5.4), "pole", "poste")
     mb.set(nolm=False)

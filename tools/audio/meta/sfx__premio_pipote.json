@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "premio_pipote",
+ "entry": {
+  "file": "premio_pipote_1.mp3",
+  "duration": 0.7581,
+  "gain": 0.95,
+  "variants": [
+   "premio_pipote_1.mp3",
+   "premio_pipote_2.mp3",
+   "premio_pipote_3.mp3"
+  ],
+  "durations": [
+   0.7581,
+   0.7419,
+   0.7369
+  ]
+ }
+}

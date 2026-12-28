@@ -9,7 +9,7 @@ import { Pantalla, type CasoPantalla } from '../core/pantalla';
 import type { Settings, Tier } from '../core/settings';
 import type { MatchState } from '../sim/rules';
 import type { PitchDef } from '../sim/pitches';
-import type { Lugar, LugarId } from '../game/lugares';
+import { calcomaniaDe, type Lugar, type LugarId } from '../game/lugares';
 import type { Cancion, Emisora, EmisoraId } from '../audio/rocola';
 import { DIFFICULTY, DifficultyId } from '../sim/ai';
 
@@ -678,13 +678,17 @@ export class UI {
   }
 
   /** Donde se juega hoy: una foto por lugar, con su gente y su regla de la casa. */
-  lugares(sitios: Lugar[], cur: LugarId, conoce: LugarId[], onPick: (id: LugarId) => void, onBack: () => void): void {
+  lugares(sitios: Lugar[], cur: LugarId, conoce: string[], onPick: (id: LugarId) => void, onBack: () => void): void {
+    const calcomania = (l: Lugar): HTMLElement | null => {
+      const t = calcomaniaDe(l, conoce);
+      return t ? h('i', { class: 'nuevo' }, t) : null;
+    };
     const tarjetas = sitios.map((l) =>
       tap(
         h(
           'div',
           { class: 'sitio' + (l.id === cur ? ' on' : ''), role: 'button', 'aria-label': l.nombre },
-          h('div', { class: 'foto', style: { backgroundImage: `url(${import.meta.env.BASE_URL}assets/stage/${l.id}/foto.webp)` } }, l.nuevo && !conoce.includes(l.id) ? h('i', { class: 'nuevo' }, 'Nuevo') : null),
+          h('div', { class: 'foto', style: { backgroundImage: `url(${import.meta.env.BASE_URL}assets/stage/${l.id}/foto.webp)` } }, calcomania(l)),
           h('div', { class: 'nombre' }, h('b', null, l.nombre), h('span', null, l.hora)),
           h('p', null, h('strong', { style: { color: l.rival.css } }, l.rival.name), h('br'), l.regla),
         ),
@@ -799,7 +803,7 @@ export class UI {
           h('b', null, 'Reglas'),
           h('p', null, 'Si la chapa entra o toca la gavera es strike. Tres strikes es out, cuatro bolas es base, tres outs y se cambia.'),
           h('p', null, 'Las rayas de tiza dicen cuánto vale el batazo: hit, doble, triple y jonrón. De aire es out, y si se embarca en un techo también.'),
-          h('p', null, 'Cada lugar tiene su regla de la casa: sale en su foto antes de jugar. En Las Minas y en Petróleo, pegarle al carro es doble. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
+          h('p', null, 'Cada lugar tiene su regla de la casa: sale en su foto antes de jugar. En Las Minas pegarle al carro es doble, y en Petróleo a los pipotes. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
         ),
       ),
       h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Dale'), onClose)),

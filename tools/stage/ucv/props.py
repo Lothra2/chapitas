@@ -3,6 +3,7 @@ import cfg
 from cfg import *
 import math
 import numpy as np
+import arboles
 import matlib
 import kit as K
 from kit import M
@@ -59,6 +60,64 @@ def crate(mb, x, d, g, yaw, col, size=(0.42, 0.31, 0.27)):
         for sy in (-1, 1):
             K.fquad(mb, (-0.07, sy * (l / 2 + 0.002), h - 0.085), (0.07, sy * (l / 2 + 0.002), h - 0.085), (0.07, sy * (l / 2 + 0.002), h - 0.045),
                     (-0.07, sy * (l / 2 + 0.002), h - 0.045), (0, sy, 0), col=(0.02, 0.02, 0.02))
+
+
+def casco(mb, p, yaw, col, node="mobiliario", lm=0):
+    """A hard hat, the uniform of the career: shell with its ridge, brim longer in front."""
+    with K.xf(mb, K.trans(*p) @ K.rot_z(yaw)):
+        M(mb, "metal_pintado", node=node, lm=lm, nolm=False, dens=1.6, col=col)
+        an = np.linspace(0, 2 * math.pi, 21)
+        Q = np.zeros((6, 21, 3))
+        for i, (k, h) in enumerate(((1.30, 0.004), (1.0, 0.016), (0.97, 0.055), (0.80, 0.105), (0.45, 0.138), (0.0, 0.147))):
+            rx = 0.135 * k * (1.0 + (0.16 if i == 0 else 0.0) * np.maximum(0, np.cos(an))); ry = 0.108 * k
+            Q[i, :, 0] = rx * np.cos(an); Q[i, :, 1] = ry * np.sin(an); Q[i, :, 2] = h + (0.010 * np.exp(-(np.sin(an) / 0.18) ** 2) if 2 <= i <= 4 else 0)
+        K.patch(mb, Q)
+
+
+def morral(mb, p, yaw, col, lm, cae=0.0):
+    """A student's backpack standing on its base: rounded body, front pocket, straps."""
+    with K.xf(mb, K.trans(*p) @ K.rot_z(yaw) @ K.rot_y(cae)):
+        M(mb, "tela", node="mobiliario", lm=lm, nolm=False, dens=1.4, col=col)
+        hs = np.array([0.0, 0.03, 0.12, 0.25, 0.36, 0.42, 0.44]); k = np.array([0.80, 0.98, 1.0, 0.97, 0.84, 0.55, 0.0])
+        an = np.linspace(0, 2 * math.pi, 15)
+        se = lambda c, e: np.sign(c) * np.abs(c) ** e
+        Q = np.zeros((7, 15, 3))
+        for i in range(7):
+            Q[i, :, 0] = 0.095 * k[i] * se(np.cos(an), 0.6); Q[i, :, 1] = 0.155 * k[i] * se(np.sin(an), 0.6); Q[i, :, 2] = hs[i]
+        K.patch(mb, Q)
+        mb.set(col=tuple(np.array(col) * 0.72))
+        for i in range(7):
+            Q[i, :, 0] = 0.085 + 0.045 * k[i] * se(np.cos(an), 0.6); Q[i, :, 1] = 0.115 * k[i] * se(np.sin(an), 0.6); Q[i, :, 2] = 0.03 + hs[i] * 0.52
+        K.patch(mb, Q)
+        mb.set(col=(0.05, 0.05, 0.055))
+        for sd in (-1, 1):
+            mb.tube([(-0.09, sd * 0.07, 0.40), (-0.135, sd * 0.08, 0.30), (-0.13, sd * 0.10, 0.12), (-0.09, sd * 0.12, 0.05)], 0.011, n=4)
+        mb.tube([(0.0, -0.03, 0.43), (0.0, -0.025, 0.475), (0.0, 0.025, 0.475), (0.0, 0.03, 0.43)], 0.008, n=4)
+
+
+BANQUITO = 1.13                                                             # from the middle of the table to its stools: the knees of who sits stay out
+
+
+def mesa(mb, meta, x, d, g, lm=1):
+    """The concrete table of every plaza of the campus with its four stools, and the domino game that never ends."""
+    M(mb, "concreto", node="mobiliario", lm=lm, nolm=False, dens=0.8, col=(1.0, 0.99, 0.96))
+    K.lathe(mb, (x, d, g), [(0.24, 0.0), (0.16, 0.06), (0.11, 0.35), (0.16, 0.66), (0.20, 0.68)], n=12)
+    K.lathe(mb, (x, d, g), [(0.0, 0.68), (0.50, 0.68), (0.52, 0.695), (0.52, 0.745), (0.50, 0.76), (0.0, 0.76)], n=20)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        sx, sd = x + BANQUITO * math.cos(a), d + BANQUITO * math.sin(a)
+        K.lathe(mb, (sx, sd, g), [(0.17, 0.0), (0.13, 0.05), (0.13, 0.30), (0.19, 0.36), (0.19, 0.42), (0.0, 0.42)], n=12)
+        meta.box((sx - 0.17, sd - 0.17, 0.0), (sx + 0.17, sd + 0.17, g + 0.42), "prop", "banquito")
+    meta.box((x - 0.46, d - 0.46, 0.0), (x + 0.46, d + 0.46, g + 0.76), "prop", "mesa")
+    rs = np.random.RandomState(6)
+    M(mb, "metal_pintado", dens=1.0, col=(0.86, 0.84, 0.76))
+    px, pd, a = x - 0.20, d - 0.06, 0.0
+    for k in range(9):
+        with K.xf(mb, K.trans(px, pd, g + 0.76) @ K.rot_z(a)):
+            K.slab(mb, (0.0, -0.012, 0.0), (0.048, 0.012, 0.009), faces="xXyYZ")
+        px += 0.050 * math.cos(a); pd += 0.050 * math.sin(a)
+        if k in (4, 6):
+            a += math.pi / 2
 
 
 def kiosk(mb, meta):
@@ -137,9 +196,9 @@ def build(mb, meta, holes, detail=1):
     spots = meta.spots
     # seats under the spots where people sit
     x, d, _ = spots[1]
-    bench_wall(mb, -FACADE, d - 0.75, d + 0.85, -1, lm_for(d))
+    bench_wall(mb, -FACADE, d - 0.95, d + 0.85, -1, lm_for(d))                    # it ends where the cooler of that sidewalk stands, the radio at that end
     x, d, _ = spots[6]
-    bench_wall(mb, FACADE, d - 0.8, d + 0.8, 1, lm_for(d))
+    bench_wall(mb, FACADE, d - 0.70, d + 0.52, 1, lm_for(d))                      # between the column and the cooler
     x, d, _ = spots[8]
     f = meta.landmarks["spot_8"]["facing"]
     dirx, dird = math.sin(f), -math.cos(f)
@@ -148,4 +207,12 @@ def build(mb, meta, holes, detail=1):
     for bx, bd, L, along in ((-2.6, -9.3, 2.2, False), (-0.7, -13.2, 2.2, True), (-6.4, -15.2, 2.2, True), (11.6, -12.0, 2.2, True)):
         mb.set(node=N)
         bench_free(mb, bx, bd, L, along, PLAZA_H, 1)
+    # ---- what students leave around: hard hats, backpacks, a game of dominoes
+    mb.set(node=N)
+    mesa(mb, meta, -6.4, -9.9, PLAZA_H)
+    casco(mb, (-3.74, -0.98, CURB_H + 0.385), 0.4, (0.84, 0.56, 0.03), lm=lm_for(0.0))
+    morral(mb, (-4.02, 2.62, 0.62), 0.12, (0.035, 0.075, 0.21), lm_for(2.6), cae=-0.10)
+    morral(mb, (3.72, 4.62, CURB_H), math.pi - 0.2, (0.30, 0.045, 0.035), lm_for(4.6), cae=-0.16)
+    morral(mb, (-10.5 + 1.12, -10.05, PLAZA_H + arboles.BORDE), 0.4, (0.10, 0.14, 0.07), 1)
+    morral(mb, (-5.45, -8.75, PLAZA_H), 1.9, (0.05, 0.055, 0.065), 1)
     kiosk(mb, meta)

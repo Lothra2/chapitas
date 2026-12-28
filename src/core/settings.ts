@@ -2,7 +2,7 @@
 
 import type { DifficultyId } from '../sim/ai';
 import type { Innings } from '../sim/rules';
-import { LugarId, esLugar, lugarValido } from '../game/lugares';
+import { LugarId, lugarValido, marcasValidas } from '../game/lugares';
 import { EmisoraId, emisoraValida } from '../audio/rocola';
 
 export type Tier = 'bajo' | 'medio' | 'alto' | 'ultra';
@@ -21,10 +21,10 @@ export interface Settings {
   foulPoncha: boolean;
   /** Donde se juega. */
   lugar: LugarId;
-  /** Donde ya se ha jugado. */
-  conoce: LugarId[];
-  /** Los lugares nuevos que ya abrieron el juego una vez. */
-  estreno: LugarId[];
+  /** Donde ya se ha jugado: marcas de `marcaDe`. */
+  conoce: string[];
+  /** Los lugares nuevos o reformados que ya abrieron el juego una vez. */
+  estreno: string[];
   /** Mostrar por donde va a cruzar la chapa mientras se batea. */
   rastro: boolean;
   /** Las que se pueden agarrar vivas: llevando la mano en camara lenta, o que vayan solos. */
@@ -63,8 +63,8 @@ export function loadSettings(): Settings {
     if (raw) {
       const s = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
       s.lugar = lugarValido(s.lugar);
-      s.conoce = Array.isArray(s.conoce) ? s.conoce.filter(esLugar) : [];
-      s.estreno = Array.isArray(s.estreno) ? s.estreno.filter(esLugar) : [];
+      s.conoce = marcasValidas(s.conoce);
+      s.estreno = marcasValidas(s.estreno);
       s.emisora = emisoraValida(s.emisora);
       return s;
     }

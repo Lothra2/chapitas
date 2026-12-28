@@ -28,6 +28,7 @@ import {
   varying,
 } from 'three/tsl';
 import { Rng } from '../sim/rng';
+import { luzDeHojas, sinBrillo, type HojasJson } from './hojas';
 import { FIELD, CHAPA_R, CHAPA_H, sueloEn } from '../sim/field';
 import type { StageInfo } from './stage';
 import { ProbeLight, dynamicMaterial } from './lighting';
@@ -617,7 +618,7 @@ function pesos(g: THREE.BufferGeometry, colgado: boolean): void {
   g.setAttribute('brisa', new THREE.BufferAttribute(w, 2));
 }
 
-function brisa(root: THREE.Object3D, t: Node): number {
+function brisa(root: THREE.Object3D, t: Node, hojas: HojasJson | null): number {
   let n = 0;
   const hechos = new Set<THREE.Material>();
   root.traverse((o) => {
@@ -626,6 +627,7 @@ function brisa(root: THREE.Object3D, t: Node): number {
     const name = (mesh.name + ' ' + (mesh.parent?.name ?? '')).toLowerCase();
     const ropa = /ropa|tendedero/.test(name);
     const mata = /mata|follaje|planta/.test(name);
+    if (hojas && /cesped|seto/.test((mesh.material as THREE.Material).name)) sinBrillo(mesh.material);
     if (!ropa && !mata) return;
     if (mata && !/follaje|hoja|planta/.test(String((mesh.material as THREE.Material).name).toLowerCase())) return;
     pesos(mesh.geometry, ropa);
@@ -635,6 +637,7 @@ function brisa(root: THREE.Object3D, t: Node): number {
     if (hechos.has(mat)) return;
     hechos.add(mat);
     mat.side = THREE.DoubleSide;
+    if (mata && hojas) luzDeHojas(mat, hojas);
     const b: Node = attribute('brisa', 'vec2');
     const p: Node = positionLocal;
     const raf: Node = sin(t.mul(0.43).add(p.x.mul(0.12)).add(p.z.mul(0.17))).mul(0.5).add(0.65);
@@ -754,6 +757,66 @@ class Red {
   }
 }
 
+/**
+ * Un pipote vacio. El trancazo lo para en el canto de atras, cae y repica de lado a lado, cada vez mas
+ * corto, hasta que se asienta. Siempre se apoya en un borde: nunca se hunde en el piso.
+ */
+class Pipote {
+  /** Donde esta parado. */
+  readonly casa = new THREE.Vector3();
+  private dir = new THREE.Vector3(1, 0, 0);
+  private eje = new THREE.Vector3(0, 0, 1);
+  private borde = new THREE.Vector3();
+  private ang = 0;
+  private vel = 0;
+
+  constructor(private o: THREE.Object3D) {
+    this.casa.copy(o.position);
+  }
+
+  /** Lo empujan hacia (dx, dz). */
+  golpe(dx: number, dz: number, fuerza: number): void {
+    const l = Math.hypot(dx, dz) || 1;
+    this.dir.set(dx / l, 0, dz / l);
+    this.eje.set(this.dir.z, 0, -this.dir.x);
+    this.ang = 1e-5;
+    this.vel = fuerza;
+  }
+
+  quieto(): void {
+    if (!this.ang) return;
+    this.ang = this.vel = 0;
+    this.pon();
+  }
+
+  update(dt: number): void {
+    if (!this.ang) return;
+    const n = Math.max(1, Math.ceil(dt / 0.004));
+    const h = dt / n;
+    for (let i = 0; i < n && this.ang; i++) {
+      const lado = Math.sign(this.ang);
+      this.vel -= lado * 6.4 * h;
+      const a = this.ang + this.vel * h;
+      if (a * lado > 0) {
+        this.ang = a;
+        continue;
+      }
+      // Cayo parado y le quedo impulso para el otro canto.
+      this.vel *= 0.66;
+      this.ang = Math.abs(this.vel) < 0.045 ? 0 : -lado * 1e-5;
+    }
+    this.pon();
+  }
+
+  private pon(): void {
+    const q = this.o.quaternion.setFromAxisAngle(this.eje, this.ang);
+    this.borde.copy(this.dir).multiplyScalar(0.27 * Math.sign(this.ang));
+    this.o.position.copy(this.casa).add(this.borde).sub(this.borde.applyQuaternion(q));
+    this.o.updateMatrix();
+    this.o.matrixWorldNeedsUpdate = true;
+  }
+}
+
 // ------------------------------------------------------------------- todo junto
 
 export class Detalle {
@@ -767,6 +830,7 @@ export class Detalle {
   private premiado: Balancin | null = null;
   private pozo: Pozo | null = null;
   private red: Red | null = null;
+  private pipotes = new Map<string, Pipote>();
   private marcas: StageInfo['landmarks'];
 
   constructor(stage: StageInfo, tier: TierSpec, probe: ProbeLight, canto: () => void, cruje: (p: THREE.Vector3) => void) {
@@ -791,7 +855,7 @@ export class Detalle {
       this.group.add(papagayo(this.t, { p: new THREE.Vector3(9.5, 21, 62), cols: [0xe8432e, 0xf4e7c8, 0x2a8f5b], esc: 1.4, fase: 2.4 }, stage));
       if (!bajo) this.group.add(papagayo(this.t, { p: new THREE.Vector3(-15, 25, 80), cols: [0x7b3fb0, 0xf2c21b, 0x2fa7c4], esc: 1.4, fase: 4.1 }, stage));
     }
-    if (!bajo) brisa(stage.group, this.t);
+    if (!bajo) brisa(stage.group, this.t, stage.hojas);
     const z = stage.group.getObjectByName('zapatos_tela');
     if (z) this.zapatos = new Zapatos(z);
     this.marcas = stage.landmarks;
@@ -799,6 +863,10 @@ export class Detalle {
     const nodo = stage.group.getObjectByName('red_norte');
     const red = (nodo && [nodo, ...nodo.children].find((o) => (o as THREE.Mesh).isMesh)) as THREE.Mesh | undefined;
     if (red) this.red = new Red(red, this.t);
+    for (const l of Object.keys(stage.landmarks)) {
+      const o = /^pipote/.test(l) && stage.group.getObjectByName(l);
+      if (o) this.pipotes.set(l, new Pipote(o));
+    }
     this.balancines = Balancin.busca(stage.animados, stage.group);
     for (const o of this.balancines.values()) o.alCrujir = cruje;
     const b = stage.landmarks.balancin;
@@ -833,8 +901,26 @@ export class Detalle {
     return this.premiado.pozo;
   }
 
+  /** La chapa choco en `p` contra el pipote `name`: se va para el otro lado, y los que tiene pegados lo sienten. */
+  pipotazo(name: string, p: { x: number; z: number }, rapidez: number): void {
+    const o = this.pipotes.get(name);
+    if (!o) return;
+    const dx = o.casa.x - p.x;
+    const dz = o.casa.z - p.z;
+    const f = Math.min(0.72, 0.14 + rapidez * 0.036);
+    o.golpe(dx, dz, f);
+    for (const q of this.pipotes.values()) {
+      if (q === o) continue;
+      const sube = q.casa.y - o.casa.y;
+      // Los que tiene montados arriba se mecen mas que los del lado, y a los de abajo casi no les llega.
+      if (Math.hypot(q.casa.x - o.casa.x, q.casa.z - o.casa.z) > 0.8 || sube < -1) continue;
+      q.golpe(dx + (q.casa.x - o.casa.x) * 0.5, dz + (q.casa.z - o.casa.z) * 0.5, f * (sube > 1 ? 0.55 : sube > 0.4 ? 0.62 : sube < -0.4 ? 0.16 : 0.3));
+    }
+  }
+
   /** Corte de escena: el pozo se cierra. */
   limpia(): void {
+    for (const p of this.pipotes.values()) p.quieto();
     this.pozo?.limpia();
     this.red?.limpia();
   }
@@ -848,5 +934,6 @@ export class Detalle {
     for (const b of this.balancines.values()) b.update(sdt);
     this.pozo?.update(sdt);
     this.red?.update(sdt);
+    for (const p of this.pipotes.values()) p.update(sdt);
   }
 }

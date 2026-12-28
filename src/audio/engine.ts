@@ -1076,9 +1076,10 @@ export class AudioEngine {
   lugar(gente: number, radio: number): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const c = (v: number) => Math.max(-0.8, Math.min(0.8, v));
-    this.gentePan?.pan.setTargetAtTime(c(gente), t, 0.06);
-    this.radioPan?.pan.setTargetAtTime(c(radio), t, 0.1);
+    const c = (v: number, tope: number) => Math.max(-tope, Math.min(tope, v));
+    this.gentePan?.pan.setTargetAtTime(c(gente, 0.8), t, 0.06);
+    // Un radio al lado del plato queda a la izquierda, pero la cancion no se le puede ir entera a un solo oido.
+    this.radioPan?.pan.setTargetAtTime(c(radio, 0.36), t, 0.1);
   }
 
   /** Se llama una vez por cuadro: mide la voz para mover bocas. */

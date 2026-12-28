@@ -29,9 +29,6 @@ SG.FONTS.update(
 C.update(papel=(238, 236, 226), amar_p=(240, 222, 110), rosa_p=(236, 170, 180), verde_p=(170, 214, 160), azul_p=(160, 200, 232), nar_p=(240, 170, 96),
          azul_inst=(22, 48, 96), tinta=(30, 34, 60), marcador=(26, 60, 150), bronce=(58, 50, 42), tela=(232, 228, 214), corcho=(150, 108, 66))
 
-TXT_CARRO = "MI NAVE 84"           # el afiche dice "VENDO MI NAVE 84": nada de modelos de verdad
-
-
 def ctext(s, txt, rect, font="dispb", col="negro", align="c", alpha=1.0, track=0.0, fit_h=1.0, mask_only=False):
     """Crisp (printed / cast) lettering inside rect (metres x0, y0, x1, y1): as large as fits."""
     k = s.W / s.w_m
@@ -161,8 +158,8 @@ def make():
     F["calculo"] = flyer("afiche_calculo", 0.21, 0.297, "papel", [("CLASES DE", 0.06, 0.16, "dispb", "negro"), ("CÁLCULO III", 0.18, 0.36, "disp", "azul"),
                                                                  ("pasas o pasas", 0.42, 0.52, "seri", "rojo", 0.5), ("pregunta por el Gian", 0.57, 0.65, "mono", "negro"),
                                                                  ("también Física II", 0.68, 0.75, "monor", "negro")], 12, tabs=True)
-    F["carro"] = flyer("afiche_carro", 0.24, 0.17, "rosa_p", [("VENDO", 0.08, 0.34, "disp", "negro"), (TXT_CARRO, 0.36, 0.72, "disp", "azul"),
-                                                             ("casi no falla", 0.77, 0.92, "seri", "rojo", 0.5)], 13)
+    F["casco"] = flyer("afiche_casco", 0.24, 0.17, "rosa_p", [("VENDO CASCO", 0.08, 0.38, "disp", "negro"), ("CASI SIN GOLPES", 0.42, 0.70, "disp", "azul"),
+                                                             ("ya me gradué", 0.77, 0.92, "seri", "rojo", 0.5)], 13)
     F["fiesta"] = flyer("afiche_fiesta", 0.30, 0.42, "azul_inst", [("FIESTA", 0.05, 0.25, "disp", "amarillo"), ("EN LA PARROQUIA", 0.27, 0.37, "dispb", "blanco"),
                                                                   ("VIERNES", 0.44, 0.58, "disp", "blanco"), ("9 PM", 0.59, 0.78, "disp", "amarillo"),
                                                                   ("trae tu hielo", 0.84, 0.93, "seri", "blanco", 0.5)], 14)
@@ -213,10 +210,10 @@ def make():
         S[name] = s
 
     board("cartelera_a", 1.38, 0.88, [("aviso1", 0.14, 0.2, 2), ("fiesta", 0.36, 0.26, -3), ("tesis", 0.62, 0.19, 4), ("asamblea", 0.86, 0.2, -2), ("calculo", 1.12, 0.21, 3),
-                                      ("aviso2", 0.13, 0.66, -4), ("carro", 0.4, 0.68, 2), ("copias", 0.7, 0.55, -5), ("apuntes", 0.72, 0.76, 3), ("alquila", 1.0, 0.64, -2),
+                                      ("aviso2", 0.13, 0.66, -4), ("casco", 0.4, 0.68, 2), ("copias", 0.7, 0.55, -5), ("apuntes", 0.72, 0.76, 3), ("alquila", 1.0, 0.64, -2),
                                       ("calc", 1.24, 0.66, 5)], 31)
     board("cartelera_b", 1.33, 0.88, [("torneo", 0.2, 0.26, 3), ("busca", 0.48, 0.2, -4), ("aviso3", 0.72, 0.2, 2), ("alquila", 0.96, 0.21, -3), ("fiesta", 1.15, 0.6, 4),
-                                      ("termo", 0.2, 0.62, -3), ("calc", 0.2, 0.78, 2), ("copias", 0.5, 0.58, 4), ("carro", 0.52, 0.77, -3), ("tesis", 0.82, 0.66, 3), ("aviso1", 1.18, 0.19, -2)], 32)
+                                      ("termo", 0.2, 0.62, -3), ("calc", 0.2, 0.78, 2), ("copias", 0.5, 0.58, 4), ("casco", 0.52, 0.77, -3), ("tesis", 0.82, 0.66, 3), ("aviso1", 1.18, 0.19, -2)], 32)
 
     # ---------------------------------------------------------------- door signs: dark blue enamel band, white letters by hand
     for name, txt, w in (("puerta_centro", "CENTRO DE ESTUDIANTES", 1.5), ("puerta_biblioteca", "BIBLIOTECA", 1.15), ("puerta_crudos", "LAB. DE CRUDOS", 1.2),
@@ -234,9 +231,6 @@ def make():
     s.weather(fade=0.2, chips=0.06, dirt=0.15, hold=0.93)
     s.text("menos los viernes", (1.3, 0.665, 2.4, 0.765), font="seri", col="marcador", jitter=1.6, seed=4)
     S[s.name] = s
-    s = Sign("no_estacione", 1.5, 0.2, 300, 41)
-    s.text("NO ESTACIONE", (0.02, 0.02, 1.48, 0.18), font="black", col="negro", jitter=0.9, seed=5)
-    s.weather(fade=0.3, chips=0.09, hold=0.85); S[s.name] = s
     s = Sign("promo", 0.62, 0.5, 300, 42)
     s.text("PROMO", (0.02, 0.02, 0.6, 0.22), font="blacki", col="azul", jitter=1.4, seed=6)
     s.text("2003", (0.06, 0.24, 0.56, 0.48), font="blacki", col="amarillo", shadow="azul", jitter=1.4, seed=7)
@@ -252,13 +246,12 @@ def make():
     s.text("J + M", (0.085, 0.07, 0.215, 0.13), font="seri", col="marcador", jitter=1.5, seed=2)
     s.weather(fade=0.25, chips=0.05, hold=0.8); S[s.name] = s
 
-    # ---------------------------------------------------------------- metal letters of the end building (with their own shadow)
-    s = Sign("letras", 4.5, 1.98, 170, 50)
+    # ---------------------------------------------------------------- the letters of the white building at the end of the street (with their own shadow)
+    s = Sign("letras", 7.0, 1.72, 170, 50)
     k = s.W / s.w_m
-    m = np.zeros((s.H, s.W), np.float32)
-    for i, txt in enumerate(("ESCUELA DE", "INGENIERÍA", "DE PETRÓLEO")):
-        m = np.maximum(m, ctext(s, txt, (0.08, 0.06 + 0.60 * i, 4.2, 0.06 + 0.60 * i + 0.50), font="dispx", align="l", track=0.035, fit_h=0.84, mask_only=True))
-    ox, oy = int(0.123 * k), int(0.112 * k)                                # sun from the left, 13 degrees off the wall: 4 cm of relief -> 12 cm of shadow
+    m = ctext(s, "ESCUELA DE INGENIERÍA", (0.05, 0.07, 6.80, 0.56), font="dispx", align="l", track=0.030, fit_h=0.98, mask_only=True)
+    m = np.maximum(m, ctext(s, "DE PETRÓLEO", (0.05, 0.64, 6.80, 1.58), font="dispx", align="l", track=0.030, fit_h=0.98, mask_only=True))
+    ox, oy = int(0.092 * k), int(0.084 * k)                                # sun from the left, 13 degrees off the wall: 3 cm of relief -> 9 cm of shadow
     sh = np.zeros_like(m); sh[oy:, ox:] = m[:-oy, :-ox]
     for t in np.linspace(0.15, 0.85, 5):                                   # the shadow is swept from the letter to its far end
         a_, b_ = int(oy * t), int(ox * t)
@@ -277,16 +270,58 @@ def make():
         yy = np.arange(y0, min(s.H, y0 + L))
         drip[yy, max(0, x - 1):x + 2] = np.maximum(drip[yy, max(0, x - 1):x + 2], (1 - (yy - y0) / L)[:, None] * rng.uniform(0.25, 0.6))
     drip = cv2.GaussianBlur(drip, (0, 0), 1.6 * SS, sigmaY=3 * SS)
-    s.over(drip * 0.8, (74, 46, 26))
-    s.over(m, C["bronce"])
+    s.over(drip * 0.45, (74, 56, 40))
+    s.over(m, (18, 44, 104))
     e = 2 * SS
     lit = np.clip(m - np.roll(np.roll(m, e, 0), e, 1), 0, 1)               # edges that look at the sun (left and top)
     dark = np.clip(m - np.roll(np.roll(m, -e, 0), -e, 1), 0, 1)
     s.rgb = s.rgb * (1 - 0.55 * dark[..., None])
-    s.over(lit * 0.85, (214, 190, 150))
+    s.over(lit * 0.55, (120, 150, 200))
     g = fbm((s.H, s.W), 14 * SS, 77, 3)
     s.rgb = np.where(m[..., None] > 0.5, s.rgb * (0.8 + 0.4 * g[..., None]), s.rgb)
     S[s.name] = s
+
+    # ---------------------------------------------------------------- what is painted on the drums (pipotes.py)
+    def estarcido(s, txt, rect, col, alpha=0.95):
+        """Stencil letters: every letter keeps the bridge that held its template together."""
+        m = ctext(s, txt, rect, font="disp", mask_only=True)
+        cols = np.where(m.sum(0) > 0)[0]
+        runs = np.split(cols, np.where(np.diff(cols) > 1)[0] + 1)
+        for r in runs:
+            if len(r) > 0.4 * (rect[3] - rect[1]) * s.W / s.w_m:
+                c = int(r.mean()); g = max(1, int(0.0035 * s.W / s.w_m))
+                m[:, c - g:c + g] = 0.0
+        s.over(m * alpha, C[col] if isinstance(col, str) else col)
+
+    s = Sign("pip_doble", 0.60, 0.40, 520, 101)
+    s.text("DOBLE", (0.02, 0.03, 0.58, 0.31), font="black", col="blanco", jitter=1.3, seed=12)
+    k = s.W / s.w_m
+    rng = np.random.default_rng(9)
+    m = s.a.copy()
+    goteo = np.zeros_like(m)
+    for _ in range(9):                                                      # the paint ran before it dried
+        x = int(rng.uniform(0.05, 0.55) * k); ys = np.where(m[:, x] > 0.5)[0]
+        if len(ys):
+            L = int(rng.uniform(0.02, 0.075) * k); y0 = int(ys.max()) - 2; hw = max(1, int(0.0022 * k))
+            goteo[y0:min(s.H, y0 + L), x - hw:x + hw] = 1.0
+    s.over(cv2.GaussianBlur(goteo, (0, 0), 0.8 * SS), C["blanco"])
+    s.weather(fade=0.08, chips=0.05, dirt=0.18, hold=0.96); S[s.name] = s
+    for name, big, small, col in (("pip_liviano", "LIVIANO", "35° API", "negro"), ("pip_mediano", "MEDIANO", "26° API", "blanco"), ("pip_pesado", "PESADO", "15° API", "azul_inst"),
+                                  ("pip_crudo", "CRUDO", "LAB. DE CRUDOS", "azul_inst"), ("pip_fumar", "NO FUMAR", "NI EN BROMA", "negro")):
+        s = Sign(name, 0.50, 0.215, 520, len(big) + 100)
+        estarcido(s, big, (0.02, 0.012, 0.48, 0.145), col)
+        ctext(s, small, (0.06, 0.158, 0.44, 0.205), font="dispb", col=col, alpha=0.9)
+        s.weather(fade=0.16, chips=0.08, dirt=0.1, hold=0.92); S[s.name] = s
+    s = Sign("pip_basura", 0.56, 0.36, 480, 104)
+    s.text("LA BASURA", (0.02, 0.03, 0.54, 0.18), font="black", col="blanco", jitter=0.9, seed=14)
+    s.text("EN SU LUGAR", (0.05, 0.215, 0.51, 0.325), font="black", col="amarillo", jitter=0.9, seed=15)
+    s.weather(fade=0.14, chips=0.07, dirt=0.15, hold=0.94); S[s.name] = s
+
+    # ---------------------------------------------------------------- the board wired to the beam of the yellow pump jack (jack.py)
+    s = Sign("jonron", 2.30, 0.46, 300, 105)
+    s.fill(C["blanco"], edge=0.006)
+    s.text("JONRÓN", (0.06, 0.035, 2.24, 0.425), font="black", col="rojo", jitter=1.1, seed=16)
+    s.weather(fade=0.10, chips=0.04, dirt=0.16, hold=0.95); S[s.name] = s
 
     # ---------------------------------------------------------------- kiosk
     s = Sign("barril", 3.4, 0.46, 220, 60)
@@ -326,11 +361,6 @@ def make():
     S[s.name] = s
 
     # ---------------------------------------------------------------- small things
-    s = Sign("placa", 0.3, 0.15, 400, 80)
-    s.fill(C["blanco"], edge=0.002)
-    box(s, (0.008, 0.008, 0.292, 0.012), "negro"); box(s, (0.008, 0.138, 0.292, 0.142), "negro")
-    ctext(s, "MAK·42B", (0.02, 0.03, 0.28, 0.12), font="dispb", col="negro")
-    s.weather(fade=0.05, chips=0.0, dirt=0.3, hold=1.0); s.a[:] = np.where(s.a > 0.3, 1.0, 0.0); S[s.name] = s
     s = Sign("reloj", 1.0, 1.0, 128, 81)
     s.ellipse((0.5, 0.5), 0.49, (236, 232, 220), seed=1)
     s.ellipse((0.5, 0.5), 0.49, (40, 40, 44), seed=2, ring=0.035)

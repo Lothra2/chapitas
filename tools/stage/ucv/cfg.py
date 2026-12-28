@@ -60,9 +60,9 @@ CAMS_DEV = dict(
     balancin=_cam(-4.5, 1.7, -31.5, 0.6, 2.6, -41.0, 38),
     kiosco=_cam(-1.5, 1.6, 4.0, 4.0, 1.6, 11.0, 50),
     seto=_cam(-0.6, 1.5, -1.0, -5.0, 0.9, -5.0, 50),
-    carro=_cam(0.2, 1.25, -12.4, -2.15, 0.62, -17.0, 38),
-    carro2=_cam(-0.2, 1.5, -21.5, -2.3, 0.6, -17.0, 40),
-    letras=_cam(-1.0, 1.7, -36.0, -5.6, 4.2, -58.0, 30),
+    pipotes=_cam(0.2, 1.25, -12.4, -2.2, 0.75, -17.0, 38),
+    radio=_cam(-1.6, 1.3, 2.6, -3.7, 0.6, 1.0, 40),
+    letras=_cam(-1.0, 1.7, -36.0, -5.0, 4.6, -58.0, 30),
 )
 
 # ------------------------------------------------------------------ play field (fixed by the simulation)
@@ -78,10 +78,14 @@ D_N = 36.0                           # end of the two sides of the street (game 
 ISLA = dict(x=0.0, d=44.5, r=7.5)    # round grass island with the pump jacks
 PATIO = dict(x0=-15.0, x1=15.0)      # the paved court around it, from D_N to FAR_D
 PLAZA_H = 0.64                       # level of the plaza behind the plate (4 steps of 0.16)
-ESC = dict(h0=3.6, floor=3.3, floors=2, over=0.8, x1=17.0, bay=3.6,       # the school: ground floor height, upper floors, overhang
+# the school: white frames (columns from the ground to one long cornice), the walls a hand behind them, railings of yellow and gray mosaic
+ESC = dict(h0=3.6, floor=3.3, floors=2, proud=0.14, col_w=0.35, hondo=0.42, cornisa=0.36, x1=17.0, bay=3.6,
            alto_d0=3.0)        # the upper floors start two bays north of the south end: a roof terrace opens the plaza and the "general" camera
 PAS = dict(x0=-8.8, x1=-4.1, col_x=-6.25, floor_x0=-8.6, plant_x0=-5.3, under=2.9, wave=3.6, amp=0.2)   # covered walkway
-CAR = dict(x=-2.15, d=17.0, length=3.98, width=1.60, height=1.44)
+# covered corridor of round vaults across the end of the street: its shade is the calm background of the pitcher's hand
+COR = dict(x0=-15.0, x1=15.0, d0=53.9, d1=57.5, bay=5.0, x_col=2.5, spring=2.85, rise=0.95, t=0.09, wing=0.16, floor=0.15)
+FONDO = dict(x0=-14.0, x1=-1.9, d=57.9, d1=66.0, h=8.0)                    # the white building behind it that carries the name of the place
+PIPOTE = dict(r=0.292, h=0.88)       # an oil drum of 200 litres
 
 LM_SPLIT_D = (-5.6, 24.9)            # lightmap atlas 0 = what surrounds the play between these distances
 
