@@ -85,9 +85,9 @@ def main():
     J = dict(
         name=STAGE_ID, title=TITLE, units="meters", up="+Y", files=["stage.glb"],
         sun=dict(dir_to_sun=[0.0, 1.0, 0.0], color=[0.0, 0.0, 0.0], intensity=0.0, disco=False),
-        sky="sky.hdr", sky_1k="sky_1k.hdr",
+        sky="sky.hdr", sky_1k="sky_1k.hdr", fondo="fondo.hdr",
         sky_info=dict(convention="three.js equirect (u=atan2(z,x)/2pi+0.5, v=asin(y)/pi+0.5), no rotation needed", source=skyj.get("source"), E_sky_horizontal=skyj.get("E_sky_h"),
-                      note="night glow of the city over CC0 clouds; below 11 degrees, where the painted shells hide it, it holds the lights of the street for the reflections (reflejos.py)"),
+                      note="night glow of the city over CC0 clouds; below 11 degrees it holds the lights of the street for the reflections (reflejos.py), so the sky on screen comes from `fondo`"),
         exposure_hint=EXPOSURE_HINT, lightmaps=lm, colliders=meta.colliders, roofs=meta.roofs, landmarks=meta.landmarks, probes=P, probes_info=dict(R.get("probes_info", {}), **arreglo),
         lights=[], lights_baked=[dict(name=l["name"], type=l.get("type", "point"), p=l["p"], color=l["color"], intensity=l["intensity"]) for l in meta.lights if l.get("baked")],
         bounds=meta.bounds, backdrop=bd, aire=AIRE, cameras=dict(batter=CAMS["bateador"], **CAMS), piso_abierto=PISO_ABIERTO, relleno=RELLENO,

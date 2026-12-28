@@ -4,7 +4,9 @@ Everything is computed; only the shapes of the clouds come from a photograph (Po
 `Sky.sample(el, az)` gives the radiance for any direction (three.js azimuth = atan2(z, x)), which is how the painted distance
 continues the dome exactly.
 
-    python3 sky.py          sky.hdr, sky_1k.hdr, work/sky.json, previews/cielo.jpg"""
+`fondo.hdr` is the sky one sees; sky.hdr gets the lights of the street painted into its lower part later (reflejos.py), for the reflections.
+
+    python3 sky.py          sky.hdr, sky_1k.hdr, fondo.hdr, work/sky.json, previews/cielo.jpg"""
 import cfg
 from cfg import *
 import math
@@ -67,13 +69,13 @@ def save_hdr(p, im, bits=6):
 
 def main():
     S = Sky(); os.makedirs(OUT_STAGE, exist_ok=True); I = {}
-    for name, (w, h) in dict(sky=(1536, 768), sky_1k=(1024, 512)).items():
+    for name, (w, h) in dict(sky=(1536, 768), sky_1k=(1024, 512), fondo=(1024, 512)).items():
         EL, AZ = grid(h, w); L = S.sample(EL, AZ); L = cv2.GaussianBlur(L, (0, 0), .7)
         for y in range(h // 2):                                       # over-sampled rows near the zenith
             k = .5 * math.sqrt(max(1 / max(math.cos(EL[y, 0]), 1e-3) ** 2 - 1, 0))
             if k > .3:
                 k = min(k, w / 6); r = int(min(3 * k + 1, w // 2 - 1)); L[y] = cv2.GaussianBlur(np.concatenate([L[y, -r:], L[y], L[y, :r]])[None], (0, 0), k, sigmaY=.01)[0, r:-r]
-        ab = (EL < 0); suelo = np.array([.012, .009, .007]); t = ss(-6, 0, np.degrees(EL))[..., None]; L = np.where(ab[..., None], L * t + suelo * (1 - t), L)
+        ab = (EL < 0); suelo = np.array([.012, .009, .007]); t = ss(-1.4 if name == "fondo" else -6, 0, np.degrees(EL))[..., None]; L = np.where(ab[..., None], L * t + suelo * (1 - t), L)
         save_hdr(os.path.join(OUT_STAGE, name + ".hdr"), L); print(name, L.shape, os.path.getsize(os.path.join(OUT_STAGE, name + ".hdr")) // 1024, "KB")
         if name == "sky":
             sa = (np.pi / h) * (2 * np.pi / w) * np.cos(EL); E = (L * (np.clip(np.sin(EL), 0, None) * sa)[..., None]).sum((0, 1)); I = dict(E_sky_h=[float(x) for x in E], source=os.path.basename(SRC), sun_color=[1, 1, 1], peak=float(L.max()))

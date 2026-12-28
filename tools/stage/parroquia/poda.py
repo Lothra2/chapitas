@@ -23,7 +23,7 @@ def intocable(key):
 
 def huella(mb):
     h = hashlib.sha1()
-    for k in sorted(mb.groups):
+    for k in sorted(k for k in mb.groups if not k[1].startswith(NUNCA)):      # what is never pruned may change without looking again
         P, _, _, _, _, _, T = mb.groups[k].arrays(); h.update(repr(k).encode()); h.update(np.round(P, 4).tobytes()); h.update(T.tobytes())
     return h.hexdigest()
 
@@ -109,7 +109,10 @@ def aplica(mb, lmuv):
         return None
     G, L = {}, {}
     for k, g in mb.groups.items():
-        n = int(Z["n|%s|%s|%d" % k]); ok = np.unpackbits(Z["%s|%s|%d" % k])[:n].astype(bool)
+        if k[1].startswith(NUNCA):
+            ok = np.ones(sum(len(t) for t in g.T), bool)
+        else:
+            n = int(Z["n|%s|%s|%d" % k]); ok = np.unpackbits(Z["%s|%s|%d" % k])[:n].astype(bool)
         if not ok.any():
             continue
         q = Podado(g, ok); G[k] = q

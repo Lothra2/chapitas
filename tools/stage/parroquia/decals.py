@@ -65,9 +65,12 @@ def main():
         sl, h, w, X, Y, m = celda(k); f = np.zeros((h, w), np.float32)
         for x, y, a, b in bl_:
             f += np.exp(-(((X - x) / a) ** 2 + ((Y - y) / b) ** 2) * 1.35)
-        f += .40 * (ruido(h, w, 1.9, seed, 2, 14) - .5) + .22 * (ruido(h, w, 1.1, seed + 1, 10, 90) - .5); bor = ss(0, .10, np.minimum(np.minimum(X, m[0] - X), np.minimum(Y, m[1] - Y)))
-        hum = ss(.10, .46, f) * bor; pon(sl, .74 * hum, lin(.0085, .008, .0078), .90 - .52 * ss(.22, .56, f)); pon(sl, ss(.46, .74, f) * bor * .90, lin(.0065, .007, .0085), .34 - .28 * ss(.52, .72, f)); sed = ss(.42, .48, f) * ss(.56, .49, f); pon(sl, sed * .10, lin(.07, .06, .045), .6)      # damp asphalt first, a film of water next, a mirror only in the middle
-        agua = ss(.46, .66, f)[..., None]; N[sl] = N[sl] * (1 - agua) + np.array([1, .5, .5], np.float32) * agua; hoja(sl, m, np.random.RandomState(seed), 9 if k == "charco_a" else 5)
+        f += .44 * (ruido(h, w, 1.9, seed, 2, 14) - .5) + .20 * (ruido(h, w, 1.1, seed + 1, 10, 90) - .5); bor = ss(0, .10, np.minimum(np.minimum(X, m[0] - X), np.minimum(Y, m[1] - Y)))
+        hum = ss(.08, .52, f) * bor; pon(sl, .66 * hum, lin(.0100, .0094, .0090), .90 - .46 * ss(.22, .62, f))
+        g = ruido(h, w, .55, seed + 2, 34, 260); q = ruido(h, w, 1.3, seed + 3, 5, 40)                                              # the stones of the asphalt come through where it is shallow
+        niv = f + .50 * (g - .5) * ss(.95, .55, f) + .16 * (q - .5); pel = ss(.54, .64, niv) * bor
+        pon(sl, pel * (.52 + .30 * ss(.58, .92, f)), lin(.0075, .0075, .0085), .13 + .16 * q * ss(1.0, .6, f)); sed = ss(.40, .47, f) * ss(.58, .50, f); pon(sl, sed * .22 * q, lin(.075, .062, .046), .95)
+        agua = ss(.52, .72, niv)[..., None]; N[sl] = N[sl] * (1 - agua) + np.array([1, .5, .5], np.float32) * agua; hoja(sl, m, np.random.RandomState(seed), 9 if k == "charco_a" else 5)
     # ---- wet asphalt around the coolers: drips and a trail
     sl, h, w, X, Y, m = celda("mojado"); f = np.exp(-(((X - .70) / .42) ** 2 + ((Y - .55) / .30) ** 2)) + .8 * np.exp(-(((X - 1.12) / .26) ** 2 + ((Y - .72) / .16) ** 2)) + .45 * (ruido(h, w, 1.7, 21, 3, 30) - .5)
     pon(sl, ss(.34, .60, f) * .66 * ss(0, .12, np.minimum(np.minimum(X, m[0] - X), np.minimum(Y, m[1] - Y))), lin(.011, .011, .0115), .30); rs = np.random.RandomState(4)

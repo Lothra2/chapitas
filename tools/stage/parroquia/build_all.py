@@ -16,10 +16,11 @@ Steps (each one runs in its own process; the generic ones live in tools/stage an
     pintura    carro_tex.py                paint of the cars (gaps, handles, dirt) and their lamps
     luces      textures.py --luces         what shines in the tail lamps (reads the atlas of the step before)
     decals     decals.py                   street decals
-    cielo      sky.py                      sky.hdr / sky_1k.hdr + work/sky.json
+    cielo      sky.py                      sky.hdr / sky_1k.hdr / fondo.hdr + work/sky.json
     lejos      lejos.py todo               the painted distance: three shells rendered from geometry (about 20 minutes)
     assemble   assemble.py                 procedural geometry + lightmap chart packing -> work/stage_build.pkl
     bake       ../bake.py full             lightmaps (1.2 MB together) and the SH probe grid
+    limpia     limpia.py                   smooths the light of the pier caps, too thin for the denoiser
     poda       poda.py --px 640            which triangles nobody ever sees (about 5 minutes)
     reflejos   reflejos.py                 the street painted into the hidden part of the sky, for the reflections
     export     export.py                   stage.glb + stage.json
@@ -31,7 +32,7 @@ import os, sys, time, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__)); GEN = os.path.dirname(HERE)
 STEPS = [("fetch", HERE, ["fetch.py"]), ("textures", HERE, ["textures.py"]), ("follaje", HERE, ["follaje.py"]), ("rotulos", HERE, ["rotulos.py"]), ("pintura", HERE, ["carro_tex.py"]), ("luces", HERE, ["textures.py", "--luces"]), ("decals", HERE, ["decals.py"]),
-         ("cielo", HERE, ["sky.py"]), ("lejos", HERE, ["lejos.py", "frente", "atras", "anillo", "--k", "1", "--s", "48"]), ("assemble", HERE, ["assemble.py"]), ("bake", GEN, ["bake.py", "full"]), ("poda", HERE, ["poda.py", "--px", "640"]),
+         ("cielo", HERE, ["sky.py"]), ("lejos", HERE, ["lejos.py", "frente", "atras", "anillo", "--k", "1", "--s", "48"]), ("assemble", HERE, ["assemble.py"]), ("bake", GEN, ["bake.py", "full"]), ("limpia", HERE, ["limpia.py"]), ("poda", HERE, ["poda.py", "--px", "640"]),
          ("reflejos", HERE, ["reflejos.py"]), ("export", HERE, ["export.py"]), ("validate", GEN, ["validate.py", "parroquia"])]
 NOISE = ("CUEW", "DeprecationWarning", "use_nodes", "EGL", "Vulkan", "Fra:", " Time:", "Saved:", "| INFO", "m = bpy")
 ENV = dict(os.environ, CHAPITAS_STAGE="parroquia"); ENV.setdefault("BAKE_SA", "200"); ENV.setdefault("BAKE_SB", "128")

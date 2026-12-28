@@ -46,9 +46,11 @@ def alumbra(mb, meta):
     from follaje import CLARO
     cielo = np.array([.056, .046, .055]); F = meta.farol; pf = np.array([F["p"][0], -F["p"][2], F["p"][1]]); hf = np.array([F["hacia"][0], -F["hacia"][2], F["hacia"][1]]); ef = (hf - pf) / np.linalg.norm(hf - pf); cf = np.array(F["color"])
     for g in [g for k, g in mb.groups.items() if k[1] == "follaje"]:
-        Ns = g.extras.get("N") or [None] * len(g.P); assert len(Ns) == len(g.P), "leaves without normals"
+        Ns = g.extras.get("N") or [None] * len(g.P); assert len(Ns) == len(g.P) == len(g.T), "leaves without normals"
         for i, P in enumerate(g.P):
             P = np.asarray(P, float); N = np.asarray(Ns[i], float); E = np.zeros((len(P), 3))
+            c = P[: len(P) // 4 * 4].reshape(-1, 4, 3).mean(1); q = c - pf; r = np.linalg.norm(q, axis=1); poda = (r < 2.4) | ((r < 5.4) & (q @ ef / r > math.cos(math.radians(F["angulo"] + 5))))       # branches in front of the lamp get cut
+            g.T[i] = g.T[i][~np.repeat(poda, 2)]; print("   leaves cut around the lamp:", int(poda.sum())) if poda.any() else None
             for l in meta.lights:
                 if not l.get("baked") or l["type"] == "area":
                     continue

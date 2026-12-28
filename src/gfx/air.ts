@@ -66,6 +66,8 @@ export interface AirOpts {
   rayos?: number;
   /** Que tan hacia adelante desvia la luz el polvo, 0 a 1. */
   g?: number;
+  /** El aire caliente que baila encima del asfalto: 1 con sol, 0 de noche si no se dice otra cosa. */
+  calor?: number;
 }
 
 export class Air {
