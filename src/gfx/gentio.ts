@@ -386,7 +386,8 @@ export class Gentio {
     const lista = [...this.clips.values()];
     // En cada lugar los asientos son del mismo alto, pelos mas pelos menos.
     const altos = sitios.filter((q) => q.que === 'sienta').map((q) => (q.pies === undefined ? PISO_ASIENTO : q.p[1] - q.pies)).sort((a, b) => a - b);
-    const asiento = altos[altos.length >> 1] ?? PISO_ASIENTO;
+    // En un muro alto los pies quedan colgando.
+    const asiento = Math.min(0.46, altos[altos.length >> 1] ?? PISO_ASIENTO);
     mallas.forEach((m, i) => {
       const j = m.userData as MoldeJson;
       const v = vistete(j, mov, ex.ancho, lista, filas, asiento, datos, i * HUESOS * 2, ancho);
