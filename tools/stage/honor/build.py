@@ -20,9 +20,7 @@ from kit import rgb, M
 S0, S1 = LM_SPLIT_D
 
 # ------------------------------------------------------------------ paint (linear, it multiplies a near white base)
-# To repaint the court in blue change these three lines, nothing else.
-VINO = rgb("77231d")
-VERDE = rgb("125c61")
+AZUL_PISO = rgb("27558f")                 # the whole court is one blue with white lines, as it was around 2005
 RAYA = rgb("dcd8ca")
 
 CRUDO = (0.31, 0.30, 0.28)              # raw concrete of the strip around the paint
@@ -182,7 +180,7 @@ def pista(mb, meta):
     orilla = np.clip((np.abs(x_) - 9.0) / 4.5, 0, 1)
     trote = np.exp(-((np.abs(x_) - 2.6) / 3.4) ** 2) * np.exp(-((d_ - 12) / 15.0) ** 4)
     base = (0.80 + 0.30 * n1 * n2 + 0.10 * (n3 - 0.5)) * (1 - 0.16 * orilla) + 0.05 * trote
-    TONO = dict(campo=VINO, circulo=VERDE, area=VERDE, borde=VERDE, raya=RAYA, crudo=CRUDO)
+    TONO = dict(campo=AZUL_PISO, circulo=AZUL_PISO, area=AZUL_PISO, borde=AZUL_PISO, raya=RAYA, crudo=CRUDO)
     for z, col in TONO.items():
         t = T[Z == z]
         if not len(t):
@@ -190,9 +188,9 @@ def pista(mb, meta):
         idx, inv = np.unique(t.reshape(-1), return_inverse=True)
         q = P2[idx]
         k = base[idx][:, None] * np.asarray(col)[None, :]
-        # sun and rain take the colour out of the paint: it drifts to a pale grey in patches
-        g = (0.04 + 0.12 * n2[idx])[:, None] if z not in ("raya", "crudo") else np.zeros((len(idx), 1))
-        k = k * (1 - g) + g * np.array([0.30, 0.285, 0.26]) * base[idx][:, None]
+        # years of sun and rain take the colour out of the paint: it drifts to a chalky pale blue in patches, and the lines get dirty
+        g = (0.06 + 0.26 * n2[idx] * (0.5 + n1[idx]))[:, None] if z not in ("raya", "crudo") else (0.02 + 0.20 * n2[idx] * n3[idx])[:, None] * (z == "raya")
+        k = k * (1 - g) + g * (np.array([0.235, 0.29, 0.36]) if z != "raya" else np.array([0.20, 0.21, 0.23])) * base[idx][:, None]
         mb.raw(np.column_stack([q, np.zeros(len(q))]), inv.reshape(-1, 3), q * mb.uvs, q, ch, k)
     meta.anchors["cancha"] = [dict(chart=ch, d0=D0, d1=D1)]
     meta.box((X0, D0, -0.5), (X1, D1, 0.0), "ground", "cancha")
@@ -200,9 +198,10 @@ def pista(mb, meta):
     mb.set(node="cancha", col=(1, 1, 1))
     xs = np.linspace(-MEDIA - BORDE, MEDIA + BORDE, 19); ds = np.linspace(LINEA_S - BORDE, LINEA_N + BORDE, 31)
     G = np.zeros((len(ds), len(xs), 3)); G[..., 0] = xs[None, :]; G[..., 1] = ds[:, None]; G[..., 2] = 0.003
-    a = 0.05 + 0.50 * vnoise(G[..., 0] + 11, G[..., 1] + 3, 3.7, 21) ** 1.9
+    a = 0.12 + 0.66 * vnoise(G[..., 0] + 11, G[..., 1] + 3, 3.7, 21) ** 1.6
+    a += 0.20 * np.exp(-(G[..., 0] / 2.6) ** 2)                                                          # the lane from goal to goal
     a += 0.42 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - LINEA_N + 1.5) / 3.2) ** 2) + 0.40 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - LINEA_S - 1.5) / 3.2) ** 2)
-    a += 0.18 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - CENTRO) / 3.0) ** 2)
+    a += 0.20 * np.exp(-(np.hypot(G[..., 0], G[..., 1] - CENTRO) / 3.0) ** 2)
     C = np.ones(G.shape[:2] + (4,)); C[..., 3] = np.clip(a, 0.04, 0.92)
     M(mb, "desgaste")
     Gv = G.reshape(-1, 3); T2 = K.grid_tris(len(ds), len(xs))

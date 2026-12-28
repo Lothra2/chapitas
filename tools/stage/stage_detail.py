@@ -546,9 +546,10 @@ def antenna(mb, c, h, az, rng):
 CLOTHES = [(0.85, 0.84, 0.8), (0.75, 0.15, 0.13), (0.12, 0.25, 0.55), (0.9, 0.75, 0.2), (0.2, 0.5, 0.35), (0.85, 0.5, 0.6), (0.3, 0.3, 0.33), (0.55, 0.75, 0.85), (0.9, 0.45, 0.15)]
 
 
-def laundry(mb, a, b, rng, sag=0.12, x0=0.25, x1=None, hmax=1.0, cols=None):
+def laundry(mb, a, b, rng, sag=0.12, x0=0.25, x1=None, hmax=1.0, cols=None, libre=None):
     """Clothes line with drying laundry between two points (no lightmap; lit by IBL / probes in the game).
-    Garments hang between x0 and x1 metres along the line (default: all of it)."""
+    Garments hang between x0 and x1 metres along the line (default: all of it), and none in the stretch `libre` = (d0, d1) of the street:
+    somebody stands there."""
     a = np.asarray(a, float); b = np.asarray(b, float)
     old = (mb.mat, mb.col.copy(), mb.nolm, mb.node)
     mb.set(mat="negro", col=(1, 1, 1), nolm=True)
@@ -587,7 +588,9 @@ def laundry(mb, a, b, rng, sag=0.12, x0=0.25, x1=None, hmax=1.0, cols=None):
             for i in range(nu):
                 p0 = j * (nu + 1) + i
                 T += [[p0, p0 + nu + 1, p0 + nu + 2], [p0, p0 + nu + 2, p0 + 1]]
-        mb.g().add(mb._xf(np.array(Pn)), np.array(UV), np.append(col, 1.0), None, np.zeros((len(Pn), 2)), T, False)
+        Pw = mb._xf(np.array(Pn))
+        if not libre or Pw[:, 1].max() < libre[0] or Pw[:, 1].min() > libre[1]:
+            mb.g().add(Pw, np.array(UV), np.append(col, 1.0), None, np.zeros((len(Pn), 2)), T, False)
         x += wd + rng.uniform(0.02, 0.25)
     mb.set(node=old[3], mat=old[0], col=old[1], nolm=old[2])
 

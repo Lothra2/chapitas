@@ -6,7 +6,9 @@
 // de agarrarla, la ensena y se devuelve trotando a su puesto.
 
 import type { Actor } from '../gfx/actor';
-import { Estorbo, rodeo, saca } from '../sim/field';
+import * as THREE from 'three/webgpu';
+import { Paredes } from '../gfx/paredes';
+import { Box, Estorbo, rodeo, saca } from '../sim/field';
 import type { Encuentro, Fielder, PlaySim } from '../sim/play';
 
 const giro = (de: number, a: number): number => Math.atan2(Math.sin(a - de), Math.cos(a - de));
@@ -24,6 +26,9 @@ const DU = (u: number): number => (u <= 0 || u >= 1 ? 0 : 6 * u * (1 - u));
 /** Hasta donde llega la mano de lado sin que el cuerpo se vea estirado de goma, segun el alto. */
 const comodo = (y: number): number => (y < 1.5 ? 0.5 : y < 2 ? 0.5 - (y - 1.5) * 0.36 : Math.max(0.12, 0.32 - (y - 2) * 0.6));
 
+/** Lo que hay del medio del cuerpo a una pared, por lo menos: los hombros y los codos. */
+const HOLGURA = 0.47;
+
 export class Fildeador {
   private x = 0;
   private z = 0;
@@ -40,13 +45,18 @@ export class Fildeador {
   /** Donde se van a encontrar, y lo que el cuerpo se arrima para que el brazo alcance. */
   private va: Encuentro | null = null;
   private arrima = { x: 0, z: 0 };
+  private paredes = new Paredes();
+  private aca = new THREE.Vector3();
+  private quita = new THREE.Vector3();
 
   constructor(
     readonly a: Actor,
     casa: { x: number; z: number },
     private obst: readonly Estorbo[],
-    /** Hasta donde puede irse de lado sin meterse en una pared. */
+    /** Hasta donde puede irse de lado. */
     private orilla: number,
+    /** Lo que hay en el lugar a la altura del cuerpo. */
+    private muros: readonly Box[],
   ) {
     this.casa = { x: casa.x, z: casa.z };
     this.lee();
@@ -153,6 +163,20 @@ export class Fildeador {
       this.z = p.z;
       this.vx = v.x;
       this.vz = v.z;
+    }
+
+    // La simulacion lo para donde cae la chapa, pegado a la pared si hace falta. El cuerpo necesita su sitio: el brazo llega.
+    this.paredes.busca(this.muros, this.x, this.z, 0.7);
+    if (this.paredes.n && this.paredes.saca(this.aca.set(this.x, 1, this.z), HOLGURA, this.quita) > 1e-5) {
+      const q = this.quita;
+      this.x += q.x;
+      this.z += q.z;
+      const l = q.length();
+      const v = (this.vx * q.x + this.vz * q.z) / (l * l);
+      if (v < 0) {
+        this.vx -= q.x * v;
+        this.vz -= q.z * v;
+      }
     }
 
     // Para donde mira el cuerpo: corriendo, hacia donde va; parado, hacia la jugada.

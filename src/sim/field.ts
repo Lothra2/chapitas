@@ -137,8 +137,13 @@ export interface StageGeom {
 export function estorbosDe(boxes: readonly Box[], tope: number): Estorbo[] {
   const m = 0.3;
   return boxes
-    .filter((b) => (b.tag === 'car' || /^poste/.test(b.name ?? '')) && Math.abs(b.c.x) < tope + 0.4)
-    .map((b) => ({ x0: b.c.x - b.h.x - m, x1: b.c.x + b.h.x + m, z0: b.c.z - b.h.z - m, z1: b.c.z + b.h.z + m }));
+    .filter((b) => (b.tag === 'car' || /^(poste|palo_arco|red_|balancin)/.test(b.name ?? '')) && Math.abs(b.c.x) < tope + 0.4 && b.c.y - b.h.y < 1.8)
+    .map((b) => {
+      // Lo que esta girado estorba en todo lo que ocupa.
+      const x = Math.abs(b.cos) * b.h.x + Math.abs(b.sin) * b.h.z + m;
+      const z = Math.abs(b.cos) * b.h.z + Math.abs(b.sin) * b.h.x + m;
+      return { x0: b.c.x - x, x1: b.c.x + x, z0: b.c.z - z, z1: b.c.z + z };
+    });
 }
 
 const adentro = (o: Estorbo, x: number, z: number): boolean => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1;

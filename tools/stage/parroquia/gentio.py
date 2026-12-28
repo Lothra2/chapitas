@@ -45,14 +45,14 @@ def gente(meta):
     grupo([(-7.75, -4.95), (-7.72, -5.85)], ("charla", "brinda"), None, 0, 17, ys=[CURB_H, CURB_H])      # on the sidewalk, under the lanterns of the church
     grupo([(7.95, -2.55), (8.05, -3.45)], ("brinda", "charla"), None, 0, 21)                                # by the fence
     grupo([(-7.75, 9.7), (-7.72, 10.65)], "charla", None, .0, 23, ys=[CURB_H, CURB_H])                      # against the gate
-    grupo([(8.92, 17.0), (9.55, 17.75)], ("charla", "brinda"), None, 0, 25, ys=[.07, .07])                  # under the viaduct
+    grupo([(8.92, 17.0), (9.55, 17.75)], ("charla", "brinda"), None, 0, 25, ys=[.10, .10])                  # under the viaduct
     # ---- the pockets between the cars: who does not fit in a telephone
     grupo([der("R1", 1.36, 2.72), der("R1", 1.32, 3.60)], ("mira", "charla"), "morado", 1.0, 29, centro=der("R1", 1.44, 2.5))
     grupo([en("A2", -1.45, 2.4), en("A2", -1.40, 3.3)], ("brinda", "charla"), "azul", .8, 31)
     pon(en("L2", 1.42, 2.80), "mira", None, "ambar", .8, orden=33); pon(der("R2", 1.40, 3.0), "mira", None, "morado", .3, orden=34)
     grupo([der("A1", -1.40, 2.3), der("A1", -1.40, 3.2)], ("mira", "charla"), None, 0, 35)
     pon(en("L3", 1.42, 2.90), "mira", None, "verde", .8, orden=37); pon(der("R3", 1.40, 2.9), "mira", None, "verde", .8, orden=38)
-    grupo([der("R0", 1.30, 2.05), der("R0", 1.42, 2.95)], ("charla", "brinda"), "ambar", .8, 39)
+    grupo([(4.06, 10.01), (5.00, 11.10)], ("charla", "brinda"), "ambar", .8, 39, centro=(4.0, 11.7))
     return sorted(G, key=lambda g: g["orden"])
 
 

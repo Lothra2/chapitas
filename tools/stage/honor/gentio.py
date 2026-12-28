@@ -2,7 +2,8 @@
 
 p    = for a seated person the middle of the seat, y at the top of the step they sit on; for the others the ground between the feet.
 pies = height of the step where the feet of a seated person rest: that is where they stand up, 0.42 m in front of the seat.
-mira = the point they face.  Seated people turn at most 38 degrees from the direction of their row, so the feet stay on the step.
+mira = the point they face.  Seated people turn at most 12 degrees from the direction of their row (the head does the rest), so that no heel goes
+       into the step they sit on.  What each one can do there without going through anything is measured by tools/gente/cabe.py.
 """
 import cfg
 from cfg import *
@@ -12,7 +13,7 @@ JUEGO = (0.0, 4.0)                 # (x, d): between the plate and the pitcher, 
 ATRAS = 0.23                       # the seat is this far behind the edge of the step
 
 
-def _mira(x, d, frente, tope=38.0, hacia=JUEGO):
+def _mira(x, d, frente, tope=12.0, hacia=JUEGO):
     """Point 4 m ahead: towards `hacia`, but at most `tope` degrees away from the direction (fx, fd) the row looks to."""
     a0 = math.atan2(frente[1], frente[0]); a = math.atan2(hacia[1] - d, hacia[0] - x)
     k = (a - a0 + math.pi) % (2 * math.pi) - math.pi
@@ -42,29 +43,29 @@ def lugares():
     def sur(fila, x, baja=False):
         a, b, h = (sb if baja else sa)[fila]
         assert all(abs(x - e) > 0.95 for e in ESC_S), ("escalera", fila, x)
-        pon(x, a - ATRAS, h, "sienta", _mira(x, a - ATRAS, (0, 1), tope=30.0), sb[fila - 1][2] if baja else (sa[fila - 1][2] if fila else sp[2]))
+        pon(x, a - ATRAS, h, "sienta", _mira(x, a - ATRAS, (0, 1)), sb[fila - 1][2] if baja else (sa[fila - 1][2] if fila else sp[2]))
 
     def pie(x, d, h, que, hacia=JUEGO):
         pon(x, d, h, que, hacia)
     x0 = GO["x"] - 0.50                                                # standing on the first tread, at the railing
     # ---- the eighteen best: what the batter, the menu, the pitcher and the replay cameras see
-    oeste(1, 31.75); oeste(1, 31.05); oeste(2, 31.66)                  # left edge of the batter's picture
+    oeste(1, 31.90); oeste(1, 30.70); oeste(2, 31.30)                  # left edge of the batter's picture
     este(1, 31.60); este(1, 30.85)                                     # right edge
-    sur(1, -7.475); sur(1, -6.525); sur(2, -7.176)                        # behind home, the pitcher sees them
+    sur(1, -7.60); sur(1, -6.40); sur(2, -7.00)                        # behind home, the pitcher sees them
     sur(0, 5.30); sur(0, 6.05)
-    oeste(2, 20.60); oeste(2, 19.90); oeste(3, 20.51); oeste(1, 21.35)
+    oeste(2, 20.85); oeste(2, 19.65); oeste(3, 20.25); oeste(1, 21.45)
     import build as BD
-    pie(-9.55, 35.32, float(BD.h_norte(-9.55, 35.32)), "mira"); pie(-8.80, 35.20, float(BD.h_norte(-8.80, 35.20)), "charla", (-9.55, 33.2))      # two heads over the boards, behind the fence
+    pie(-9.55, 35.32, float(BD.h_norte(-9.55, 35.32)), "mira"); pie(-8.50, 35.20, float(BD.h_norte(-8.50, 35.20)), "charla", (-9.55, 33.2))      # two heads over the boards, behind the fence
     pie(x0, 28.75, ob[0][2], "mira")
     oeste(3, 16.60)
     # ---- the second half
-    oeste(3, 15.90); oeste(5, 23.30); oeste(5, 22.55); oeste(6, 23.19)
+    oeste(3, 15.90); oeste(5, 23.50); oeste(5, 22.30); oeste(6, 22.90)
     sur(3, -5.55); sur(1, 9.35, baja=True); sur(1, 8.65, baja=True)
-    oeste(1, 10.82); oeste(1, 9.98); oeste(2, 10.57)
+    oeste(1, 11.00); oeste(1, 9.80); oeste(2, 10.40)
     este(1, 20.70); este(2, 20.10)
     pie(op[0] - 0.45, 21.55, op[2], "charla", (op[0] - 0.55, 20.8)); pie(op[0] - 0.60, 20.80, op[2], "charla", (op[0] - 0.40, 21.55))        # the aisle under the roof
     oeste(1, 16.55, alta=True)
-    pie(x0, 7.60, ob[0][2], "mira"); pie(x0 - 0.05, 6.85, ob[0][2], "mira")
+    pie(x0, 7.60, ob[0][2], "mira"); pie(x0 + 0.02, 6.80, ob[0][2], "mira", (0.0, 9.6))
     oeste(2, 4.30); oeste(2, 3.55)
     este(1, 9.10)
     return out

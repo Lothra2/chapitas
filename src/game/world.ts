@@ -18,7 +18,8 @@ import { LUGARES, type LugarId } from './lugares';
 import { buildCorotos, Corotos } from '../gfx/corotos';
 import { ASIENTO, cargaGente, tieneGesto } from '../gfx/gente';
 import { Fildeador } from './fildeo';
-import { DT, FIELD, PALO_LEN, PALO_R, altoPiso, makeBox, sueloEn } from '../sim/field';
+import { Box, DT, FIELD, PALO_LEN, PALO_R, altoPiso, makeBox, sueloEn } from '../sim/field';
+import { murosDe } from '../gfx/paredes';
 import { batPose, swingOver, swingTau } from '../sim/swing';
 import { estiloDe } from '../sim/bateo';
 import { Envio, estiloPDe, planear } from '../sim/pitcheo';
@@ -97,6 +98,8 @@ export class World {
   /** Los que fildean, con su peso. El pitcher entra aqui solo cuando le toca la chapa. */
   private fil = new Map<Actor, Fildeador>();
   private filP: Fildeador | null = null;
+  /** Las paredes, los carros y los postes que quedan a la altura de la gente. */
+  private readonly muros: Box[];
   private pFildea = false;
   /** Cuanto se volteo el pitcher a ver la chapa que le paso por encima, en radianes. */
   private volteo = 0;
@@ -146,6 +149,7 @@ export class World {
     fx: Fx | null,
   ) {
     this.cam = new CameraDirector(gfx);
+    this.muros = murosDe(stage.geom.boxes);
     this.fx = fx ?? new Fx(gfx.tier.particles, gfx.air!, gfx.clave!);
     this.fx.gpu.cambiaClave(gfx.clave!);
     this.fx.suelo = (x, z) => sueloEn(stage.geom, x, z);
@@ -260,6 +264,7 @@ export class World {
       a.root.userData.player = p;
       a.rig.estilo(estiloDe(p.char));
       a.gente.piso = (x) => altoPiso(x, this.stage.geom.terreno);
+      a.gente.muros = this.muros;
       const pies = a.root.position;
       a.gente.pisada = (f) => this.onPaso?.(pies, f);
       this.actors.set(key, a);
@@ -371,7 +376,7 @@ export class World {
     const geom = this.stage.geom;
     const obst = geom.estorbos;
     const orilla = geom.terreno.tope - 0.02;
-    this.filP = new Fildeador(this.pitcher, { x: 0, z: FIELD.rubberZ }, obst, orilla);
+    this.filP = new Fildeador(this.pitcher, { x: 0, z: FIELD.rubberZ }, obst, orilla, this.muros);
     this.pFildea = this.pVuelve = false;
     this.volteo = 0;
     this.fil.clear();
@@ -387,7 +392,7 @@ export class World {
       a.place(homes[k][0], 0, homes[k][1], Math.atan2(-homes[k][0], -homes[k][1]));
       a.releaseBat();
       this.play(a, 'idle_stand', { fade: 0 });
-      this.fil.set(a, new Fildeador(a, { x: homes[k][0], z: homes[k][1] }, obst, orilla));
+      this.fil.set(a, new Fildeador(a, { x: homes[k][0], z: homes[k][1] }, obst, orilla, this.muros));
       this.fielders.push(a);
     }
     this.batter = this.actorFor(batTeam, batterIdx % bdef.roster.length, bdef);

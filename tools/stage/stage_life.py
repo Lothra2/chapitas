@@ -426,6 +426,8 @@ def tendederos(mb, meta, infos):
         mb.xf = None
     # balcony lines: two sticks tied to the rail and a line between them.  R0 is the balcony the pitcher sees, R3 / R5 / L4 the batter.
     lots = {l["name"]: l for l in LY.LOTS}
+    # where people stand on them (tools/gente/puestos.py): no sheet in front of a face
+    gente = dict(R0_casa_hielo=(-1.65, -0.85), R3_edificio_mango=(15.0, 15.95), L4_casa_balcon=(22.6, 23.4), R7_casa_turquesa=(35.7, 36.5))
     for name in ("R0_casa_hielo", "R3_edificio_mango", "L4_casa_balcon", "R7_casa_turquesa"):
         info = infos.get(name); L = lots.get(name)
         if not isinstance(info, dict) or L is None:
@@ -441,7 +443,7 @@ def tendederos(mb, meta, infos):
                 mb.set(node="casas", mat="galvanizado", col=(0.8, 0.8, 0.8), nolm=True)
                 for uu in (ua, ub):
                     mb.tube([(uu, w, z + 0.9), (uu, w, z + 1.97)], 0.011, n=4)
-                SD.laundry(mb, (ua, w, z + 1.94), (ub, w, z + 1.94), rng, sag=0.05, x0=0.1, x1=(ub - ua) - 0.45, hmax=0.8)
+                SD.laundry(mb, (ua, w, z + 1.94), (ub, w, z + 1.94), rng, sag=0.05, x0=0.1, x1=(ub - ua) - 0.45, hmax=0.8, libre=gente[name])
                 # a towel over the side rail that faces the camera (the line above is seen edge-on from the street axis)
                 us = dict(R0_casa_hielo=ua - 0.08, L4_casa_balcon=ua - 0.08).get(name, ub + 0.08)
                 t0 = rng.uniform(0.07, 0.14); tw = rng.uniform(0.38, 0.46)

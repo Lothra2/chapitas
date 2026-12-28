@@ -327,9 +327,19 @@ def house(mb, L, meta, M, nbr=((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)), rng=None):
     if L.get("porch") and sb > 0.5:
         porch(mb, L, info, meta, M, rng)
     mb.xf = None
-    # colliders (world space AABB of the lot volume) + landmark
-    lo = (M @ np.array([0, min(0.0, wf_top), 0, 1]))[:3]; hi = (M @ np.array([W, depth, ztop, 1]))[:3]
-    meta.box(lo, hi, "wall", name)
+    # colliders (world space AABB): one box per run of storeys with the same facade line, so that whatever happens under a cantilever
+    # meets the wall that is drawn there and not the one of the floor above
+    i = 0
+    while i < len(info["floors"]):
+        j = i
+        while j + 1 < len(info["floors"]) and abs(info["floors"][j + 1]["wf"] - info["floors"][i]["wf"]) < 1e-6:
+            j += 1
+        lo = (M @ np.array([0, min(0.0, info["floors"][i]["wf"]), 0 if i == 0 else info["floors"][i]["z0"], 1]))[:3]            # a porch counts as wall
+        hi = (M @ np.array([W, depth, info["floors"][j]["z1"], 1]))[:3]
+        meta.box(lo, hi, "wall", name)
+        i = j + 1
+    if not info["floors"]:
+        meta.box((M @ np.array([0, min(0.0, wf_top), 0, 1]))[:3], (M @ np.array([W, depth, ztop, 1]))[:3], "wall", name)
     return info
 
 

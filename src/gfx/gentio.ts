@@ -58,6 +58,12 @@ export interface SitioJson {
   neon?: number[];
   /** Alto del piso donde apoya los pies el que se sienta. */
   pies?: number;
+  /** Lo que le cabe hacer ahi sin atravesar nada: lo mide tools/gente/cabe.py contra la malla del lugar. */
+  hace?: string[];
+  /** Cuanto camina al frente el que se para de su asiento. */
+  paso?: number;
+  /** Cual de los cuatro cuerpos, si importa: en un balcon angosto no cabe cualquiera. */
+  cuerpo?: number;
 }
 
 interface Clip {
@@ -115,9 +121,12 @@ interface Persona {
   pareja: Persona | null;
   guia: boolean;
   lado: number;
-  /** Cuando se sienta, a que altura le queda el piso. */
+  /** Cuando se sienta, a que altura le queda el piso, y a cuantos pasos se para. */
   baja: number;
+  paso: number;
   yFuera: number;
+  /** Las celebraciones que le caben, y si puede echarse el trago. */
+  alegre: { mucho: string[]; poco: string[]; rie: string | null; toma: boolean };
 }
 
 const HUESOS = 22;
@@ -201,6 +210,8 @@ interface MoldeJson {
 }
 
 interface Molde {
+  /** Donde queda cada articulacion parado, para revisar que nadie atraviese nada (tools/gente/cabe.py). */
+  huesos: number[][];
   geo: THREE.BufferGeometry;
   /** Articulacion de la cabeza parado, para voltearla. */
   cuello: THREE.Vector3;
@@ -396,7 +407,7 @@ export class Gentio {
       const j = m.userData as MoldeJson;
       const v = vistete(j, mov, ex.ancho, lista, filas, asiento, datos, i * HUESOS * 2, ancho);
       const h = j.huesos[CABEZA];
-      this.moldes.push({ geo: m.geometry, cuello: new THREE.Vector3(h[0], h[1], h[2]), ...v });
+      this.moldes.push({ huesos: j.huesos, geo: m.geometry, cuello: new THREE.Vector3(h[0], h[1], h[2]), ...v });
     });
     const huesos = new THREE.DataTexture(datos, ancho, filas, THREE.RGBAFormat, THREE.HalfFloatType);
     huesos.minFilter = huesos.magFilter = THREE.LinearFilter;
@@ -441,8 +452,8 @@ export class Gentio {
 
   /** A cada sitio le toca alguien y algo que hacer. Dos que bailan cerca y se ven, son pareja. */
   private reparte(sitios: SitioJson[]): void {
-    // Siempre los mismos en cada lugar: la gente no cambia de cara entre una jugada y otra.
-    let s = 7 + sitios.length * 131;
+    // Siempre los mismos en cada lugar: la gente no cambia de cara entre una jugada y otra, ni de un telefono a otro.
+    let s = 0;
     const r = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     const pareja = new Map<number, { con: number; guia: boolean }>();
     sitios.forEach((a, i) => {
@@ -467,6 +478,8 @@ export class Gentio {
     let turno = 0;
     const cuenta: Record<string, number> = {};
     sitios.forEach((q, i) => {
+      s = (Math.round(q.p[0] * 1000) * 73856093) ^ (Math.round(q.p[2] * 1000) * 19349663) ^ (i * 83492791);
+      r();
       const p = new THREE.Vector3(q.p[0], q.p[1], q.p[2]);
       let rumbo = Math.atan2(q.mira[0] - q.p[0], q.mira[1] - q.p[2]);
       const c = pareja.get(i);
@@ -489,19 +502,36 @@ export class Gentio {
       } else {
         const lista = BASES[q.que] ?? BASES.mira;
         const k = (cuenta[q.que] = (cuenta[q.que] ?? -1) + 1);
-        base = q.que === 'baila' ? [lista[solos++ % lista.length]] : q.que === 'charla' ? [lista[k % 2]] : [lista[k % lista.length], ...lista];
-        molde = [0, 3, 1, 2][turno++ % 4];
+        const e = (q.que === 'baila' ? solos++ : k) % lista.length;
+        base = [...lista.slice(e), ...lista.slice(0, e)];
+        molde = q.cuerpo ?? [0, 3, 1, 2][turno % 4];
+        turno++;
         desfase = q.que === 'baila' ? Math.floor(r() * 4) * 2 : 0;
       }
+      // De lo suyo, nada mas lo que cabe donde esta parado.
+      const cabe = (n: string): boolean => !q.hace || q.hace.includes(n);
+      if (!c) {
+        const caben = base.filter(cabe);
+        if (caben.length) base = caben;
+        // El que baila solo o esta en un cuento sigue en eso. Los demas cambian de postura, pero tienen su preferida.
+        base = q.que === 'baila' || q.que === 'charla' ? base.slice(0, 1) : [base[0], ...base];
+      }
+      const sienta = q.que === 'sienta';
+      const alegre = {
+        mucho: ['feliz_a', 'feliz_b', 'feliz_b', 'salta_a'].filter(cabe),
+        poco: ['feliz_a', sienta ? 'aplaude_s' : 'aplaude_a', sienta ? 'aplaude_s' : 'aplaude_a'].filter(cabe),
+        rie: [sienta ? 'aplaude_s' : 'risa_a'].filter(cabe)[0] ?? null,
+        toma: cabe('toma_a'),
+      };
       const c0 = this.clips.get(base[0])!;
       const tam = 0.955 + r() * 0.09;
       const baja = q.que === 'sienta' ? (q.pies !== undefined ? q.p[1] - q.pies : PISO_ASIENTO) : 0;
       this.gente.push({
-        p, rumbo: c ? rumbo : rumbo + (r() - 0.5) * 0.24, tam: c ? 1 : tam, molde, que: q.que, base,
+        p, rumbo, tam: c ? 1 : tam, molde, que: q.que, base,
         a: { c: c0, t: r() * c0.dura, off: [0, 0, 0] }, b: null, k: 0, cruce: 0.5,
         falta: 2 + r() * 14, desfase: desfase - 0.02 - (c ? 0 : r() * 0.05), vaso: q.que === 'brinda' || base[0] === 'suelto_b', luego: null,
         pareja: null, guia: !!c?.guia, lado: 0,
-        giro: 0, cabeceo: 0, calma: 2.2 + r() * 3, baja, yFuera: p.y - baja,
+        giro: 0, cabeceo: 0, calma: 2.2 + r() * 3, baja, paso: q.paso ?? PASO_AL_FRENTE, yFuera: p.y - baja, alegre,
       });
     });
     for (const [a, b] of pareja) this.gente[a].pareja = this.gente[b.con];
@@ -685,7 +715,7 @@ export class Gentio {
   private paso(n: string, p: Persona): Paso {
     const c = this.clips.get(n)!;
     // El que se para de su silla sigue parado en el mismo piso donde tenia los pies, y la pareja que se suelta queda lado a lado.
-    const off: [number, number, number] = p.que === 'sienta' && !c.sienta ? [0, -p.baja / p.tam, PASO_AL_FRENTE] : [c.golpes ? 0 : p.lado, 0, 0];
+    const off: [number, number, number] = p.que === 'sienta' && !c.sienta ? [0, -p.baja / p.tam, p.paso] : [c.golpes ? 0 : p.lado, 0, 0];
     return { c, t: c.vuelta ? Math.random() * c.dura : 0, off };
   }
 
@@ -710,23 +740,26 @@ export class Gentio {
       const falta = /^(feliz|salta)/.test(va.c.nombre) ? Math.max(0, va.c.dura - 0.5 - va.t) : 0;
       // La pareja se suelta junta, y solo por algo grande. Le toca a uno de los dos decidirlo.
       if (p.pareja) {
-        if (p.guia && !falta && Math.random() < fuerza * 1.1 - 0.6) {
+        const caben = p.alegre.mucho.filter((n) => n !== 'salta_a' && p.pareja!.alegre.mucho.includes(n));
+        if (p.guia && !falta && caben.length && Math.random() < fuerza * 1.1 - 0.6) {
           const t = Math.random() * 0.4;
           // Cada quien se queda del lado donde lo agarro la vuelta.
           p.lado = this.antes(p, p.pareja) ? -0.46 : 0.46;
           p.pareja.lado = -p.lado;
-          for (const q of [p, p.pareja]) q.luego = { que: toca(['feliz_a', 'feliz_b'], Math.random), t };
+          for (const q of [p, p.pareja]) q.luego = { que: toca(caben, Math.random), t };
         }
         continue;
       }
       if (Math.random() > 0.2 + fuerza * 0.8) continue;
-      const que = fuerza > 0.55 ? toca(['feliz_a', 'feliz_b', 'feliz_b', 'salta_a'], Math.random) : toca(['feliz_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a'], Math.random);
-      p.luego = { que: p.vaso && que.startsWith('aplaude') ? 'toma_a' : que, t: falta || Math.random() * (0.75 - fuerza * 0.35) };
+      const lista = fuerza > 0.55 && p.alegre.mucho.length ? p.alegre.mucho : p.alegre.poco;
+      if (!lista.length) continue;
+      const que = toca(lista, Math.random);
+      p.luego = { que: p.vaso && p.alegre.toma && que.startsWith('aplaude') ? 'toma_a' : que, t: falta || Math.random() * (0.75 - fuerza * 0.35) };
     }
   }
 
   private seRien(): void {
-    for (const p of this.gente) if (!p.base[0].startsWith('baila') && Math.random() < 0.3) p.luego = { que: p.que === 'sienta' ? 'aplaude_s' : 'risa_a', t: Math.random() * 0.7 };
+    for (const p of this.gente) if (p.alegre.rie && !p.base[0].startsWith('baila') && Math.random() < 0.3) p.luego = { que: p.alegre.rie, t: Math.random() * 0.7 };
   }
 
   /** Que se quede viendo la gente: la chapa, el que batea, o nada en particular. */
@@ -783,7 +816,7 @@ export class Gentio {
         if (!base && listo) this.pide(p, p.base[0], p.que === 'sienta' && !c.sienta ? 0.75 : p.pareja ? 0.6 : 0.45);
         else if (base && (p.falta -= dt) <= 0) {
           p.falta = 7 + Math.random() * 16;
-          if (p.vaso && !c.golpes) this.pide(p, 'toma_a', 0.45);
+          if (p.vaso && p.alegre.toma && !c.golpes) this.pide(p, 'toma_a', 0.45);
           else if (p.base.length > 1) this.pide(p, toca(p.base, Math.random), 0.9);
         }
       }

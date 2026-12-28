@@ -10,12 +10,16 @@
 import * as THREE from 'three/webgpu';
 import { CH, CANALES_LIBRE, Tabla, abrir, leer, mezclar } from '../sim/captura';
 import { arco, Cuerpo, CuerpoLibre, Q, RigBones, Tronco, UP, V, clamp, giroEntre, put3, put4, q4, smooth, v3 } from './cuerpo';
+import { Paredes } from './paredes';
+import type { Box } from '../sim/field';
 
 interface Toma {
   T: Tabla;
   c: number[];
   /** Metros por segundo a los que iba, si va corriendo. */
   v: number;
+  /** El sitio que pide: hasta donde llegan los pies desde donde estaba parado. */
+  sitio: number;
 }
 
 const TOMAS = new Map<string, Toma>();
@@ -33,7 +37,9 @@ export async function cargaGente(): Promise<void> {
     T.t1 *= 10;
     if (n.startsWith('sienta')) centrar(T);
     if (CIERRA[n]) cerrar(T, CIERRA[n]);
-    TOMAS.set(n, { T, c: r.c, v: r.v ?? 0 });
+    let sitio = 0;
+    for (let i = 0; i < T.t.length; i++) for (const c of [CH.pieL, CH.pieR]) sitio = Math.max(sitio, Math.hypot(T.v[i * CANALES_LIBRE + c], T.v[i * CANALES_LIBRE + c + 2]) + 0.12);
+    TOMAS.set(n, { T, c: r.c, v: r.v ?? 0, sitio });
   }
 }
 
@@ -203,6 +209,15 @@ export class GenteRig extends CuerpoLibre {
   private aire = [false, false];
   /** Alto del piso en un punto del mundo, para subir el pie a la acera. */
   piso: ((x: number, z: number) => number) | null = null;
+  /** Lo que hay en el lugar a la altura del cuerpo, y lo que de eso tiene al lado. */
+  muros: readonly Box[] | null = null;
+  private readonly paredes = new Paredes();
+  /** Lo que el tronco se corre para no meterse en una pared, en mundo. */
+  private esquiva = V();
+  /** Lo que el codo no pudo quitarse girando: eso se quita con el cuerpo. */
+  private sobra = V();
+  /** Cada brazo: donde le quedo el hombro y la muneca, y lo que tiene de libre hacia la pared. */
+  private roce = { L: { s: V(), w: V() }, R: { s: V(), w: V() } };
   /** Boca de la botella en el marco de la mano derecha (dedos, menique, palma), si tiene una. */
   boca: THREE.Vector3 | null = null;
   /** Donde quedaron los labios en este cuadro, en el espacio del modelo. */
@@ -235,7 +250,9 @@ export class GenteRig extends CuerpoLibre {
     if (!lista || !TOMAS.size) return false;
     if (gesto === 'clap') this.aplaude(1.8 + Math.random() * 1.4);
     else this.palmas.t = 0;
-    const libre = lista.filter((n) => n !== this.nombre);
+    // Al lado de una pared, lo que quepa.
+    const caben = lista.filter((n) => (TOMAS.get(n)?.sitio ?? 0) < this.paredes.sitio);
+    const libre = (caben.length ? caben : lista).filter((n) => n !== this.nombre);
     const n = o.toma ?? libre[Math.floor(Math.random() * libre.length)] ?? lista[0];
     const desde = o.desde ?? TRAMO[n]?.[0] ?? 0;
     this.viendo = gesto === 'mira_batazo';
@@ -458,6 +475,7 @@ export class GenteRig extends CuerpoLibre {
     let da = Math.atan2(Math.sin(a - this.ra), Math.cos(a - this.ra));
     if (Math.hypot(wx, wz) > 1.2) wx = wz = da = 0;
     this.anota();
+    if (this.muros) this.paredes.busca(this.muros, root.position.x, root.position.z, 1.15);
     const mx = wx * Math.cos(a) - wz * Math.sin(a);
     const mz = wz * Math.cos(a) + wx * Math.sin(a);
     this.empuje(mx, mz, dt);
@@ -737,6 +755,19 @@ export class GenteRig extends CuerpoLibre {
         }
       }
     }
+    if (this.paredes.n) {
+      // Ni el pie patea la pared.
+      const root = this.r.root;
+      const k = this.s * root.scale.x;
+      const c = Math.cos(root.rotation.y);
+      const s = Math.sin(root.rotation.y);
+      const u = V();
+      for (const pie of [CH.pieL, CH.pieR]) {
+        if (!this.paredes.saca(root.localToWorld(V(q[pie], q[pie + 1] + 0.06, q[pie + 2]).multiplyScalar(this.s)), 0.12, u)) continue;
+        q[pie] += (u.x * c - u.z * s) / k;
+        q[pie + 2] += (u.z * c + u.x * s) / k;
+      }
+    }
     return q;
   }
 
@@ -790,8 +821,37 @@ export class GenteRig extends CuerpoLibre {
     const E = this.estirado;
     // Aunque la mano ya la solto, el tronco termina de enderezarse a su paso.
     if (this.alcance.w > 0.001 || E.s.lengthSq() > 1e-7 || Math.abs(E.q.w) < 0.999999) t = this.estirar(q, t);
+    if (this.paredes.n || this.esquiva.lengthSq() > 1e-8) t = this.aparta(q, t);
     this.tronco = t;
     return t;
+  }
+
+  /** La cadera, los hombros y la cabeza se quedan de este lado de la pared, aunque los pies esten pegados a ella. */
+  private aparta(q: Float64Array, t0: Tronco): Tronco {
+    const root = this.r.root;
+    const suma = V();
+    const u = V();
+    const p = V();
+    const cabeza = t0.mid.clone().add(V(0, 0.27 * this.s, 0.03 * this.s).applyQuaternion(t0.chest));
+    for (const [de, m] of [[t0.sh.L, 0.15], [t0.sh.R, 0.15], [cabeza, 0.14], [t0.joint, 0.17]] as [THREE.Vector3, number][]) {
+      root.localToWorld(p.copy(de)).add(suma);
+      if (this.paredes.saca(p, m, u) > 0) suma.add(u);
+    }
+    if (this.corte || !this.paredes.n) this.sobra.set(0, 0, 0);
+    suma.add(this.sobra.multiplyScalar(Math.exp(-this.paso * 1.5)));
+    // Se quita con el cuerpo, no de un golpe.
+    const E = this.esquiva;
+    const d = E.distanceTo(suma);
+    const da = this.corte ? Infinity : this.paso * 3.2;
+    if (d > da) E.lerp(suma, da / d);
+    else E.copy(suma);
+    if (E.lengthSq() < 1e-8) return t0;
+    const a = root.rotation.y;
+    const k = root.scale.x;
+    const dx = (E.x * Math.cos(a) - E.z * Math.sin(a)) / k;
+    const dz = (E.z * Math.cos(a) + E.x * Math.sin(a)) / k;
+    const S = this.estirado;
+    return this.reach(q, S.s.clone().add(V(dx, 0, dz)), S.q.clone().multiply(this.giroT));
   }
 
   /** La cadera, el tronco y las rodillas acompanan al brazo hasta donde haga falta. */
@@ -975,7 +1035,94 @@ export class GenteRig extends CuerpoLibre {
     arco(rel.clone().applyQuaternion(inv), T.applyQuaternion(inv), k, side === 'L' ? 1 : -1, rel).applyQuaternion(pecho);
   }
 
+  /**
+   * La muneca de este lado de la pared. El brazo no se encoge contra ella: lo que no
+   * puede abrirse para alla se va a lo largo, que es lo que hace cualquiera.
+   */
+  muneca(side: 'L' | 'R', hombro: THREE.Vector3, out: THREE.Vector3): void {
+    super.muneca(side, hombro, out);
+    if (!this.paredes.n) return;
+    const u = V();
+    const v = this.paredes.saca(out, 0.075, u);
+    if (v > 1e-4) {
+      const l = out.distanceTo(hombro);
+      out.add(u);
+      u.divideScalar(v);
+      const rel = out.clone().sub(hombro);
+      const n = rel.dot(u);
+      const t = rel.clone().addScaledVector(u, -n);
+      const quiere = Math.sqrt(Math.max(0, l * l - n * n));
+      // Iba derecho contra la pared: un poco al frente y hacia donde ya apuntaba, arriba o abajo.
+      const falta = quiere - t.length();
+      if (falta > 0.01) {
+        const fr = this.world(V(0, 0, 1)).multiplyScalar(0.55);
+        fr.y += t.y > -0.05 ? 0.35 : -0.75;
+        fr.addScaledVector(u, -fr.dot(u));
+        t.addScaledVector(fr, Math.min(1, falta / 0.12) * 0.22);
+        t.setLength(Math.min(quiere, t.length() + falta * 0.8));
+      }
+      out.copy(hombro).add(t).addScaledVector(u, n);
+      if (this.paredes.saca(out, 0.05, u) > 0) out.add(u);
+    }
+    const R = this.roce[side];
+    R.s.copy(hombro);
+    R.w.copy(out);
+  }
+
+  /** Los dedos tampoco entran: la mano se acuesta contra la pared. */
+  private acuesta(side: 'L' | 'R', fingers: THREE.Vector3, palm: THREE.Vector3): void {
+    const u = V();
+    const punta = this.roce[side].w.clone().addScaledVector(fingers, 0.18);
+    const v = this.paredes.saca(punta, 0.015, u);
+    if (v < 1e-4) return;
+    u.divideScalar(v);
+    const n = fingers.dot(u);
+    const t = fingers.clone().addScaledVector(u, -n);
+    if (t.lengthSq() < 0.03) {
+      const b = this.roce[side].w.clone().sub(this.roce[side].s).normalize();
+      t.add(b.addScaledVector(u, -b.dot(u)).multiplyScalar(0.3));
+    }
+    const c = clamp(n + v / 0.18, -1, 1);
+    fingers.copy(t.setLength(Math.sqrt(1 - c * c))).addScaledVector(u, c).normalize();
+    palm.addScaledVector(fingers, -palm.dot(fingers));
+    if (palm.lengthSq() < 0.02) palm.copy(u).negate().addScaledVector(fingers, u.dot(fingers));
+    palm.normalize();
+  }
+
+  /** El codo que quedo del otro lado gira alrededor del brazo hasta salir. */
+  private saleCodo(side: 'L' | 'R', polo: THREE.Vector3): void {
+    const { s, w } = this.roce[side];
+    const k = this.r.root.scale.x;
+    const [l1, l2] = [this.arm[0] * k, this.arm[1] * k];
+    const a = w.clone().sub(s);
+    const d = clamp(a.length(), 0.08, (l1 + l2) * 0.998);
+    a.normalize();
+    const p = polo.clone().addScaledVector(a, -polo.dot(a));
+    if (p.lengthSq() < 1e-6) return;
+    p.normalize();
+    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    if (h < 0.02) return;
+    const u = V();
+    const v = this.paredes.saca(s.clone().addScaledVector(a, x).addScaledVector(p, h), 0.09, u);
+    if (v < 1e-4) return;
+    u.divideScalar(v).addScaledVector(a, -u.dot(a));
+    const c = u.length();
+    if (c < 0.05) return;
+    u.divideScalar(c);
+    const g = clamp(p.dot(u) + v / (h * c), -1, 1);
+    const o = p.addScaledVector(u, -p.dot(u));
+    if (o.lengthSq() < 1e-4) o.crossVectors(a, u);
+    polo.copy(o.setLength(Math.sqrt(1 - g * g))).addScaledVector(u, g).normalize();
+    if (this.paredes.saca(s.clone().addScaledVector(a, x).addScaledVector(polo, h), 0.07, u) > 0) this.sobra.addScaledVector(u, 0.3).clampLength(0, 0.2);
+  }
+
   mano(side: 'L' | 'R', fingers: THREE.Vector3, palm: THREE.Vector3): void {
+    this.manoLibre(side, fingers, palm);
+    if (this.paredes.n) this.acuesta(side, fingers, palm);
+  }
+
+  private manoLibre(side: 'L' | 'R', fingers: THREE.Vector3, palm: THREE.Vector3): void {
     super.mano(side, fingers, palm);
     if (this.tronco && this.palmas.w > 0) {
       const sx = side === 'L' ? 1 : -1;
@@ -1011,6 +1158,8 @@ export class GenteRig extends CuerpoLibre {
     const k = this.peso(side);
     // Estirandose, el codo mira hacia afuera y abajo.
     if (k > 0) out.lerp(V(side === 'L' ? 0.6 : -0.6, -0.6, -0.45), k * 0.8).normalize();
-    return this.world(out);
+    this.world(out);
+    if (this.paredes.n) this.saleCodo(side, out);
+    return out;
   }
 }
