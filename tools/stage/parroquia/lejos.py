@@ -177,14 +177,16 @@ def ciudad_frente(mb):
         a = math.radians(az); edificio(mb, rs, dist * math.sin(a), dist * math.cos(a), w, w * .7, h, rs.uniform(-.5, .5), ojo, tono=.05, vivo=.20 if abs(az) > 7 else .13, k=.8 if abs(az) > 7 else .42)
 
 
-def ciudad_atras(mb):
+def ciudad_atras(mb, antena=True):
     rs = np.random.RandomState(47); ojo = (.7, 16.6)
     for az, dist, w, h in ((-37, 330, 24, 40), (-32.5, 390, 26, 58), (-28.6, 350, 22, 44), (-25, 460, 28, 66), (-21.5, 400, 20, 50), (-18.4, 480, 30, 74), (-14.8, 420, 24, 46), (-11.6, 520, 26, 78), (-8.6, 440, 22, 52), (-5.6, 560, 30, 70), (-2.8, 470, 20, 44), (0.2, 540, 26, 82), (3.4, 450, 24, 54),
                            (6.4, 580, 30, 76), (9.6, 470, 22, 60), (12.6, 520, 26, 48), (15.6, 430, 24, 66), (19.2, 500, 28, 56), (22.6, 420, 22, 48), (26.4, 480, 30, 72), (30.2, 390, 24, 50), (34.6, 440, 26, 64), (-13.0, 700, 34, 104), (-1.2, 760, 36, 116), (10.8, 720, 34, 98), (21.0, 700, 32, 90), (-23.4, 720, 34, 96)):
         a = math.radians(180 - az); edificio(mb, rs, .7 + dist * math.sin(a), 16.6 + dist * math.cos(a), w, w * .62, h, rs.uniform(-.45, .45), ojo, tono=.42, vivo=.17, k=.85)
     for az in np.arange(-36, 37, 6.0):                                          # what the avenues send up the walls
         a = math.radians(180 - az); r = 250.0; luz((.7 + r * math.sin(a), 16.6 + r * math.cos(a), 9.0), (1.0, .72, .44), 2300.0, 3.0)
-    # lattice antenna, red and white, with its beacons
+    # lattice antenna, red and white, with its beacons (only in the window behind home: the ring has another centre and would show it twice)
+    if not antena:
+        return
     x, d, H = 33.0, -118.0, 46.0; mb.set(node="ciudad", mat="metal_pintado", nolm=True); esq = lambda z, i: np.array([x, d, z]) + np.array([(1, 1, -1, -1)[i], (1, -1, -1, 1)[i], 0]) * (1.7 - 1.25 * z / H)
     zs = np.linspace(0, H, 24)
     for k, (a, b) in enumerate(zip(zs[:-1], zs[1:])):
@@ -237,7 +239,7 @@ def escena(cual):
         valla(mb, "valla1", 82.0, 205.0, 21.0, (-.36, -.93), 1.35); valla(mb, "valla2", 118.0, 190.0, 17.5, (-.55, -.83), 1.25)
         mb.set(node="suelo", nolm=True); M(mb, "asfalto", col=(1.1, 1.05, 1.0)); mb.set(nolm=True); K.fquad(mb, (-320, 6, -.05), (320, 6, -.05), (320, 560, -.05), (-320, 560, -.05), (0, 0, 1), chart=None)
     if cual in ("atras", "anillo"):
-        ciudad_atras(mb); BD.viaducto(mb, meta, ds=np.arange(-150, -70, 6.0), baranda=(-148.0, -76.0, -150.0, -70.0), columnas=(-70, -92, -114, -136), postes=(-72.0, -98.0, -126.0)); BD.viaducto(mb, meta, ds=np.arange(-150, 21, 8.0), baranda=(-148.0, 20.0, 1e9, 1e9), columnas=(-136, -112, -90, -66, -44, -22, 2), postes=(-120.0, -92.0, -64.0, -36.0, -8.0), dx=34.0)
+        ciudad_atras(mb, cual == "atras"); BD.viaducto(mb, meta, ds=np.arange(-150, -70, 6.0), baranda=(-148.0, -76.0, -150.0, -70.0), columnas=(-70, -92, -114, -136), postes=(-72.0, -98.0, -126.0)); BD.viaducto(mb, meta, ds=np.arange(-150, 21, 8.0), baranda=(-148.0, 20.0, 1e9, 1e9), columnas=(-136, -112, -90, -66, -44, -22, 2), postes=(-120.0, -92.0, -64.0, -36.0, -8.0), dx=34.0)
         arboles(mb, [(-7, -74, 4.4, 2.4, 9.0), (-15, -80, 5.0, 2.6, 10.0), (-26, -84, 5.6, 2.8, 11), (-40, -80, 6, 2.8, 11.5), (-55, -92, 7, 3, 13), (-72, -84, 7, 3, 13), (2, -88, 4.0, 2.4, 8.0), (12, -98, 4.6, 2.4, 8.5), (24, -92, 4.4, 2.4, 7.5), (44, -100, 5.5, 2.6, 9.5), (60, -96, 6, 2.8, 11), (78, -104, 6.5, 3, 12), (-90, -100, 8, 3, 14), (96, -90, 7, 3, 12)], seed=8)
         for x, d, q in ((-3.5, -72.0, (1, 0)), (6.0, -84.0, (1, 0)), (18.0, -96.0, (1, -.2)), (34.0, -108.0, (1, -.2)), (-24.0, -98.0, (0, 1)), (-48.0, -104.0, (0, 1)), (54.0, -112.0, (0, 1))):
             poste(mb, x, d, 8.0, q)
