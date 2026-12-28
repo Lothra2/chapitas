@@ -225,18 +225,19 @@ def graderio(mb, P, filas, s0, s1, h_ini, fuera, dens=0.3, tono=None, ns=None, s
     t = t0
     h = h_ini
     base = np.asarray(tono or (1, 1, 1), float)
+    corre = lambda k: (k * 0.382 + seed * 0.171) % 1.0             # the same stain never sits on two rows, one above the other
     for k, (qa, qb, hk) in enumerate(filas):
         # riser
         if hk - h > 1e-4:
             G = np.array([[P(s, qa, h) for s in ss], [P(s, qa, hk) for s in ss]], float)
-            uv = np.zeros((2, len(ss), 2)); uv[..., 0] = ss / mapa; uv[0, :, 1] = k; uv[1, :, 1] = k + RIS
+            uv = np.zeros((2, len(ss), 2)); uv[..., 0] = ss / mapa + corre(k); uv[0, :, 1] = k; uv[1, :, 1] = k + RIS
             st = np.zeros((2, len(ss), 2)); st[..., 0] = ss - s0; st[0, :, 1] = t; st[1, :, 1] = t + hk - h
             w = 0.80 + 0.26 * vnoise(ss, np.full(len(ss), k * 3.1), 3.0, seed)
             C = np.repeat((w[:, None] * base)[None], 2, 0)
             K.patch(mb, G, uv=uv, st=st, hint=fuera, col=C, chart=ch)
             t += hk - h + 0.02
         G = np.array([[P(s, qa, hk) for s in ss], [P(s, qb, hk) for s in ss]], float)
-        uv = np.zeros((2, len(ss), 2)); uv[..., 0] = ss / mapa; uv[0, :, 1] = k + RIS; uv[1, :, 1] = k + 1.0
+        uv = np.zeros((2, len(ss), 2)); uv[..., 0] = ss / mapa + corre(k); uv[0, :, 1] = k + RIS; uv[1, :, 1] = k + 1.0
         L = abs(qb - qa)
         st = np.zeros((2, len(ss), 2)); st[..., 0] = ss - s0; st[0, :, 1] = t; st[1, :, 1] = t + L
         w = 0.84 + 0.26 * vnoise(ss, np.full(len(ss), k * 3.1 + 20), 3.4, seed + 1)
@@ -951,6 +952,24 @@ def estacionamiento(mb, meta):
         meta.lights.append(dict(name="globo_%d_%d" % (abs(int(x)), abs(int(d))), type="point", p=[x, g + 4.7, -d], color=[1.0, 0.66, 0.34], intensity=22.0, radius=0.22, baked=True))
 
 
+def torres_beisbol(mb):
+    """Four light towers of the baseball stadium, on for tonight's game, behind the parking building: a mast and a panel of lamps each."""
+    for x, d, h, k in ((87.8, -74.1, 12.3, 0.8), (73.6, -88.9, 12.8, 1.0), (55.3, -101.8, 11.9, 1.0), (37.5, -109.9, 12.4, 0.8)):
+        c = np.array([x, d, h]); e = np.array([0.0, 12.0, 2.0]) - c; e /= np.linalg.norm(e)
+        ex = np.cross(e, (0, 0, 1.0)); ex /= np.linalg.norm(ex); ey = np.cross(ex, e)
+        M(mb, "metal_pintado", node="sur", nolm=True, col=(0.16, 0.17, 0.18))
+        K.slab(mb, (x - 0.28, d - 0.28, PLAZA_H), (x + 0.28, d + 0.28, h - 1.2), faces="xXY")
+        q = [c + ex * a * 1.25 + ey * b * 1.35 - e * 0.10 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        K.fquad(mb, *q, e, chart=None)
+        M(mb, "luz_foco", node="sur", nolm=True, col=(0.42 * k,) * 3)
+        for i in range(6):
+            for j in range(5):
+                p = c + ex * (j - 2) * 0.46 + ey * (2.5 - i) * 0.42
+                K.fquad(mb, *[p + ex * a * 0.165 + ey * b * 0.15 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], e, chart=None, uv=[[0, 0], [1, 0], [1, 1], [0, 1]])
+        mb.set(nolm=False)
+        HALOS.append((c.copy(), 9.0, "centro", (0.20 * k, 0.21 * k, 0.22 * k), "halo_foco")); HALOS.append((c.copy(), 3.6, "centro", (0.42 * k, 0.42 * k, 0.40 * k), "halo_foco"))
+
+
 # =====================================================================================================================
 BACK = dict(R=170.0, center=(0.1, 1.55, 4.35), az=(-30.0, 30.0), el=(-1.5, 13.5), ring_el=(-2.0, 9.5))
 
@@ -1113,6 +1132,7 @@ def build(merge=True):
     cuarto(mb, meta)
     astas(mb, meta)
     estacionamiento(mb, meta)
+    torres_beisbol(mb)
     finish_meta(mb, meta)
     for name in ("cosas", "detalle", "arboles"):
         if os.path.exists(os.path.join(HERE, name + ".py")):

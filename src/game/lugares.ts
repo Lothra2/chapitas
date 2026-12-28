@@ -122,7 +122,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     cancion: 'cancha_de_honor',
     perdida: 'se fue por la banda',
     techo: 'se fue a las gradas',
-    imagen: { contraste: 0.42, color: 1.1, fondo: 0.35 },
+    imagen: { contraste: 0.4, color: 1.14, fondo: 0.3 },
     rival: {
       name: 'Los Caimaneros',
       short: 'Caimán',

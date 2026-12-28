@@ -23,7 +23,7 @@ AVILA = dict(az=(-30.0, 30.0), el=(-1.5, 13.5), size=(4096, 1024))
 FONDO = dict(az=(-180.0, 180.0), el=(-2.0, 9.5), size=(4096, 256))
 YC, Y0 = 8500.0, 3300.0                   # crest line and foot of the massif (metres north of the camera)
 EYE = 1.55
-CRUZ = dict(az=9.35, el=6.0, alto=0.74)  # bearing, elevation of its centre, height of the drawing in degrees
+CRUZ = dict(az=5.2, el=5.35, alto=0.74)  # bearing, elevation of its centre, height of the drawing in degrees
 HOTEL = dict(az=-9.3)
 
 U = SKY.generic_ucv_sky                   # (numeric helpers of the UCV sky step)
@@ -98,27 +98,6 @@ def luces(img, az_deg, el_deg, items):
         d2 = (xs[None, :] - x) ** 2 + (ys[:, None] - y) ** 2
         g = np.exp(-d2 / (2 * (r * 0.55) ** 2)) + 0.05 * np.exp(-d2 / (2 * (r * 1.7) ** 2))
         img[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1] += (g[..., None] * np.asarray(c, np.float32)).astype(np.float32)
-
-
-def torre_beisbol(img, az_deg, el_deg, az, e_top, alto, ancho, brillo=1.0):
-    """A light tower of the baseball stadium: a square lattice mast with a rectangular panel of eight rows of lamps, seen from far."""
-    Hh, W = img.shape[:2]
-    kx = (W - 1) / (az_deg[-1] - az_deg[0]); ky = (Hh - 1) / (el_deg[0] - el_deg[-1])
-    x = (az - az_deg[0]) * kx; y0 = (el_deg[0] - e_top) * ky; y1 = (el_deg[0] - 0.0) * ky
-    X = np.arange(int(x - 3 * ancho * kx) - 6, int(x + 3 * ancho * kx) + 7); X = X[(X >= 0) & (X < W)]
-    m = np.arange(max(0, int(y0)), min(Hh, int(y1)))
-    w = max(0.8, 0.055 * kx)
-    a = np.clip(w - np.abs(X - x), 0, 1)[None, :, None]
-    img[m[0]:m[-1] + 1, X[0]:X[-1] + 1] = img[m[0]:m[-1] + 1, X[0]:X[-1] + 1] * (1 - 0.75 * a) + np.array([0.05, 0.05, 0.055], np.float32) * 0.75 * a
-    pts = []
-    for i in range(8):
-        for j in range(5):
-            pts.append((az + ancho * ((j + 0.5) / 5 - 0.5), e_top - alto * (i + 0.5) / 8, 0.75, np.array([1.0, 0.96, 0.86]) * 2.6 * brillo))
-    luces(img, az_deg, el_deg, pts)
-    # its glow on the air
-    yy, xx = np.mgrid[0:Hh, 0:W]
-    d = np.hypot((xx - x) / kx, (yy - (el_deg[0] - e_top + alto / 2) * ky) / ky)
-    img += (np.exp(-d / 0.55) * 0.55 * brillo + np.exp(-d / 2.2) * 0.075 * brillo)[..., None].astype(np.float32) * np.array([1.0, 0.95, 0.84], np.float32)
 
 
 def render(spec, scale, hero):
@@ -221,9 +200,7 @@ def render(spec, scale, hero):
         xx = (az_deg[None, :] - c["az"]); yy = (el_deg[:, None] - c["el"])
         img += (np.exp(-np.hypot(xx, yy) / 0.42) * 0.10)[..., None].astype(np.float32) * np.array([1.0, 0.93, 0.75], np.float32)
     else:
-        # ---- baseball tonight: towers seen by the pitcher over the south stand and by the high cameras
-        for az, et in ((128.5, 5.5), (139.0, 5.75), (150.5, 5.3), (160.5, 5.55)):
-            torre_beisbol(img, az_deg, el_deg, az, et, 0.95, 0.78)
+        # ---- baseball tonight: only its glow in the air (the towers are geometry, build.torres_beisbol)
         glow = np.exp(-((az_deg - 144.0) / 13.0) ** 2)[None, :] * np.exp(-np.maximum(el_deg, 0) / 2.4)[:, None]
         img += (glow * 0.13)[..., None].astype(np.float32) * np.array([0.95, 0.97, 1.0], np.float32)
     # ---- crowns of the campus along the bottom: nearly black against the glow
@@ -247,12 +224,16 @@ def render(spec, scale, hero):
     if hero:
         alpha = np.ones((Hh, W), np.float32)
         alpha *= sstep(spec["el"][1], spec["el"][1] - 1.6, el_deg)[:, None]
-        alpha *= (sstep(spec["az"][0], spec["az"][0] + 3.0, az_deg) * sstep(spec["az"][1], spec["az"][1] - 3.0, az_deg))[None, :]
+        alpha *= (sstep(spec["az"][0], spec["az"][0] + 1.5, az_deg) * sstep(spec["az"][1], spec["az"][1] - 1.5, az_deg))[None, :]
     else:                                                                # the ring carries the land and the towers; the clear sky is transparent
         solid = land | (near > 0)
         dif = np.abs(img - sky).max(-1) / np.maximum(sky.max(-1), 0.02)
         alpha = np.maximum(np.clip(cv2.GaussianBlur(solid.astype(np.float32), (0, 0), 0.7) * 2 - 0.5, 0, 1), sstep(0.02, 0.30, dif))
         alpha *= sstep(spec["el"][1], spec["el"][1] - 1.0, el_deg)[:, None]
+        # three.js sorts by the centre of each mesh and the ring is centred on the camera, so it is drawn last, over the mountain:
+        # it opens a window for it, and that way the order of drawing does not matter
+        v0, v1 = AVILA["az"]
+        alpha *= (1 - sstep(v0 + 1.5, v0 + 4.0, az_deg) * sstep(v1 - 1.5, v1 - 4.0, az_deg))[None, :]
     return img, alpha, az_deg, el_deg
 
 

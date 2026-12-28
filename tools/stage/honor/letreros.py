@@ -163,7 +163,7 @@ def make():
         s.weather(fade=0.34, chips=0.07, dirt=0.12, hold=0.90)
         put(s)
     graf("graf_plancha", 2.5, 0.75, 61, [("PLANCHA 11", (0.05, 0.06, 2.45, 0.70), (168, 30, 26), "blacki", 2.2)])
-    graf("graf_goldo", 2.4, 0.42, 62, [("EL GOLDO ESTUVO AQUÍ", (0.04, 0.05, 2.36, 0.38), (30, 34, 44), "serif", 2.4)])
+    graf("graf_goldo", 2.4, 0.42, 62, [("EL GOLDO ESTUVO AQUÍ", (0.04, 0.07, 2.36, 0.36), (30, 34, 44), "xbi", 0.9)])
     graf("graf_caiman", 2.3, 0.62, 63, [("CAIMANEROS", (0.05, 0.05, 2.25, 0.57), (28, 104, 62), "blacki", 1.8)])
     graf("graf_gol", 1.5, 0.52, 64, [("¡GOLAZO!", (0.04, 0.05, 1.46, 0.48), (34, 78, 150), "xbi", 2.4)])
     for i, ch in enumerate("ABC"):

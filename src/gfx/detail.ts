@@ -640,7 +640,8 @@ function brisa(root: THREE.Object3D, t: Node): number {
     const raf: Node = sin(t.mul(0.43).add(p.x.mul(0.12)).add(p.z.mul(0.17))).mul(0.5).add(0.65);
     const f: Node = t.mul(ropa ? 2.1 : 1.6).add(b.y);
     const k: Node = b.x.mul(ropa ? b.x.add(0.25) : b.x);
-    const amp = ropa ? 0.17 : 0.05;
+    // Una pancarta amarrada por las puntas apenas respira: detras tiene la baranda.
+    const amp = /amarrad/.test(name) ? 0.045 : ropa ? 0.17 : 0.05;
     const s1: Node = sin(f.add(p.y.mul(ropa ? 2.4 : 4)).add(p.x.mul(3)));
     const s2: Node = cos(f.mul(1.37).add(p.z.mul(ropa ? 2.8 : 5)));
     mat.positionNode = p.add(vec3(s2.mul(0.45), s1.mul(s1).mul(ropa ? 0.25 : 0.1), s1.add(0.35)).mul(k).mul(raf).mul(amp));

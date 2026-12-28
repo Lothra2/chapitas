@@ -42,7 +42,7 @@ def build(mb, meta):
         r = R.get(nm)
         if r:
             pared("muro_oeste", nm, d, hz - 0.01 - h / 2, size=(r["size"][0] * 1.2, h), proud=0.005)
-    pared("muro_oeste", "nombre", 10.6, 0.46, k=1.0)
+    pared("muro_oeste", "nombre", 9.85, 0.46, k=1.0)
     pared("muro_oeste", "graf_gol", 27.4, 0.42, k=0.95, giro=2.0)
     pared("muro_oeste", "graf_goldo", 21.9, 0.40, k=0.92, giro=-1.0)
     pared("muro_oeste", "comedor", 17.2, 0.50, giro=2.0); pared("muro_oeste", "plancha", 16.85, 0.52, giro=-3.0); pared("muro_oeste", "plancha", 3.1, 0.50, giro=2.5)
@@ -123,7 +123,7 @@ def build(mb, meta):
     if r:
         u0, v0, u1, v1 = r["uv"]
         w, h = r["size"]
-        xa, xb, d, top = 3.3, 3.3 + w, -15.10, PLAZA_H + 1.03
+        xa, xb, d, top = 3.3, 3.3 + w, -15.04, PLAZA_H + 1.03            # the wind pushes it against the railing, never through it
         nx, nz = 25, 5
         P = np.zeros((nz, nx, 3)); UV = np.zeros((nz, nx, 2))
         for i in range(nz):
@@ -131,6 +131,6 @@ def build(mb, meta):
                 fu, fv = j / (nx - 1), i / (nz - 1)
                 P[i, j] = (xb + (xa - xb) * fu, d + 0.03 * math.sin(fu * 23.0) * fv + 0.02 * fv, top - 0.05 * abs(math.sin(math.pi * fu * 4)) - h * fv)
                 UV[i, j] = (u0 + (u1 - u0) * fu, v1 + (v0 - v1) * fv)
-        mb.set(node="ropa", mat="pancarta", nolm=True, col=(1, 1, 1))
+        mb.set(node="ropa_amarrada", mat="pancarta", nolm=True, col=(1, 1, 1))
         K.patch(mb, P, uv=UV, st=UV, hint=(0, 1, 0), chart=None)
         mb.set(nolm=False)

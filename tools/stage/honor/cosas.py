@@ -40,7 +40,9 @@ def placa(mb, c, ex, ey, w, h, grosor, letrero, node="cosas", lm=0, dens=1.0, co
     q = [o, o + ex * w, o + ex * w + ey * h, o + ey * h]
     st = [[0, 0], [w, 0], [w, h], [0, h]]
     K.fquad(mb, *q, n, chart=ch, st=st)
+    k0 = len(mb.g().T)
     K.obox(mb, o - n * grosor, ex, n, ey, (w, grosor * 0.98, h), faces="xXyzZ")
+    derecho(mb, k0)
     r = letras().get(letrero)
     if r:
         p = 0.004
@@ -64,6 +66,11 @@ def banca(mb, meta, x, d0, d1, sx):
         K.beam(mb, (x - 0.15, dd, top - 0.055), (x + 0.15, dd, top - 0.055), 0.035, 0.035)
     K.beam(mb, (x, d0 + 0.18, top - 0.06), (x, d1 - 0.18, top - 0.06), 0.03, 0.03)
     meta.box((x - 0.19, d0, 0.0), (x + 0.19, d1, top), "prop", "banca")
+
+
+def derecho(mb, n0=0):
+    """The frame (reading direction, normal, up) is left handed: turn around the faces of the current group added after the first n0 pieces."""
+    g = mb.g(); g.T[n0:] = [t[:, ::-1] for t in g.T[n0:]]
 
 
 def botella(mb, x, d, h, alto=0.21, col=(0.55, 0.72, 0.82), tapa=(0.05, 0.20, 0.55)):
@@ -212,7 +219,9 @@ def marcador(mb, meta):
         p = c + ex * s - n * 0.24
         mb.cyl((p[0], p[1], 0.0), (p[0], p[1], c[2] + h / 2 + 0.1), 0.06, 0.06, n=8, caps=(False, True))
     # a little roof keeps the rain off the lamps
+    k0 = len(mb.g().T)
     K.obox(mb, c - ex * (w / 2 + 0.08) + ey * (h / 2 + 0.02) - n * 0.22, ex, n, ey, (w + 0.16, 0.42, 0.03), col=(0.30, 0.31, 0.32))
+    derecho(mb, k0)
     mb.set(node="marcador_led", mat="luz_led", nolm=True, col=(1, 1, 1))
 
     def digito(k, x0, y0, dw, dh, g):
@@ -224,7 +233,7 @@ def marcador(mb, meta):
             P = []
             for (px, py) in q:
                 px = px + 0.07 * py                                            # slanted like the real ones
-                P.append(c + (ex * (x0 + px) - ey * (y0 + dh - py)) * e - ex * w / 2 + ey * h / 2 + n * 0.012)
+                P.append(c + (ex * (x0 + px) - ey * (y0 + dh - py)) * e - ex * w / 2 + ey * h / 2 + n * 0.045)      # well in front of the painted sheet: from the high cameras they fought for the same depth
             uv = [[(k + 0.5) / 8.0, (s + 0.5) / 8.0]] * 6
             P = np.array(P)
             T = [[0, 5, 4], [0, 4, 3], [0, 3, 2], [0, 2, 1]]
@@ -248,11 +257,15 @@ def radio(mb, meta):
     # crate
     M(mb, "madera", node="cosas", lm=0, nolm=False, dens=1.4, col=(0.80, 0.70, 0.55))
     o = np.array([x, d, 0.0]) - ex * 0.31 - n * 0.20
+    k0 = len(mb.g().T)
     for z in (0.0, 0.115, 0.23):
         K.obox(mb, o + ey * z, ex, n, ey, (0.62, 0.40, 0.095), faces="xXyY")
     K.obox(mb, o + ey * 0.325, ex, n, ey, (0.62, 0.40, 0.018))
+    derecho(mb, k0)
     M(mb, "interior", col=(1, 1, 1))
+    k0 = len(mb.g().T)
     K.obox(mb, o + ex * 0.015 + n * 0.015, ex, n, ey, (0.59, 0.37, 0.32), faces="xXyY")
+    derecho(mb, k0)
     c = np.array([x, d, 0.343 + 0.14]) + n * 0.085
     placa(mb, c, ex, ey, 0.66, 0.28, 0.17, "radio", dens=2.2, col=(0.20, 0.21, 0.22))
     M(mb, "cosas", col=(0.10, 0.10, 0.11), dens=1.5)
