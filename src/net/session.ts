@@ -198,8 +198,10 @@ interface LobbyCb {
   onReglas: () => void;
 }
 
-const SIN_LINEA =
-  'Para jugar en línea, cada quien abre el enlace del juego con su cuenta de Claude. Aquí no hay conexión ahora mismo. Mientras tanto pueden jugar los dos en un mismo teléfono.';
+const SIN_LINEA = (): string =>
+  hayPagina()
+    ? 'Para jugar en línea, cada quien abre el enlace del juego con su cuenta de Claude. Aquí no hay conexión ahora mismo. Mientras tanto pueden jugar los dos en un mismo teléfono.'
+    : 'Esta página no tiene el servidor que hace falta para jugar en línea. Pueden jugar los dos en un mismo teléfono, pasándoselo en cada turno.';
 
 export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
   const url = relayUrl();
@@ -369,26 +371,26 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
       status = 'Buscando la conexión.';
       const tarde = window.setTimeout(() => {
         if (lobby || !abierto) return;
-        status = SIN_LINEA;
+        status = SIN_LINEA();
         show();
       }, 9000);
       void buscarLobby().then((l) => {
         clearTimeout(tarde);
         if (!abierto) return;
         lobby = l;
-        status = l ? '' : SIN_LINEA;
+        status = l ? '' : SIN_LINEA();
         offPeers =
           l?.onPeers(salas, () => {
             // La pagina ya no puede conectar a este jugador.
             lobby = null;
             if (tr) return;
             code = '';
-            status = SIN_LINEA;
+            status = SIN_LINEA();
             show();
           }) ?? null;
         show();
       });
-    } else status = SIN_LINEA;
+    } else status = SIN_LINEA();
   }
   show();
 }

@@ -51,7 +51,8 @@ export interface TeamDef {
 }
 
 // 'yo' es el personaje con la cara del dueno: solo existe en la version privada.
-const CHAR_NAMES = ['yo', 'chamo', 'goleo', 'gian'];
+declare const __YO__: boolean;
+const CHAR_NAMES = [...(__YO__ ? ['yo'] : []), 'chamo', 'goleo', 'gian'];
 
 const ARRIBA = new THREE.Vector3(0, 1, 0);
 
