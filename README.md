@@ -42,7 +42,7 @@ En este repositorio ya está prendido. En una copia tuya:
 
 1. En el repositorio: Settings, Pages, y en Source escoge **GitHub Actions**.
 2. En la pestaña Actions escoge **Página web** y dale a **Run workflow**.
-3. A los pocos minutos queda en `https://<usuario>.github.io/<repositorio>/`. De ahí en adelante se actualiza solo con cada cambio en `main`.
+3. A los pocos minutos queda en `https://<usuario>.github.io/<repositorio>/`. De ahí en adelante se actualiza solo con cada cambio en `main`. Antes corre las pruebas: si una falla, la página se queda como estaba.
 
 **Netlify**
 

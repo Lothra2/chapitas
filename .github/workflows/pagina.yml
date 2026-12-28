@@ -30,8 +30,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Si algo falla aqui no se publica nada: la pagina se queda como estaba.
+      - run: npm test
+      - id: pages
+        uses: actions/configure-pages@v6
       - run: npm run build
-      - uses: actions/configure-pages@v6
+        env:
+          SITIO: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
