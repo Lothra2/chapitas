@@ -911,7 +911,7 @@ export class UI {
         linea('La gente', 'La banca, los que fildean, los que celebran y el gentío que baila son gente de verdad moviéndose: datos de mocap.cs.cmu.edu, base creada con fondos de NSF EIA-0196217.'),
         linea('Personajes', 'Hechos con MakeHuman y MPFB (CC0). Ropa de MindFront, Elvaerwyn, DredNicolson y punkduck (CC BY 4.0 y CC BY 3.0) con los colores cambiados. Lo demás de MRT, Namuhekam, Cortu, Toigo y culturalibre (CC0).'),
         linea('La calle', 'Modelada por código. Texturas, cielo y corotos de Poly Haven (CC0). Motor three.js (MIT). Letras Bowlby One, Caveat Brush y Barlow Condensed.'),
-        linea('Sonido', 'Las canciones tienen letra original y se grabaron con ACE-Step 1.5, un modelo libre (MIT). Las pistas, los efectos y el ambiente están hechos por código. Voces generadas con Fish Audio.'),
+        linea('Sonido', 'Las canciones tienen letra original y se grabaron con ACE-Step 1.5, un modelo libre (MIT). Los efectos y el ambiente mezclan grabaciones de verdad de Freesound y The Designer’s Choice, todas de dominio público (CC0), con sonido hecho por código. Voces generadas con Fish Audio.'),
       ),
       h('p', { class: 'estado' }, 'Las cervezas, los negocios y los personajes son inventados. La gavera no.'),
       h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Volver'), onClose)),

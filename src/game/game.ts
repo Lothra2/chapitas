@@ -8,6 +8,7 @@ import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
 import { Atajada } from './atajada';
 import { Suspenso } from './suspenso';
+import { Parranda } from './parranda';
 import { Intro, TEMA } from './intro';
 import { World, TeamDef, Control } from './world';
 import { LUGARES, LugarId, abiertos, cantoDe, lugarValido, premioBase } from './lugares';
@@ -134,6 +135,7 @@ export class Game {
   /** Lo de agarrarla viva. En linea, hasta que paso se sabe lo que hizo la mano del otro. */
   private ata!: Atajada;
   private susp!: Suspenso;
+  private parranda!: Parranda;
   private intro: Intro | null = null;
   private manoHasta = Infinity;
   /** En linea lo escoge quien abre la sala, y vale para los dos. */
@@ -211,6 +213,9 @@ export class Game {
     this.ata = new Atajada(world, this.vp);
     this.susp?.apaga();
     this.susp = new Suspenso(this.gfx, this.audio, this.ui, world);
+    this.parranda?.calla();
+    this.parranda = new Parranda(this.audio, world, this.gfx.camera.position, (p) => this.lado(p));
+    this.parranda.llega((Math.random() * 1e9) | 0);
     world.alPasarGuacamayas = () => this.audio.sfx('guacamayas', { gain: 0.55, pan: Math.random() * 0.8 - 0.4, wet: 0.2, delay: 0.4 + Math.random() });
     world.alCrujir = (p) => {
       const k = Math.min(1, 9 / Math.max(6, this.gfx.camera.position.distanceTo(p)));
@@ -242,6 +247,7 @@ export class Game {
     this.ui.hudShow(false);
     this.ui.controlsHide();
     void this.audio.ambience(null);
+    this.parranda.calla();
     try {
       this.montaMundo(await this.cargaLugar(id, this.world));
     } finally {
@@ -334,7 +340,7 @@ export class Game {
     if (this.clock < this.charlaEn) return;
     this.charlaEn = this.clock + 9 + Math.random() * 8;
     const m = this.match;
-    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria', ...this.convida().slice(0, 1), ...(this.world.lugar === 'honor' ? ['hay_juego'] : [])], this.batTeam, 0.8);
+    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria', ...this.convida().slice(0, 1), ...(this.world.lugar === 'honor' ? ['hay_juego'] : this.world.lugar === 'parroquia' ? ['llegaron_frias'] : [])], this.batTeam, 0.8);
     else if (m.strikes === 2) this.shout(['dale', 'tomate_otra', 'canoa'], this.fldTeam, 0.8);
     else this.shout(['batea', 'dale', 'fria', 'champedro'], this.batTeam, 0.8);
   }
@@ -607,9 +613,10 @@ export class Game {
       saveSettings(this.settings);
     }
     const premios = Object.keys(LUGARES[lugar].premios).map((k) => 'premio_' + k).filter((k) => this.audio.has(k));
-    const suyos = lugar === 'parroquia' ? ['en_la_maleta', 'corneta', 'mi_carro'] : lugar === 'honor' ? ['golazo', 'prendieron'] : ['mi_carro'];
+    const calle = lugar === 'parroquia' ? ['risa', 'brindis_salud', 'brindis_dentro', 'destapa', 'lata', 'lata_aplasta', 'hielo'] : [];
+    const suyos = lugar === 'parroquia' ? ['en_la_maleta', 'corneta', 'mi_carro', 'llegaron_frias'] : lugar === 'honor' ? ['golazo', 'prendieron'] : ['mi_carro'];
     this.audio.preload(
-      [...premios, 'swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga', 'barrido', 'vidrio', 'papelillo', 'corneta', 'cine_reves'],
+      [...premios, 'swing', 'swing_fuerte', 'hit_clean', 'hit_weak', 'hit_foul', 'chapa_gavera', 'chapa_gavera_borde', 'chapa_piso', 'lanzamiento', 'chapa_pared', 'chapa_techo', 'chapa_carro', 'atrapada', 'fildeada', 'zapatos', 'palo_piso', 'palma', 'poder_carga', 'barrido', 'vidrio', 'papelillo', 'corneta', 'cine_reves', ...calle],
       ['play', 'strike', 'bola', 'foul', 'ponche', 'out', 'hit', 'jonron', 'epa_chamo', 'batazo', 'llego_goleo', 'viene_gian', 'tomate_otra', 'chupalo', 'champedro', 'guille', 'si_lloras', 'gasbarri', ...suyos],
       ['sting_playball', 'sting_hit', 'sting_out', 'sting_ponche', 'sting_jonron'],
     );
@@ -624,6 +631,8 @@ export class Game {
     this.match = newMatch({ innings: s.innings, foulPoncha: s.foulPoncha });
     this.seed = opts.seed ?? (Math.random() * 1e9) | 0;
     this.rng = new Rng(this.seed);
+    this.world.llegaGente(this.seed);
+    this.parranda.llega(this.seed);
     this.clearTimers();
     this.sim = null;
     this.cortaRepe();
@@ -1179,6 +1188,7 @@ export class Game {
         w.batter?.lookAt(w.chapa.pos, 1);
         w.batterMira();
         for (const a of w.bench) a.lookAt(w.chapa.pos, 0.9);
+        w.gentio?.viene(sim.camino);
         break;
       }
       case 'gavera': {
@@ -1242,7 +1252,10 @@ export class Game {
         break;
       case 'premio': {
         this.audio.sfx(this.sonidoPremio(e.name), { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
-        if (!demo && premioBase(e.name ?? '') === 'maleta') this.audio.seCorta(1.5);
+        if (!demo && premioBase(e.name ?? '') === 'maleta') {
+          this.audio.seCorta(1.5);
+          this.parranda.corta(e.p ?? sim.chapa.p, 1.5);
+        }
         const pozo = w.vida.golpea(e.name ?? '', sim.chapa.p, sim.chapa.v);
         if (pozo) this.revienta(pozo, demo);
         break;
@@ -1720,6 +1733,7 @@ export class Game {
       this.gfx.post.flash.value = 0.22;
       w.cam.impact(0.5);
       w.batterMira();
+      w.gentio?.viene(sim.camino);
       this.audio.sfx('hit_clean', { rate: 0.52, gain: 1, wet: 0.9 });
     } else if (e.type === 'impacto' && e.impact!.speed > 3) w.fx.puff(e.impact!.p, [0.85, 0.8, 0.74], 0.7);
     else if (e.type === 'premio') {
@@ -2122,6 +2136,7 @@ export class Game {
     const grita = this.audio.speaker ? w.actorForVoice(this.audio.speaker, this.audio.dijo?.de) : null;
     this.audio.lugar(grita ? this.lado(grita.root.position) : 0, this.lado(w.stage.landmarks.radio ?? w.stage.landmarks.carro ?? { x: -2.15, y: 0.7, z: -17 }));
     // La gente lleva la musica, mas cuando suena el carro. Con la chapa en el aire se les olvida.
+    this.parranda.update(dtReal, this.settings.music, this.phase === 'intro' ? 0 : this.phase === 'vivo' ? 0.6 : 1);
     w.musica(this.audio.golpe(), this.phase === 'vivo' ? 0.2 : this.audio.estado.carro ? 1 : 0.75);
     w.update(dt, this.simScale, this.audio.level, grita);
     if (this.debug) {

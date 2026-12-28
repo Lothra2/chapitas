@@ -1,10 +1,10 @@
 """amb_parroquia_noche - 48 s seamless stereo loop: Friday night in the street behind the parish, and premio_maleta, the cap that lands in
 somebody's open boot.
 
-"Parabamos los carros y todos ponian su musica": three stereos at three places of the street, each with its own songs (ours, the ones of the
-jukebox) through the lid of its boot, and each one changes the record when it feels like it.  Under them the motorway on its viaduct, with
-the joints of the deck that go tu-tum under every wheel, crickets, little frogs in the grass of the wedge, bottles in the ice.
-Recorded (CC0, see fuentes_cc0/fuentes.json): the people, the street, the bottles, the horn, the dog, the cap, the lid of a car.
+"Parabamos los carros y todos ponian su musica": the stereos are not here, parranda.py makes them one by one and the game plays each one from
+its own boot.  This is what is under them: the motorway on its viaduct, with the joints of the deck that go tu-tum under every wheel,
+crickets, little frogs in the grass of the wedge, people talking, bottles in the ice.
+Recorded (CC0, see fuentes_cc0/fuentes.json): the people, their laughs, the street, the ice, the bottles, the horn, the dog, the cap, the lid of a car.
 
 Run:  python3 ambience_parroquia.py [folder]      with a folder the files stay there to be listened to and measured
 """
@@ -24,7 +24,7 @@ from lib import aio, analysis, registry
 from lib.dsp import (SR, TWO_PI, rng, secs, white, bp, hp, lp, reson, hann_env, env_points, periodic_noise, pan, mix_into, db2lin, strike,
                      reverb, fade, compress, saturate, peq)
 
-CANCIONES = os.path.join(aio.OUT_DIR, "cancion_%s.mp3")
+NIVEL = -32.0                     # 3 dB under the other places: the music of the cars comes on top of it
 
 
 # ---------------------------------------------------------------------------
@@ -39,30 +39,6 @@ def maleta(x, caja=62.0, corte=2100.0, chilla=0.0):
     y = saturate(_norm(y), 5.0 + chilla, "tanh")
     lata = bp(np.abs(lp(y, 120.0, 2)) * white(len(y), 77), 900.0, 2400.0)                    # the number plate that rattles with the bass
     return _norm(y) + 0.05 * _norm(lata) * (np.abs(lp(y, 90.0, 2)) / (np.max(np.abs(lp(y, 90.0, 2))) + 1e-9)) ** 1.5
-
-
-def carro(pistas, t0, p, db, caja, corte, sala, seed, chilla=0.0):
-    """One stereo during the whole loop: excerpts one after the other from the second t0, closing on itself, with the silence of who is
-    changing the record in between.  pistas = (song, second, share of the loop)."""
-    out = np.zeros((N, 2))
-    t = t0
-    total = sum(q[2] for q in pistas)
-    for k, (cancion, a, parte) in enumerate(pistas):
-        largo = T * parte / total
-        x = aio.read_audio(CANCIONES % cancion, SR, 1)[secs(a): secs(a + largo - 0.55 - 0.35 * (k % 2))]
-        y = maleta(x, caja, corte, chilla)
-        n = len(y)
-        perilla = env_points(n, [(0, 0.0), (0.05, 0.35), (0.6, 0.45), (1.6, 1.0), (n / SR - 0.35, 1.0), (n / SR - 0.05, 0.7), (n / SR, 0.0)])                      # low first, then somebody finds the knob
-        y = R._cama(y, db) * perilla
-        e = 0.62 * y
-        r = reverb(np.concatenate([y, np.zeros(secs(0.8))]), t60=1.1, predelay=0.02, damp_hz=1800.0, seed=seed, size="hall", hp_hz=70.0)[: n + secs(0.7)] * sala
-        i = (secs(t) + np.arange(n)) % N
-        w = pan(e, p)
-        out[i] += w
-        j = (secs(t) + np.arange(len(r))) % N
-        out[j] += r
-        t += largo
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -120,24 +96,6 @@ def junta(seed, cuantos=2):
     return _norm(out)
 
 
-def hielo(seed, dur=1.9):
-    """A hand looking for the last one in the cooler: ice, water and glass."""
-    r = rng(seed)
-    out = np.zeros(secs(dur + 0.6))
-    cubo = [_norm(strike(r.uniform(1500.0, 5200.0, 5), r.uniform(0.004, 0.012, 5), np.exp(r.normal(0, 0.4, 5)), secs(0.07), tc=0.00016, seed=seed + k, taper=0.01)) for k in range(12)]
-    t = 0.0
-    while t < dur:
-        u = t / dur
-        mano = 0.35 + 0.65 * abs(np.sin(TWO_PI * 1.35 * t + 0.4))
-        mix_into(out, cubo[r.integers(0, 12)], secs(t), mano * r.uniform(0.25, 1.0) * np.sin(np.pi * min(1.0, 0.08 + 0.92 * u)) ** 0.4)
-        t += r.exponential(0.017)
-    agua = bp(white(len(out), seed + 50), 380.0, 1500.0) * np.clip(lp(np.abs(white(len(out), seed + 51)), 9.0, 2) * 2.2 - 0.9, 0, 1) * env_points(len(out), [(0, 0), (0.2, 1), (dur, 0.7), (dur + 0.6, 0)])
-    out = _norm(out) + 0.5 * _norm(agua)
-    for k, (nom, q) in enumerate((("vid2", 0.35), ("vid5", 0.95), ("vid3", 1.55))):
-        mix_into(out, _norm(hp(R.tono(R.clip(nom), 0.94 + 0.05 * k), 700.0, 2)), secs(q), (0.55, 0.45, 0.8)[k])
-    return _norm(out)
-
-
 def destapada(seed):
     """The lid comes off, the gas goes, the cap falls on the asphalt."""
     out = np.zeros(secs(1.7))
@@ -147,14 +105,10 @@ def destapada(seed):
     return _norm(out)
 
 
-def risas(seed, voces=4):
+def risas(k):
     """Everybody laughs at once at the end of a story, half a block away."""
-    r = rng(seed)
-    out = np.zeros(secs(2.6))
-    for k in range(voces):
-        y = U.carcajada(seed + 10 * k, r.choice([128.0, 146.0, 171.0, 214.0, 236.0]) * r.uniform(0.95, 1.05), int(r.integers(4, 8)))
-        mix_into(out, y, secs(r.uniform(0.0, 0.7)), r.uniform(0.5, 1.0))
-    return _norm(out)
+    x = R.limpia(np.array(R.clip(("risa_tres", "risa_grupo", "risa_ellas", "risa_sala")[k])), 16.0, 8.0, 1.8)[: secs(2.8)]
+    return _norm(fade(hp(x, 170.0, 2), 0.012, 0.6))
 
 
 def lejos(x, p, f, w, t60=1.3, s=21):
@@ -162,38 +116,35 @@ def lejos(x, p, f, w, t60=1.3, s=21):
 
 
 def amb_parroquia_noche():
+    from parranda import hielo
     b = 0.42 * A.bed() + 1.15 * A.crickets() + 0.62 * autopista() + 1.7 * ranitas()
     R._lecho(b, (("calle1", 2.0), ("pueblo", 2.0), ("calle1", 6.0), ("pueblo", 0.6)), (("pueblo", 1.4), ("calle1", 0.5), ("pueblo", 0.3), ("calle1", 4.0)), -49.0, graves=240.0, agudos=2300.0)
     # people: three groups, never near enough to be understood
     for tramos, p, db, ag in (((("patio1", 0.0), ("patio1", 6.0), ("patio1", 3.0), ("patio1", 9.0)), -0.58, -40.5, 1600.0), ((("patio1", 8.0), ("patio1", 1.5), ("patio1", 5.0), ("patio1", 10.5)), 0.60, -40.0, 1750.0),
                               ((("patio1", 4.0), ("patio1", 9.8), ("patio1", 0.6), ("patio1", 7.0)), 0.05, -44.0, 1000.0)):
         b += pan(R._cama(R._cinta(tramos, 230.0, ag), db), p)
-    # everybody plays his own music
-    b += carro((("tomate_otra", 41.0, 1.0), ("caldero", 52.0, 0.85)), 9.3, 0.66, -36.6, 58.0, 1700.0, 0.55, 301)                       # the pick-up of the big wall, down the street to the right
-    b += carro((("la_lenadora", 38.0, 0.9), ("changa_de_la_cuadra", 30.0, 1.1)), 27.4, -0.72, -38.2, 71.0, 2200.0, 0.50, 302, 2.0)       # the yellow one, to the left
-    b += carro((("regueton_con_flamenco", 33.0, 1.0), ("el_ultimo_metrobus", 45.0, 0.7)), 40.2, -0.18, -43.5, 66.0, 900.0, 0.95, 303)      # one behind home, through its closed lid
     ev = [
         (lejos(R._rato("patio2", 0.0, 4.9, 0.5, 1.0, 260.0), -0.55, 1700.0, 0.7), 3.2, -20.0, "a story by the hot dog cart"),
-        (lejos(hielo(41), 0.42, 5200.0, 0.25, 0.7), 6.4, -21.0, "bottles in the ice"),
+        (lejos(hielo(0), 0.42, 5200.0, 0.25, 0.7), 6.4, -21.0, "bottles in the ice"),
         (lejos(destapada(42), 0.40, 6200.0, 0.22, 0.7), 9.2, -21.0, "a cap comes off"),
-        (lejos(risas(43), -0.50, 2100.0, 0.7), 8.1, -23.0, "laughter"),
+        (lejos(risas(0), -0.50, 2100.0, 0.7), 8.1, -23.0, "laughter"),
         (lejos(junta(44, 2), 0.72, 700.0, 0.8, 1.9, 22), 12.6, -20.0, "joint of the viaduct"),
         (lejos(R._rato("bocina2", 0.0, 0.42, 0.01, 0.06, 200.0, 1.0), 0.75, 1900.0, 0.9, 1.9, 23), 15.8, -26.0, "horn on the viaduct"),
         (lejos(R._rato("bocina2", 0.0, 0.7, 0.01, 0.10, 200.0, 1.0), 0.75, 1900.0, 0.9, 1.9, 23), 16.35, -26.0, None),
         (R._pasa(lp(_moto(), 1700.0, 2), 0.95, 0.15), 18.4, -23.0, "motorcycle on the viaduct"),
         (lejos(R._rato("perro1", 0.0, 3.3, 0.01, 0.2, 180.0, 0.98), -0.80, 1500.0, 1.0, 1.8, 24), 21.8, -27.0, "dog"),
-        (lejos(risas(47, 5), 0.52, 2300.0, 0.6), 25.2, -21.5, "laughter"),
+        (lejos(risas(1), 0.52, 2300.0, 0.6), 25.2, -21.5, "laughter"),
         (lejos(R._rato("bravo5", 0.0, 2.0, 0.02, 0.6, 250.0, 0.97), 0.55, 2000.0, 0.8, 1.4, 25), 25.9, -27.0, None),
         (lejos(junta(45, 3), 0.80, 620.0, 0.9, 1.9, 22), 28.7, -21.0, "joint of the viaduct"),
-        (lejos(hielo(46, 1.3), -0.62, 4300.0, 0.35, 0.8), 32.2, -23.5, "bottles in the ice"),
+        (lejos(hielo(1), -0.62, 4300.0, 0.35, 0.8), 32.2, -23.5, "bottles in the ice"),
         (lejos(destapada(48), -0.60, 5200.0, 0.3, 0.8), 34.4, -24.0, None),
         (lejos(R._rato("patio2", 0.6, 5.0, 0.5, 1.0, 260.0, 0.94), 0.48, 1800.0, 0.7), 33.4, -20.5, "a story by the blue car"),
         (lejos(_norm(hp(R.tono(R.clip("maleta"), 0.92), 60.0, 2)), -0.35, 1500.0, 0.7, 1.2, 26), 38.6, -23.0, "somebody closes a boot"),
         (lejos(junta(49, 2), 0.70, 700.0, 0.8, 1.9, 22), 40.6, -21.0, "joint of the viaduct"),
-        (lejos(risas(50, 3), -0.45, 1900.0, 0.8), 42.0, -24.5, "laughter"),
+        (lejos(risas(2), -0.45, 1900.0, 0.8), 42.0, -24.5, "laughter"),
         (lejos(R._rato("bocina1", 0.0, 1.0, 0.02, 0.15, 200.0, 0.92), -0.25, 900.0, 1.1, 2.1, 27), 36.4, -30.0, "horn far away"),
     ]
-    return R._lugar(b, ev)
+    return R._lugar(b, ev, NIVEL)
 
 
 def _moto():
@@ -259,7 +210,7 @@ def premio_maleta(i):
     # 4. the friends of the owner
     for k, (nom, r_, a, t, pn, g) in enumerate((("bravo5", 0.96, 0.14, 0.42, 0.45, 0.17), ("bravo3", 0.98, 0.10, 0.50, -0.40, 0.15), ("bravo1", 0.90, 0.20, 0.62, 0.15, 0.13))):
         R.pon(y, R._voz(nom, r_, a, min(2.0, dur - t - 0.1), 0.05, 0.9), t, g, pn)
-    ja = lp(risas(s % 997, 4), 3000.0, 2)
+    ja = lp(risas(3), 3000.0, 2)
     R.pon(y, ja[: n - secs(1.62)], 1.6, 0.15, 0.25)
     y = R._calle(y, s, 0.12, 0.7, dur=dur)
     return fade(compress(y, -16.0, 1.8, 0.004, 0.14), 0.0, 0.5)

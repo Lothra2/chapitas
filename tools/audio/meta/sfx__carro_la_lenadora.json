@@ -1,0 +1,14 @@
+{
+ "category": "sfx",
+ "key": "carro_la_lenadora",
+ "entry": {
+  "file": "carro_la_lenadora.mp3",
+  "duration": 20.09501,
+  "loop": {
+   "start": 0.25,
+   "end": 19.845011
+  },
+  "gain": 0.25,
+  "cancion": "la_lenadora"
+ }
+}

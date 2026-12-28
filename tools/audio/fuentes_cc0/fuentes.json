@@ -2807,5 +2807,486 @@
   "usada_en": [
    "amb_ucv_tarde"
   ]
+ },
+ {
+  "id": "431141",
+  "titulo": "RISADASALTAS.wav",
+  "autor": "QUARTETOFANTASTICO",
+  "url": "https://freesound.org/people/QUARTETOFANTASTICO/sounds/431141/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_tres",
+    "desde": 0,
+    "hasta": 4.35
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "403058",
+  "titulo": "laughs",
+  "autor": "wrc4all",
+  "url": "https://freesound.org/people/wrc4all/sounds/403058/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_sala",
+    "desde": 0.22,
+    "hasta": 4.45
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "425403",
+  "titulo": "Riesas",
+  "autor": "alexmahfoudh",
+  "url": "https://freesound.org/people/alexmahfoudh/sounds/425403/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_uni",
+    "desde": 0,
+    "hasta": 2.2
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "143251",
+  "titulo": "laughter_2femails.wav",
+  "autor": "Zabuhailo",
+  "url": "https://freesound.org/people/Zabuhailo/sounds/143251/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_ellas",
+    "desde": 3.55,
+    "hasta": 7.6
+   },
+   {
+    "pieza": "risa_ellas2",
+    "desde": 0.75,
+    "hasta": 3.5
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "324894",
+  "titulo": "Crowd laugh.wav",
+  "autor": "Adam_N",
+  "url": "https://freesound.org/people/Adam_N/sounds/324894/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_grupo",
+    "desde": 0.42,
+    "hasta": 2.75
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "433921",
+  "titulo": "Woman laugh",
+  "autor": "Kalibrk",
+  "url": "https://freesound.org/people/Kalibrk/sounds/433921/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_ella1",
+    "desde": 0.18,
+    "hasta": 2.1
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "319346",
+  "titulo": "smiech - laugh 02.wav",
+  "autor": "monosfera",
+  "url": "https://freesound.org/people/monosfera/sounds/319346/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_ella2",
+    "desde": 0,
+    "hasta": 2.2
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "235100",
+  "titulo": "laugh6.wav",
+  "autor": "Reitanna",
+  "url": "https://freesound.org/people/Reitanna/sounds/235100/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_ella3",
+    "desde": 0,
+    "hasta": 1.1
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "428990",
+  "titulo": "Risada Grave.R.wav",
+  "autor": "fley.erm",
+  "url": "https://freesound.org/people/fley.erm/sounds/428990/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_el1",
+    "desde": 8.72,
+    "hasta": 10.25
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "428991",
+  "titulo": "Risada Escandalosa.wav",
+  "autor": "fley.erm",
+  "url": "https://freesound.org/people/fley.erm/sounds/428991/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_el2",
+    "desde": 1.95,
+    "hasta": 3.4
+   },
+   {
+    "pieza": "risa_el4",
+    "desde": 0.0,
+    "hasta": 1.05
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "428988",
+  "titulo": "Risada Aguda.R.wav",
+  "autor": "fley.erm",
+  "url": "https://freesound.org/people/fley.erm/sounds/428988/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_el3",
+    "desde": 0.25,
+    "hasta": 2.2
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "345305",
+  "titulo": "LEGUERN_Tracy_2015_2016_menlaugh.wav",
+  "autor": "iut_Paris8",
+  "url": "https://freesound.org/people/iut_Paris8/sounds/345305/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_el5",
+    "desde": 0,
+    "hasta": 1.7
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "108928",
+  "titulo": "laughter 02.aiff",
+  "autor": "SoundCollectah",
+  "url": "https://freesound.org/people/SoundCollectah/sounds/108928/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "risa_dos",
+    "desde": 0,
+    "hasta": 1.2
+   }
+  ],
+  "usada_en": [
+   "risa"
+  ]
+ },
+ {
+  "id": "406071",
+  "titulo": "water - ice - cooler - dropping a chunk of ice into cooler 03.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406071/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hielo1",
+    "desde": 0,
+    "hasta": 0.6
+   }
+  ],
+  "usada_en": [
+   "hielo"
+  ]
+ },
+ {
+  "id": "406073",
+  "titulo": "water - ice - cooler - dropping a chunk of ice into cooler 01.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406073/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hielo2",
+    "desde": 0,
+    "hasta": 0.7
+   }
+  ],
+  "usada_en": [
+   "hielo"
+  ]
+ },
+ {
+  "id": "406074",
+  "titulo": "water - ice - cooler - dropping a chunk of ice into cooler 08.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/406074/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hielo3",
+    "desde": 0,
+    "hasta": 0.8
+   }
+  ],
+  "usada_en": [
+   "hielo"
+  ]
+ },
+ {
+  "id": "405632",
+  "titulo": "footsteps - ice 03.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/405632/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hielo_pila1",
+    "desde": 0.05,
+    "hasta": 2.0
+   }
+  ],
+  "usada_en": [
+   "hielo"
+  ]
+ },
+ {
+  "id": "405633",
+  "titulo": "footsteps - ice 02.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/405633/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hielo_pila2",
+    "desde": 0,
+    "hasta": 1.6
+   }
+  ],
+  "usada_en": [
+   "hielo"
+  ]
+ },
+ {
+  "id": "405634",
+  "titulo": "footsteps - ice 01.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/405634/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "hielo_pila3",
+    "desde": 0,
+    "hasta": 0.7
+   }
+  ],
+  "usada_en": [
+   "hielo"
+  ]
+ },
+ {
+  "id": "222763",
+  "titulo": "Beer Fridge",
+  "autor": "producerdan",
+  "url": "https://freesound.org/people/producerdan/sounds/222763/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "nevera1",
+    "desde": 1.72,
+    "hasta": 2.62
+   },
+   {
+    "pieza": "nevera2",
+    "desde": 2.86,
+    "hasta": 3.32
+   },
+   {
+    "pieza": "nevera3",
+    "desde": 3.36,
+    "hasta": 4.25
+   }
+  ],
+  "usada_en": [
+   "hielo"
+  ]
+ },
+ {
+  "id": "119462",
+  "titulo": "Aluminum Can 3.wav",
+  "autor": "ingudios",
+  "url": "https://freesound.org/people/ingudios/sounds/119462/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "lata_cruje",
+    "desde": 0,
+    "hasta": 0.3
+   },
+   {
+    "pieza": "lata_tapa",
+    "desde": 0.62,
+    "hasta": 1.38
+   }
+  ],
+  "usada_en": [
+   "lata"
+  ]
+ },
+ {
+  "id": "398077",
+  "titulo": "Steam.wav",
+  "autor": "SukritSen",
+  "url": "https://freesound.org/people/SukritSen/sounds/398077/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "gas4",
+    "desde": 1.2,
+    "hasta": 2.4
+   }
+  ],
+  "usada_en": [
+   "lata"
+  ]
+ },
+ {
+  "id": "398984",
+  "titulo": "soda - can - crunch 01.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/398984/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "lata_aplasta1",
+    "desde": 0,
+    "hasta": 1.2
+   }
+  ],
+  "usada_en": [
+   "lata_aplasta"
+  ]
+ },
+ {
+  "id": "398983",
+  "titulo": "soda - can - crunch 02.wav",
+  "autor": "Anthousai",
+  "url": "https://freesound.org/people/Anthousai/sounds/398983/",
+  "licencia": "CC0 1.0",
+  "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "origen": "Freesound (via FSD50K, zenodo.org/records/4060432)",
+  "piezas": [
+   {
+    "pieza": "lata_aplasta2",
+    "desde": 0,
+    "hasta": 1.2
+   }
+  ],
+  "usada_en": [
+   "lata_aplasta"
+  ]
  }
 ]

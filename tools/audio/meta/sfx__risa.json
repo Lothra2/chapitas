@@ -1,0 +1,31 @@
+{
+ "category": "sfx",
+ "key": "risa",
+ "entry": {
+  "file": "risa_1.mp3",
+  "duration": 4.2232,
+  "gain": 0.7,
+  "variants": [
+   "risa_1.mp3",
+   "risa_2.mp3",
+   "risa_3.mp3",
+   "risa_4.mp3",
+   "risa_5.mp3",
+   "risa_6.mp3",
+   "risa_7.mp3",
+   "risa_8.mp3",
+   "risa_9.mp3"
+  ],
+  "durations": [
+   4.2232,
+   4.1307,
+   2.2067,
+   2.042,
+   4.0195,
+   2.0827,
+   2.1211,
+   2.7939,
+   2.3359
+  ]
+ }
+}

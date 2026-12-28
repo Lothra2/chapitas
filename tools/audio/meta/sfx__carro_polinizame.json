@@ -1,0 +1,14 @@
+{
+ "category": "sfx",
+ "key": "carro_polinizame",
+ "entry": {
+  "file": "carro_polinizame.mp3",
+  "duration": 19.68501,
+  "loop": {
+   "start": 0.25,
+   "end": 19.435011
+  },
+  "gain": 0.25,
+  "cancion": "polinizame"
+ }
+}

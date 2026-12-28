@@ -11,6 +11,7 @@ import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson, R
 import { Farol, FarolJson, luzDeFarol } from './farol';
 import { halo, type NocheJson } from './noche';
 import type { SitioJson } from './gentio';
+import type { CervezaJson } from './cervezas';
 import { bota, sueltaCopia } from './memoria';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
 import { V3, v3 } from '../sim/vec';
@@ -70,6 +71,12 @@ export interface StageInfo {
   noche: NocheJson;
   /** Donde se para la gente que no juega, los mejores sitios de primeros. */
   gentio: SitioJson[];
+  /** Las cervezas que esa gente dejo por ahi. */
+  cervezas: CervezaJson[];
+  /** Las maletas abiertas con el equipo prendido. */
+  cornetas: V3[];
+  /** Las cavas con hielo. */
+  cavas: V3[];
   /** Lo desarma y suelta su memoria. */
   dispose(): void;
 }
@@ -81,6 +88,9 @@ interface FullStageJson extends StageJson {
   menudo?: MenudoJson;
   noche?: NocheJson;
   gentio?: SitioJson[];
+  cervezas?: CervezaJson[];
+  cornetas?: [number, number, number][];
+  cavas?: [number, number, number][];
   aire?: AirOpts;
   farol?: FarolJson;
   /** Rebote hacia la camara para que se lean las caras, en veces lo normal. */
@@ -292,6 +302,9 @@ async function buildBaked(
     vida: json.vida ?? { guacamayas: haySol, papagayos: haySol, zamuros: haySol },
     noche: json.noche ?? {},
     gentio: json.gentio ?? [],
+    cervezas: json.cervezas ?? [],
+    cornetas: (json.cornetas ?? []).map((c) => v3(c[0], c[1], c[2])),
+    cavas: (json.cavas ?? []).map((c) => v3(c[0], c[1], c[2])),
     animados: json.animados,
     menudo: json.menudo ?? {},
     dispose: () => desarma(gfx, group, disco, [...lightmaps, env, cielo]),
@@ -702,6 +715,9 @@ function buildFallback(gfx: Gfx): StageInfo {
     menudo: {},
     noche: {},
     gentio: [],
+    cervezas: [],
+    cornetas: [],
+    cavas: [],
     dispose: () => desarma(gfx, group, disco, [sky]),
   };
 }

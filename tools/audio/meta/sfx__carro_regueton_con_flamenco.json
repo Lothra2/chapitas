@@ -1,0 +1,14 @@
+{
+ "category": "sfx",
+ "key": "carro_regueton_con_flamenco",
+ "entry": {
+  "file": "carro_regueton_con_flamenco.mp3",
+  "duration": 20.921,
+  "loop": {
+   "start": 0.25,
+   "end": 20.670998
+  },
+  "gain": 0.25,
+  "cancion": "regueton_con_flamenco"
+ }
+}

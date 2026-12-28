@@ -2,11 +2,13 @@
 """Stage 06: the crowd. Four light bodies (two men, two women) that the game draws many times.
 
   python3 06_gentio.py [h1 h2 m1 m2] [--ver]      default: the four moulds, then the pack; --ver renders a check sheet
+  python3 06_gentio.py --empaca                   only the pack: after changing the motion or what they hold
 
 Every mould is ONE mesh with ONE texture: skin, two hairstyles (or a cap), top, bottom, shoes, eyes and a plastic
 cup. The clothes, the hair and the skin are neutral in the texture: the game gives each person its own colours.
 Vertex attribute _ZONA (4 bytes): zone, ambient occlusion, stripe coordinate, painted hair on the scalp.
-Zones: 0 skin, 1 hair A, 2 hair B, 3 top, 4 bottom, 5 shoes, 6 eyes, 7 cup.
+Zones: 0 skin, 1 hair A, 2 hair B, 3 top, 4 bottom, 5 shoes, 6 eyes, 7 cup.  The pack step adds what else fits in that hand:
+13 and 14 a bottle of beer (glass, paper), 15 and 16 a can (paint, metal).  8 to 12 are rows that the game uses for the light.
 
 Writes work/gentio/<name>.npz + .png and public/assets/gente/gentio.glb (geometry, WebP textures, rest joints).
 """
@@ -568,6 +570,50 @@ def molde(nombre):
 
 
 # ------------------------------------------------------------------------------------------ pack
+# what goes in the hand of the cup, from the bottom up: height from the middle of the grip, radius, zone of the band that starts there
+BOTELLA = ((-.066, .0245, 13), (-.044, .0265, 14), (-.004, .0265, 13), (.014, .0265, 13), (.034, .0185, 13), (.046, .0132, 13), (.062, .0124, 14), (.084, .0135, 13))
+LATA = ((-.058, .0255, 16), (-.050, .0325, 15), (.052, .0325, 16), (.061, .0270, 16))
+
+
+def agarre(q, inf):
+    """The middle of what the right hand holds, standing in the rest pose."""
+    vz = q['pos'][q['z'] == 7].astype(float); up = np.array(inf['manos']['Right'][1]); m = vz.mean(axis=0)
+    r = np.linalg.norm((vz - m) - np.outer((vz - m) @ up, up), axis=1)
+    return np.unique(np.round(vz[r > .012], 5), axis=0).mean(axis=0)
+
+
+def en_la_mano(q, inf, perfil, K=8):
+    """A turned object in the right hand, around the axis of the cup."""
+    f, up = [np.array(v) for v in inf['manos']['Right']]; cen = agarre(q, inf); pal = np.cross(f, up)
+    P, N, Z, I = [], [], [], []
+    dirs = [f * math.cos(2 * math.pi * i / K) + pal * math.sin(2 * math.pi * i / K) for i in range(K)]
+
+    def corro(h, rad, n, z):
+        P.extend(cen + up * h + d * rad for d in dirs); N.extend(n(d) for d in dirs); Z.extend([z] * K); return len(P) - K
+
+    def tapa(h, rad, s, z):
+        a = corro(h, rad, lambda d: up * s, z); P.append(cen + up * h); N.append(up * s); Z.append(z)
+        for i in range(K):
+            j = (i + 1) % K; I.append((a + i, a + j, a + K) if s > 0 else (a + j, a + i, a + K))
+    tapa(perfil[0][0], perfil[0][1], -1, perfil[0][2])
+    pend = [(b[0] - a[0], a[1] - b[1]) for a, b in zip(perfil, perfil[1:])]                  # slope of each band: (along the axis, narrowing)
+    for k, ((h0, r0, z), (h1, r1, _)) in enumerate(zip(perfil, perfil[1:])):
+        def nor(e):
+            v = np.array([pend[i] for i in (e - 1, e) if 0 <= i < len(pend)], float); v = (v / np.linalg.norm(v, axis=1, keepdims=True)).sum(axis=0); v /= np.linalg.norm(v); return lambda d: d * v[0] + up * v[1]
+        a = corro(h0, r0, nor(k), z); b = corro(h1, r1, nor(k + 1), z)
+        for i in range(K):
+            j = (i + 1) % K; I += [(a + i, a + j, b + j), (a + i, b + j, b + i)]
+    tapa(perfil[-1][0], perfil[-1][1], 1, perfil[-1][2])
+    P, N, I = np.array(P), np.array(N), np.array(I)
+    if np.dot(np.cross(P[I[-1, 1]] - P[I[-1, 0]], P[I[-1, 2]] - P[I[-1, 0]]), up) < 0:
+        I = I[:, ::-1]
+    n = len(P); x, y, w, h = RECT['vaso']; base = len(q['pos'])
+    mas = dict(pos=P, nor=N, uv=np.tile([(x + w / 2) / W, (y + h / 2) / H], (n, 1)), j=np.tile([HUESOS.index('RightHand'), 0, 0, 0], (n, 1)), w=np.tile([1., 0, 0, 0], (n, 1)), z=np.array(Z), ao=np.full(n, .86), raya=np.zeros(n), pelo=np.zeros(n))
+    q = {k: np.concatenate([q[k], mas[k].astype(q[k].dtype)]) if k in mas else q[k] for k in q}
+    q['idx'] = np.concatenate([q['idx'], (I + base).astype(q['idx'].dtype)])
+    return q
+
+
 def empaca():
     from PIL import Image
     import io
@@ -602,7 +648,8 @@ def empaca():
     js['textures'].append(dict(sampler=0, extensions=dict(EXT_texture_webp=dict(source=0))))
     js['materials'].append(dict(name='gentio', alphaMode='MASK', alphaCutoff=.5, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=.85)))
     for k, n in enumerate(lista):
-        q = np.load(os.path.join(WORK, n + '.npz')); inf = C.load_json(os.path.join(WORK, n + '.json'))
+        q = dict(np.load(os.path.join(WORK, n + '.npz'))); inf = C.load_json(os.path.join(WORK, n + '.json'))
+        q = en_la_mano(en_la_mano(q, inf, BOTELLA), inf, LATA)
         nv = len(q['pos'])
         UV = (np.clip(q['uv'], 0, 1) + np.array([k % 2, k // 2])) / 2
         w = np.round(q['w'] * 255).astype(np.int32); w[:, 0] += 255 - w.sum(axis=1)
@@ -614,7 +661,7 @@ def empaca():
                   JOINTS_0=dato(q['j'], 'VEC4'), WEIGHTS_0=dato(w.astype(np.uint8), 'VEC4', norm=True), _ZONA=dato(z, 'VEC4'))
         idx = q['idx'].reshape(-1); idx = idx.astype(np.uint16) if nv < 65536 else idx
         js['meshes'].append(dict(name=n, primitives=[dict(attributes=at, indices=dato(idx, 'SCALAR', 34963), material=0)]))
-        js['nodes'].append(dict(name=n, mesh=len(js['meshes']) - 1, extras=dict(huesos=[inf['huesos'][k] for k in HUESOS], manos=[inf['manos'][s] for s in ('Left', 'Right')], alto=inf['alto'])))
+        js['nodes'].append(dict(name=n, mesh=len(js['meshes']) - 1, extras=dict(huesos=[inf['huesos'][k] for k in HUESOS], manos=[inf['manos'][s] for s in ('Left', 'Right')], vaso=[round(float(v), 5) for v in agarre(q, inf)], alto=inf['alto'])))
         js['scenes'][0]['nodes'].append(len(js['nodes']) - 1)
     # the motion, made by tools/gente/gentio.py: one row per instant, quaternions x 32767 and metres in hip heights x 16384
     m = np.load(os.path.join(WORK, 'mov.npz')); F = m['f'].astype(np.float64); clips = json.loads(str(m['i']))
@@ -636,7 +683,7 @@ def empaca():
 
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('-')]
-    for n in args or list(MOLDES):
+    for n in args or ([] if '--empaca' in sys.argv else list(MOLDES)):
         molde(n)
     if '--solo' not in sys.argv:
         empaca()

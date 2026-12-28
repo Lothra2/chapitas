@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "brindis_dentro",
+ "entry": {
+  "file": "brindis_dentro_1.mp3",
+  "duration": 3.5478,
+  "gain": 0.8,
+  "variants": [
+   "brindis_dentro_1.mp3",
+   "brindis_dentro_2.mp3"
+  ],
+  "durations": [
+   3.5478,
+   4.0817
+  ]
+ }
+}

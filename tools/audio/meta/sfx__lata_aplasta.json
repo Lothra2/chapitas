@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "lata_aplasta",
+ "entry": {
+  "file": "lata_aplasta_1.mp3",
+  "duration": 0.4632,
+  "gain": 0.6,
+  "variants": [
+   "lata_aplasta_1.mp3",
+   "lata_aplasta_2.mp3"
+  ],
+  "durations": [
+   0.4632,
+   0.2632
+  ]
+ }
+}

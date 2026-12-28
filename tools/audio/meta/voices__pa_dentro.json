@@ -1,0 +1,24 @@
+{
+ "category": "voices",
+ "key": "pa_dentro",
+ "entry": {
+  "file": "voz_pa_dentro_pana1_1.mp3",
+  "duration": 3.53,
+  "gain": 1.0,
+  "variants": [
+   "voz_pa_dentro_pana1_1.mp3",
+   "voz_pa_dentro_pana3_2.mp3"
+  ],
+  "durations": [
+   3.53,
+   3.218
+  ],
+  "speakers": [
+   "pana1",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Arriba, abajo, al centro y pa' dentro!",
+  "event": "pa_dentro"
+ }
+}

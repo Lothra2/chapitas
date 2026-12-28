@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "llegaron_frias",
+ "entry": {
+  "file": "voz_llegaron_frias_pana1_1.mp3",
+  "duration": 1.423,
+  "gain": 1.0,
+  "variants": [
+   "voz_llegaron_frias_pana1_1.mp3",
+   "voz_llegaron_frias_pana2_2.mp3",
+   "voz_llegaron_frias_pana3_3.mp3"
+  ],
+  "durations": [
+   1.423,
+   1.491,
+   1.575
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Llegaron las frías!",
+  "event": "llegaron_frias"
+ }
+}

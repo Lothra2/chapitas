@@ -11,11 +11,13 @@ Caracas "changa tuki") are stylistic conventions; the patterns, hooks and arrang
 
 The sound effects and the ambience loops were also made here. Some are synthesized in the same way; the others
 are mixed by `tools/audio/sfx_reales.py` from short recordings that their authors gave to the public domain
-(CC0 1.0, listed in the next chapter) and layers of that synthesis.
+(CC0 1.0, listed in the next chapter) and layers of that synthesis. The laughs, the ice, the cans and the toasts
+of the Parroquia come from `tools/audio/parranda.py`, made in the same way, and the music of its cars (`carro_*.mp3`)
+is a few bars of the songs of this game heard from outside the boot.
 
 ## Recorded sounds (CC0 1.0, public domain)
 
-129 recordings were cut, filtered and mixed into the effects. CC0 asks for no credit; this is the list
+153 recordings were cut, filtered and mixed into the effects. CC0 asks for no credit; this is the list
 anyway, with thanks. The licence of each one is the one stated in the per-clip licence field of FSD50K, the
 dataset that the Freesound team publishes with sounds of freesound.org (https://doi.org/10.5281/zenodo.4060432),
 or in the licence field of the item page at archive.org. The clips that are used, with these same data, are in
@@ -152,6 +154,30 @@ or in the licence field of the item page at archive.org. The clips that are used
 | small crowd outside hot weather | s9ames | https://freesound.org/people/s9ames/sounds/199340/ | amb_ucv_tarde |
 | People.wav | justeluis | https://freesound.org/people/justeluis/sounds/185058/ | amb_ucv_tarde |
 | Pájaros Palenque.wav | universildo | https://freesound.org/people/universildo/sounds/151773/ | amb_ucv_tarde |
+| RISADASALTAS.wav | QUARTETOFANTASTICO | https://freesound.org/people/QUARTETOFANTASTICO/sounds/431141/ | risa |
+| laughs | wrc4all | https://freesound.org/people/wrc4all/sounds/403058/ | risa |
+| Riesas | alexmahfoudh | https://freesound.org/people/alexmahfoudh/sounds/425403/ | risa |
+| laughter_2femails.wav | Zabuhailo | https://freesound.org/people/Zabuhailo/sounds/143251/ | risa |
+| Crowd laugh.wav | Adam_N | https://freesound.org/people/Adam_N/sounds/324894/ | risa |
+| Woman laugh | Kalibrk | https://freesound.org/people/Kalibrk/sounds/433921/ | risa |
+| smiech - laugh 02.wav | monosfera | https://freesound.org/people/monosfera/sounds/319346/ | risa |
+| laugh6.wav | Reitanna | https://freesound.org/people/Reitanna/sounds/235100/ | risa |
+| Risada Grave.R.wav | fley.erm | https://freesound.org/people/fley.erm/sounds/428990/ | risa |
+| Risada Escandalosa.wav | fley.erm | https://freesound.org/people/fley.erm/sounds/428991/ | risa |
+| Risada Aguda.R.wav | fley.erm | https://freesound.org/people/fley.erm/sounds/428988/ | risa |
+| LEGUERN_Tracy_2015_2016_menlaugh.wav | iut_Paris8 | https://freesound.org/people/iut_Paris8/sounds/345305/ | risa |
+| laughter 02.aiff | SoundCollectah | https://freesound.org/people/SoundCollectah/sounds/108928/ | risa |
+| water - ice - cooler - dropping a chunk of ice into cooler 03.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/406071/ | hielo |
+| water - ice - cooler - dropping a chunk of ice into cooler 01.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/406073/ | hielo |
+| water - ice - cooler - dropping a chunk of ice into cooler 08.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/406074/ | hielo |
+| footsteps - ice 03.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/405632/ | hielo |
+| footsteps - ice 02.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/405633/ | hielo |
+| footsteps - ice 01.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/405634/ | hielo |
+| Beer Fridge | producerdan | https://freesound.org/people/producerdan/sounds/222763/ | hielo |
+| Aluminum Can 3.wav | ingudios | https://freesound.org/people/ingudios/sounds/119462/ | lata |
+| Steam.wav | SukritSen | https://freesound.org/people/SukritSen/sounds/398077/ | lata |
+| soda - can - crunch 01.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/398984/ | lata_aplasta |
+| soda - can - crunch 02.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/398983/ | lata_aplasta |
 
 ## Songs
 

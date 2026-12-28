@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "hielo",
+ "entry": {
+  "file": "hielo_1.mp3",
+  "duration": 1.9482,
+  "gain": 0.6,
+  "variants": [
+   "hielo_1.mp3",
+   "hielo_2.mp3",
+   "hielo_3.mp3"
+  ],
+  "durations": [
+   1.9482,
+   1.564,
+   1.5346
+  ]
+ }
+}

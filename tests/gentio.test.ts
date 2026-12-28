@@ -13,7 +13,7 @@ describe('la gente de cada lugar', () => {
       const mal = gentio.map((g, i) => ({ i, ...g })).filter((g) => !g.hace?.some((n) => QUIETO.test(n)));
       expect(mal).toEqual([]);
       // Y casi todos pueden celebrar un batazo.
-      expect(gentio.filter((g) => g.hace!.some((n) => /^(feliz|salta|aplaude)/.test(n))).length).toBeGreaterThan(gentio.length * 0.9);
+      expect(gentio.filter((g) => g.hace!.some((n) => /^(feliz|salta|aplaude|salud)/.test(n))).length).toBeGreaterThan(gentio.length * 0.9);
     });
   }
 });

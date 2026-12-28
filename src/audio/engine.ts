@@ -641,6 +641,11 @@ export class AudioEngine {
     return bag.pop()!;
   }
 
+  /** La musica que puede tener puesta un carro en la calle. */
+  get discosDeCarro(): string[] {
+    return Object.keys(this.man.sfx).filter((n) => n.startsWith('carro_'));
+  }
+
   has(name: string): boolean {
     return !!this.man.sfx[name];
   }
@@ -698,8 +703,12 @@ export class AudioEngine {
     const ctx = this.ctx;
     const e = this.man.sfx[name];
     if (!ctx || !e) return;
+    const file = e.file ?? e.variants?.[0];
+    if (!file) return;
     const l = this.lazos.get(name);
     const t = ctx.currentTime;
+    // La musica de un carro pesa: al apagarlo se suelta, y el proximo juego trae otros discos.
+    const pesa = name.startsWith('carro_');
     if (l) {
       l.g.gain.setTargetAtTime((e.gain ?? 1) * gain, t, 0.05);
       l.src.playbackRate.setTargetAtTime(rate, t, 0.05);
@@ -707,6 +716,7 @@ export class AudioEngine {
       if (gain <= 0) {
         this.lazos.delete(name);
         this.parar(l.src, 400);
+        if (pesa) this.buffers.delete(file);
       }
       return;
     }
@@ -717,11 +727,10 @@ export class AudioEngine {
     }
     this.pidiendo.set(name, { gain, rate, pan });
     if (ya) return;
-    const file = e.file ?? e.variants?.[0];
-    if (!file) return;
     void this.load(file).then((buf) => {
       const q = this.pidiendo.get(name);
       this.pidiendo.delete(name);
+      if (!q && pesa && !this.lazos.has(name)) this.buffers.delete(file);
       if (!buf || !q || this.ctx !== ctx) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;

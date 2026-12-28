@@ -44,6 +44,7 @@ import { cameraMotionOnly } from './motion';
 import { Contacto } from './contacto';
 import { bota, texturas } from './memoria';
 import { loadGLB } from './props';
+import { makeBox, type Box } from '../sim/field';
 
 type Node = any;
 
@@ -64,6 +65,10 @@ export interface SitioJson {
   paso?: number;
   /** Cual de los cuatro cuerpos, si importa: en un balcon angosto no cabe cualquiera. */
   cuerpo?: number;
+  /** Lo que tiene en la mano. El que esta puesto a brindar siempre tiene algo. */
+  trago?: 'vaso' | 'botella' | 'lata';
+  /** Con quienes anda, y desde donde se ven: unos juegos vienen unos y otros juegos otros. */
+  grupo?: string;
 }
 
 interface Clip {
@@ -83,6 +88,8 @@ interface Paso {
   t: number;
   /** Corrimiento en el marco de la persona: pararse de la silla es dar un paso al frente. */
   off: [number, number, number];
+  /** Cuanto se voltea para hacerlo, como el que brinda y encara al otro. */
+  gira?: number;
 }
 
 interface Giro {
@@ -110,7 +117,17 @@ interface Persona {
   falta: number;
   /** Entra un pelo tarde al golpe, y va por otro compas. */
   desfase: number;
-  vaso: boolean;
+  /** Lo que tiene en la mano: nada, un vaso, una botella o una lata. */
+  trago: 0 | 1 | 2 | 3;
+  /** Como se echa el trago, si le cabe. */
+  bebe: string | null;
+  /** La chapa que le viene encima: como se la quita, volteado cuanto, y cuando arranca. */
+  susto: { que: string; gira: number; t: number } | null;
+  /** Vino hoy. */
+  esta: boolean;
+  grupo: string;
+  /** Lo que le cabe hacer donde esta. */
+  cabe: (n: string) => boolean;
   /** Reaccion que viene en camino. */
   luego: { que: string; t: number } | null;
   /** Hacia donde tiene la cabeza, y con cuanta calma la mueve. */
@@ -125,28 +142,64 @@ interface Persona {
   baja: number;
   paso: number;
   yFuera: number;
-  /** Las celebraciones que le caben, y si puede echarse el trago. */
-  alegre: { mucho: string[]; poco: string[]; rie: string | null; toma: boolean };
+  /** Las celebraciones que le caben. */
+  alegre: { mucho: string[]; poco: string[]; rie: string | null };
 }
+
+/** Los que andan juntos: uno echa el cuento, los otros oyen, se rien, brindan y se echan el trago. */
+interface Combo {
+  de: Persona[];
+  /** Quien tiene la palabra. */
+  habla: Persona;
+  falta: number;
+  esta: boolean;
+  /** Dos que ya brindaron y les quedo bien. Con esos se puede hacer el brindis largo. */
+  saben: [Persona, Persona] | null;
+  /** Ya empezaron a cantarlo: falta chocar. */
+  cantan: boolean;
+}
+
+/** Lo que se oye de ellos. */
+export type Bulla = 'brindis' | 'risa' | 'salud' | 'dentro';
 
 const HUESOS = 22;
 const PADRE = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 16, 0, 18, 19, 20];
 const CABEZA = 5;
+const MANO = 13;
 /** Lo que se guarda por instante para las sombras de los zapatos: dos tobillos, dos puntas y la cadera. */
 const PISADA = [16, 17, 20, 21, 0];
 const PISO_ASIENTO = 0.4;
 const PASO_AL_FRENTE = 0.42;
 
 /** Cuanto sigue la jugada con la cabeza mientras hace cada cosa. */
-const MIRA: Record<string, number> = { para: 1, vaso: 0.95, sienta: 1, oye: 0.45, aplaude: 0.9, habla: 0.3, feliz: 0.35, suelto: 0.35, toma: 0.2 };
+const MIRA: Record<string, number> = { para: 1, vaso: 0.95, sienta: 1, oye: 0.45, aplaude: 0.9, habla: 0.3, feliz: 0.35, suelto: 0.35, toma: 0.2, salud: 0.5, agacha: 0.5, quitad: 0.8, quitai: 0.8 };
 
 const BASES: Record<SitioJson['que'], string[]> = {
   baila: ['suelto_a', 'suelto_b', 'suelto_c'],
   charla: ['habla_a', 'oye_a'],
   mira: ['para_b', 'para_c', 'para_a'],
   sienta: ['sienta_a', 'sienta_b', 'sienta_c'],
-  brinda: ['vaso_a', 'vaso_b'],
+  brinda: ['vaso_a', 'vaso_b', 'para_v'],
 };
+/** Lo mismo con una cerveza en la mano. */
+const CON_TRAGO: Record<SitioJson['que'], string[]> = {
+  baila: ['suelto_b'],
+  charla: ['habla_v', 'oye_v', 'habla_w'],
+  mira: ['para_v', 'vaso_b', 'vaso_a'],
+  sienta: ['sienta_v', 'sienta_a'],
+  brinda: BASES.brinda,
+};
+const TRAGOS = { vaso: 1, botella: 2, lata: 3 } as const;
+/** En que segundo del gesto se tocan las botellas, y cuanto separa sus centros. */
+const CHOQUE = 0.86;
+/** Cuando dicen "al centro" en el brindis largo. */
+const AL_CENTRO = 1.75;
+const PEGADAS = 0.053;
+/** Lo mas que da un paso y lo mas que se voltea alguien para alcanzar la botella del otro. */
+const ALCANZA = 0.24;
+const VOLTEA = 1.15;
+/** El paso con que se quitan no es del todo de lado: a cuanto del frente va. */
+const AL_LADO = 0.97;
 
 const CAMISAS = [0xe9e6df, 0x17171b, 0xb3231d, 0x1c2a4f, 0x7fb2d6, 0xd9772a, 0xd9b23a, 0xc9567d, 0x5b6236, 0x8e9196, 0x2b8f86, 0x5e1a2a, 0x3c7a45, 0x6d4a8c, 0x9fb8a0, 0x274b8f];
 const JEANS = [0x24324e, 0x33486b, 0x1a2338, 0x4d6486, 0x151518, 0x2b3a58];
@@ -155,6 +208,9 @@ const PIELES = [0xd2a184, 0xbf8a68, 0xa9734f, 0x8f5d3f, 0x6f4530, 0x553424];
 const CABELLOS = [0x14100e, 0x1d1511, 0x2b1d15, 0x3a261a, 0x241a16];
 const ZAPATOS = [0xdedbd4, 0x1b1b1e, 0x5a5f6a, 0x8a2c26, 0x2b3c63];
 const VASOS = [0xc02a20, 0xc02a20, 0xe8e4da, 0x2456a0];
+/** Vidrio y papel de cada cerveza, y el color de cada lata. Las marcas son las del juego: Guacamaya, Turpial, El Avila. */
+const CERVEZAS = [[0x5a2c0e, 0xf2b233], [0x5a2c0e, 0xf2b233], [0x5a2c0e, 0xece6d6], [0x2f6b2c, 0xd8432b]];
+const LATAS = [0x1d4f91, 0xf2b233, 0xe9e6df, 0xb3231d];
 
 /** Filas de color: una por cada cosa que lleva puesta, en el orden de las zonas del molde. */
 const Z_PIEL = 0;
@@ -168,7 +224,11 @@ const Z_VASO = 7;
 const F_SH = 8;
 const F_NEON = 11;
 const F_FRANJA = 12;
-const FIJAS = 13;
+const Z_VIDRIO = 13;
+const Z_PAPEL = 14;
+const Z_LATA = 15;
+const Z_ALUMINIO = 16;
+const FIJAS = 17;
 const VIVAS = 6;
 
 type Q4 = [number, number, number, number];
@@ -206,6 +266,8 @@ function entre(d: THREE.Vector3, x: number, y: number, z: number): Q4 {
 interface MoldeJson {
   huesos: number[][];
   manos: number[][][];
+  /** El centro de lo que lleva en la mano, parado. */
+  vaso: number[];
   alto: number;
 }
 
@@ -219,10 +281,12 @@ interface Molde {
   pisa: Float32Array;
   /** Y para donde apunta la cadera. */
   frente: Float32Array;
+  /** Donde queda la botella en el instante del brindis, vista desde quien brinda. */
+  choca: THREE.Vector3;
 }
 
 /** Pone un movimiento en un cuerpo: de los giros guardados a donde queda cada hueso. */
-function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], filas: number, asiento: number, out: Uint16Array, columna: number, total: number): { pisa: Float32Array; frente: Float32Array } {
+function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], filas: number, asiento: number, out: Uint16Array, columna: number, total: number): { pisa: Float32Array; frente: Float32Array; choca: THREE.Vector3 } {
   const H = j.huesos.map((h) => new THREE.Vector3(h[0], h[1], h[2]));
   const medio = _a.clone().addVectors(H[14], H[18]).multiplyScalar(0.5);
   const cad = medio.y;
@@ -287,6 +351,9 @@ function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], fi
   const P = new Float64Array(HUESOS * 3);
   const o = [0, 0, 0];
   const ante = new Float64Array(HUESOS * 4);
+  const choca = new THREE.Vector3(0, 1.2, 0.5);
+  const br = clips.find((c) => c.nombre === 'brinda_c');
+  const toque = br ? br.fila + Math.round((CHOQUE / br.dura) * (br.n - 1)) : -1;
   for (let r = 0; r < filas; r++) {
     const m = r * ancho;
     for (let i = 0; i < HUESOS; i++) {
@@ -336,11 +403,22 @@ function vistete(j: MoldeJson, mov: Int16Array, ancho: number, clips: Clip[], fi
       gira(D, i * 4, H[i].x, H[i].y, H[i].z, o);
       const w = (r * total + columna + i * 2) * 4;
       for (let k = 0; k < 4; k++) out[w + k] = mitad(D[i * 4 + k]);
-      for (let k = 0; k < 3; k++) out[w + 4 + k] = mitad(P[i * 3 + k] - o[k]);
+      // El corrimiento va amarrado al giro (la otra mitad de un cuaternion doble). La tarjeta mezcla dos renglones en
+      // linea recta: con el corrimiento suelto, en una vuelta rapida la cabeza se salia 24 cm de su sitio a medio camino.
+      const [x, y2, z] = [P[i * 3] - o[0], P[i * 3 + 1] - o[1], P[i * 3 + 2] - o[2]];
+      const [a, b, c, e] = [D[i * 4], D[i * 4 + 1], D[i * 4 + 2], D[i * 4 + 3]];
+      out[w + 4] = mitad(x * e + y2 * c - z * b);
+      out[w + 5] = mitad(y2 * e + z * a - x * c);
+      out[w + 6] = mitad(z * e + x * b - y2 * a);
+      out[w + 7] = mitad(-(x * a + y2 * b + z * c));
     }
     for (let k = 0; k < PISADA.length; k++) for (let e = 0; e < 3; e++) pisa[(r * PISADA.length + k) * 3 + e] = P[PISADA[k] * 3 + e];
+    if (r === toque) {
+      gira(D, MANO * 4, j.vaso[0] - H[MANO].x, j.vaso[1] - H[MANO].y, j.vaso[2] - H[MANO].z, o);
+      choca.set(P[MANO * 3] + o[0], P[MANO * 3 + 1] + o[1], P[MANO * 3 + 2] + o[2]);
+    }
   }
-  return { pisa, frente };
+  return { pisa, frente, choca };
 }
 
 const parecidos = (a: number, b: number): boolean => [16, 8, 0].reduce((d, k) => d + Math.abs(((a >> k) & 255) - ((b >> k) & 255)), 0) < 120;
@@ -366,6 +444,14 @@ export class Gentio {
   /** Lo que todos estan viendo, o null. */
   private foco = new THREE.Vector3();
   private hayFoco = false;
+  private combos: Combo[] = [];
+  private tope: number;
+  /** Botellas que van a sonar: cuanto falta y donde. */
+  private suenan: { t: number; que: Bulla; p: THREE.Vector3 }[] = [];
+  /** Los grupos que vinieron esta vez. */
+  readonly vinieron = new Set<string>();
+  /** El que oye la calle: brindis, risas, un salud. */
+  alSonar: ((que: Bulla, p: THREE.Vector3) => void) | null = null;
   /** Vuelta y corrimiento de las dos poses de quien se este mirando. */
   private giros: Giro[] = [0, 1].map(() => ({ c: 1, s: 0, x: 0, y: 0, z: 0 }));
   private tm = new THREE.Vector3();
@@ -378,7 +464,9 @@ export class Gentio {
     const ex = g?.parser?.json?.extras as { mov: number; ancho: number; clips: Record<string, Omit<Clip, 'nombre'>> } | undefined;
     if (!g || !ex) return null;
     const mov = (await g.parser.getDependency('accessor', ex.mov)) as THREE.BufferAttribute;
-    return new Gentio(g.scene, mov.array as Int16Array, ex, sitios.slice(0, tope), probes, L, sombra);
+    // Donde la gente viene por grupos se preparan todos, y cada juego escoge quienes vinieron.
+    const porGrupos = sitios.some((q) => q.grupo);
+    return new Gentio(g.scene, mov.array as Int16Array, ex, porGrupos ? sitios : sitios.slice(0, tope), tope, probes, L, sombra);
   }
 
   private constructor(
@@ -386,11 +474,13 @@ export class Gentio {
     mov: Int16Array,
     ex: { ancho: number; clips: Record<string, Omit<Clip, 'nombre'>> },
     sitios: SitioJson[],
+    tope: number,
     probes: ProbeGrid,
     L: StageLight,
     sombra: boolean,
   ) {
     this.group.name = 'gentio';
+    this.tope = tope;
     for (const [nombre, c] of Object.entries(ex.clips)) this.clips.set(nombre, { nombre, ...c });
     const filas = mov.length / ex.ancho;
     const mallas: THREE.Mesh[] = [];
@@ -445,6 +535,52 @@ export class Gentio {
     });
     this.contacto = new Contacto(n * 3);
     this.group.add(this.contacto.mesh);
+    this.llegan((Math.random() * 1e9) | 0);
+  }
+
+  /**
+   * Quienes vinieron hoy. Hay noches prendidas y noches tranquilas, y no siempre vienen los mismos,
+   * pero siempre hay alguien a la vista: los grupos que empiezan por `b` se ven bateando y los
+   * que empiezan por `l`, lanzando. Con la misma semilla vienen los mismos en los dos telefonos.
+   */
+  llegan(semilla: number): void {
+    let s = (semilla ^ 0x5bd1e995) >>> 0;
+    const r = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 4; i++) r();
+    const vienen = this.vinieron;
+    vienen.clear();
+    const cuantos = (g: string): number => this.gente.reduce((n, p) => n + (p.grupo === g ? 1 : 0), 0);
+    let van = this.gente.filter((p) => !p.grupo).length;
+    const nombres = [...new Set(this.gente.map((p) => p.grupo).filter(Boolean))];
+    const baraja = (l: string[]): string[] => l.map((g) => [r(), g] as const).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+    const [batea, lanza] = ['b', 'l'].map((v) => baraja(nombres.filter((g) => g[0] === v)));
+    const prendida = r();
+    const orden = batea.flatMap((g, i) => [g, ...lanza.slice(i, i + 1)]).concat(lanza.slice(batea.length));
+    const quiero = Math.min(orden.length, 4 + Math.round(prendida * (orden.length - 4) * 0.62));
+    for (const g of orden) {
+      if (vienen.size >= quiero) break;
+      const n = cuantos(g);
+      if (van + n > this.tope) continue;
+      vienen.add(g);
+      van += n;
+    }
+    for (const p of this.gente) p.esta = !p.grupo || vienen.has(p.grupo);
+    for (const c of this.combos) {
+      c.esta = c.de[0].esta;
+      c.falta = 1 + Math.random() * 6;
+      c.cantan = false;
+    }
+    this.suenan.length = 0;
+    this.moldes.forEach((mo, i) => {
+      const a = mo.geo.getAttribute('quien') as THREE.InstancedBufferAttribute | undefined;
+      if (!a) return;
+      let k = 0;
+      this.gente.forEach((p, q) => {
+        if (p.molde === i && p.esta) a.array[k++] = q;
+      });
+      a.needsUpdate = true;
+      (mo.geo as THREE.InstancedBufferGeometry).instanceCount = k;
+    });
     this.update(0, null);
   }
 
@@ -483,6 +619,7 @@ export class Gentio {
       const p = new THREE.Vector3(q.p[0], q.p[1], q.p[2]);
       let rumbo = Math.atan2(q.mira[0] - q.p[0], q.mira[1] - q.p[2]);
       const c = pareja.get(i);
+      const toma = c ? 0 : q.trago ? TRAGOS[q.trago] : q.que === 'brinda' ? TRAGOS.vaso : 0;
       let base: string[];
       let molde: number;
       let desfase = 0;
@@ -500,7 +637,7 @@ export class Gentio {
         desfase = k * 3;
         if (c.guia) parejas++;
       } else {
-        const lista = BASES[q.que] ?? BASES.mira;
+        const lista = (toma ? CON_TRAGO : BASES)[q.que] ?? BASES.mira;
         const k = (cuenta[q.que] = (cuenta[q.que] ?? -1) + 1);
         const e = (q.que === 'baila' ? solos++ : k) % lista.length;
         base = [...lista.slice(e), ...lista.slice(0, e)];
@@ -517,24 +654,154 @@ export class Gentio {
         base = q.que === 'baila' || q.que === 'charla' ? base.slice(0, 1) : [base[0], ...base];
       }
       const sienta = q.que === 'sienta';
-      const alegre = {
-        mucho: ['feliz_a', 'feliz_b', 'feliz_b', 'salta_a'].filter(cabe),
-        poco: ['feliz_a', sienta ? 'aplaude_s' : 'aplaude_a', sienta ? 'aplaude_s' : 'aplaude_a'].filter(cabe),
-        rie: [sienta ? 'aplaude_s' : 'risa_a'].filter(cabe)[0] ?? null,
-        toma: cabe('toma_a'),
-      };
+      const trago = (toma || (base[0] === 'suelto_b' ? TRAGOS.vaso : 0)) as Persona['trago'];
+      // La lata se toma por el borde, como el vaso. La botella se empina mas.
+      const bebe = [trago === TRAGOS.botella ? (sienta ? 'toma_s' : 'toma_b') : trago && !sienta ? 'toma_a' : ''].filter((n) => n && cabe(n))[0] ?? null;
+      // Con la cerveza en la mano no se aplaude ni se brinca: se alza.
+      const alegre = trago
+        ? {
+            mucho: (sienta ? ['salud_s'] : ['salud_a', 'salud_b']).filter(cabe),
+            poco: [sienta ? 'salud_s' : 'salud_a', ...(bebe ? [bebe] : [])].filter(cabe),
+            rie: [sienta ? 'salud_s' : 'risa_v'].filter(cabe)[0] ?? null,
+          }
+        : {
+            mucho: ['feliz_a', 'feliz_b', 'feliz_b', 'salta_a'].filter(cabe),
+            poco: ['feliz_a', sienta ? 'aplaude_s' : 'aplaude_a', sienta ? 'aplaude_s' : 'aplaude_a'].filter(cabe),
+            rie: [sienta ? 'aplaude_s' : 'risa_a'].filter(cabe)[0] ?? null,
+          };
       const c0 = this.clips.get(base[0])!;
       const tam = 0.955 + r() * 0.09;
       const baja = q.que === 'sienta' ? (q.pies !== undefined ? q.p[1] - q.pies : PISO_ASIENTO) : 0;
       this.gente.push({
         p, rumbo, tam: c ? 1 : tam, molde, que: q.que, base,
         a: { c: c0, t: r() * c0.dura, off: [0, 0, 0] }, b: null, k: 0, cruce: 0.5,
-        falta: 2 + r() * 14, desfase: desfase - 0.02 - (c ? 0 : r() * 0.05), vaso: q.que === 'brinda' || base[0] === 'suelto_b', luego: null,
+        falta: 2 + r() * 14, desfase: desfase - 0.02 - (c ? 0 : r() * 0.05), trago, bebe, susto: null, esta: true, grupo: q.grupo ?? '', cabe, luego: null,
         pareja: null, guia: !!c?.guia, lado: 0,
         giro: 0, cabeceo: 0, calma: 2.2 + r() * 3, baja, paso: q.paso ?? PASO_AL_FRENTE, yFuera: p.y - baja, alegre,
       });
     });
     for (const [a, b] of pareja) this.gente[a].pareja = this.gente[b.con];
+    const charlan = new Map<string, Persona[]>();
+    for (const p of this.gente) if (p.grupo && !p.pareja && p.que === 'charla') charlan.set(p.grupo, [...(charlan.get(p.grupo) ?? []), p]);
+    for (const de of charlan.values()) {
+      if (de.length < 2) continue;
+      this.combos.push({ de, habla: de[0], falta: 3, esta: true, saben: null, cantan: false });
+      de.forEach((p, i) => this.palabra(p, i === 0));
+      for (const p of de) p.a = { ...p.a, c: this.clips.get(p.base[0])! };
+    }
+  }
+
+  /** Le toca hablar o le toca oir. */
+  private palabra(p: Persona, habla: boolean): void {
+    // Cada cuento se echa distinto.
+    const cuento = !p.trago ? ['habla_a'] : Math.random() < 0.5 ? ['habla_v', 'habla_w'] : ['habla_w', 'habla_v'];
+    const oye = [p.trago ? 'oye_v' : 'oye_a'];
+    const n = (habla ? [...cuento, ...oye] : [...oye, ...cuento]).find((q) => p.cabe(q));
+    if (n) p.base = [n];
+  }
+
+  /** Donde quedaria la botella de alguien si brinda ahi mismo, volteado `g` sobre su cadera. */
+  private botella(p: Persona, g: number): THREE.Vector3 {
+    const mo = this.moldes[p.molde];
+    const c = mo.choca;
+    const cl = this.clips.get('brinda_c')!;
+    const f = cl.fila + (CHOQUE / cl.dura) * (cl.n - 1);
+    const hx = this.lee(mo, f, 4, 0);
+    const hz = this.lee(mo, f, 4, 2);
+    const cg = Math.cos(g);
+    const sg = Math.sin(g);
+    const x = hx + (c.x - hx) * cg + (c.z - hz) * sg;
+    const z = hz + (c.z - hz) * cg - (c.x - hx) * sg;
+    const cs = Math.cos(p.rumbo);
+    const sn = Math.sin(p.rumbo);
+    return new THREE.Vector3(p.p.x + (x * cs + z * sn) * p.tam, p.p.y + c.y * p.tam, p.p.z + (z * cs - x * sn) * p.tam);
+  }
+
+  /** Dos chocan las botellas: cada uno pone la mitad de lo que falta para que se toquen. Dice si se dio. */
+  private brindan(a: Persona, b: Persona): boolean {
+    if (!a.trago || !b.trago || !a.cabe('brinda_c') || !b.cabe('brinda_c')) return false;
+    const al = Math.atan2(b.p.x - a.p.x, b.p.z - a.p.z);
+    const ga = corto(al - a.rumbo);
+    const gb = corto(al + Math.PI - b.rumbo);
+    if (Math.max(Math.abs(ga), Math.abs(gb)) > VOLTEA) return false;
+    const A = this.botella(a, ga);
+    const B = this.botella(b, gb);
+    // Quedan pegadas de lado a lado en la linea que va de uno al otro.
+    const u = [Math.sin(al), Math.cos(al)];
+    const mx = (B.x - A.x - u[0] * PEGADAS) / 2;
+    const mz = (B.z - A.z - u[1] * PEGADAS) / 2;
+    if (Math.hypot(mx, mz) > ALCANZA || Math.abs(A.y - B.y) > 0.14) return false;
+    for (const [p, g, s] of [[a, ga, 1], [b, gb, -1]] as const) {
+      this.pide(p, 'brinda_c', 0.42);
+      if (!p.b) return false;
+      const cs = Math.cos(p.rumbo);
+      const sn = Math.sin(p.rumbo);
+      p.b.gira = g;
+      p.b.off = [((mx * cs - mz * sn) * s) / p.tam, 0, ((mx * sn + mz * cs) * s) / p.tam];
+    }
+    this.suenan.push({ t: CHOQUE, que: 'brindis', p: A.lerp(B, 0.5) });
+    return true;
+  }
+
+  /** Si alguno de los que vinieron esta a esos metros. */
+  cerca(p: { x: number; z: number }, r: number): boolean {
+    return this.gente.some((q) => q.esta && Math.hypot(q.p.x - p.x, q.p.z - p.z) < r);
+  }
+
+  /** Alguien que este tomando, para oirle la lata o la botella. */
+  conTrago(): { que: 'vaso' | 'botella' | 'lata'; p: THREE.Vector3 } | null {
+    const q = this.gente.filter((p) => p.esta && p.trago);
+    if (!q.length) return null;
+    const p = toca(q, Math.random);
+    return { que: p.trago === TRAGOS.botella ? 'botella' : p.trago === TRAGOS.lata ? 'lata' : 'vaso', p: p.p.clone().setY(p.p.y + 1.1) };
+  }
+
+  /** Lo que sigue en un grupo: se rien del cuento, brindan, o habla otro. */
+  private sigueElCuento(g: Combo): void {
+    if (g.de.some((p) => p.b || p.luego || !p.base.includes(p.a.c.nombre))) {
+      g.falta = 0.4;
+      // Paso algo en la calle y se les olvido el brindis.
+      g.cantan = false;
+      return;
+    }
+    if (g.cantan) {
+      g.cantan = false;
+      this.brindan(g.saben![0], g.saben![1]);
+      g.falta = 9 + Math.random() * 8;
+      return;
+    }
+    const r = Math.random();
+    const oyen = g.de.filter((p) => p !== g.habla);
+    if (r < 0.3) {
+      // Al que echo el cuento le toca de ultimo.
+      const rien = oyen.filter((p) => p.alegre.rie);
+      rien.forEach((p) => (p.luego = { que: p.alegre.rie!, t: Math.random() * 0.4 }));
+      if (rien.length) this.suenan.push({ t: 0.35, que: 'risa', p: rien[0].p.clone().setY(rien[0].p.y + 1.5) });
+      g.falta = 5 + Math.random() * 4;
+      return;
+    }
+    if (r < 0.6 && g.saben && Math.random() < 0.35) {
+      // El largo: arriba, abajo, al centro cuando chocan, y pa' dentro cuando toman.
+      const p = g.saben[0].p.clone().lerp(g.saben[1].p, 0.5);
+      this.suenan.push({ t: 0, que: 'dentro', p: p.setY(p.y + 1.5) });
+      g.cantan = true;
+      g.falta = AL_CENTRO - CHOQUE;
+      return;
+    }
+    const otro = toca(oyen, Math.random);
+    if (r < 0.6 && this.brindan(g.habla, otro)) {
+      g.saben = [g.habla, otro];
+      this.suenan.push({ t: CHOQUE - 0.3, que: 'salud', p: g.habla.p.clone().setY(g.habla.p.y + 1.5) });
+      g.falta = 8 + Math.random() * 8;
+    } else {
+      for (const [p, habla] of [[g.habla, false], [otro, true]] as const) {
+        const antes = p.base[0];
+        this.palabra(p, habla);
+        if (p.base[0] !== antes) this.pide(p, p.base[0], 0.9);
+      }
+      g.habla = otro;
+      g.falta = 6 + Math.random() * 9;
+    }
   }
 
   /** La ropa, la piel, el pelo y la luz que le llega a cada quien. */
@@ -543,6 +810,8 @@ export class Gentio {
     const F = new Float32Array(n * FIJAS * 4);
     let s = 90210 + n;
     const r = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    let s2 = 4711;
+    const r2 = (): number => ((s2 = (s2 * 1664525 + 1013904223) >>> 0) / 4294967296);
     const c = new THREE.Color();
     // Los moldes vienen en gris 0.62: el color va sobre eso.
     const gris = c.setRGB(0.62, 0.62, 0.62, THREE.SRGBColorSpace).r;
@@ -571,7 +840,12 @@ export class Gentio {
       pon(i, Z_PANTALON, toca(jean ? JEANS : PANTALONES, r), 1, 0.05);
       pon(i, Z_ZAPATO, toca(ZAPATOS, r), 1);
       F.set([1, 1, 1, 1], (Z_OJOS * n + i) * 4);
-      pon(i, Z_VASO, toca(VASOS, r), p.vaso ? 1 : 0);
+      pon(i, Z_VASO, toca(VASOS, r), p.trago === TRAGOS.vaso ? 1 : 0);
+      const [vidrio, papel] = toca(CERVEZAS, r2);
+      pon(i, Z_VIDRIO, vidrio, p.trago === TRAGOS.botella ? 1 : 0);
+      pon(i, Z_PAPEL, papel, p.trago === TRAGOS.botella ? 1 : 0);
+      pon(i, Z_LATA, toca(LATAS, r2), p.trago === TRAGOS.lata ? 1 : 0);
+      pon(i, Z_ALUMINIO, 0xc9ccd0, p.trago === TRAGOS.lata ? 1 : 0);
       // Una franja en el pecho para que no todas las franelas sean lisas.
       const franja = !mujer && r() < 0.4 ? 1 + Math.floor(r() * 2) : 0;
       c.setHex(toca([0xe9e6df, 0x17171b, 0xd9b23a, 0x8a2c26, 0x7fb2d6], r));
@@ -618,6 +892,7 @@ export class Gentio {
       const p0: Node = positionGeometry.toVar();
       const n0: Node = normalGeometry.toVar();
 
+      const por = (a: Node, b: Node): Node => vec4((cross(a.xyz as any, b.xyz as any) as Node).add(b.xyz.mul(a.w)).add(a.xyz.mul(b.w)), a.w.mul(b.w).sub(dot(a.xyz as any, b.xyz as any)));
       const rota = (q: Node, v: Node): Node => v.add(cross(q.xyz as any, (cross(q.xyz as any, v as any) as Node).add(v.mul(q.w)) as any).mul(2));
       // La cabeza se voltea antes de que el cuerpo la lleve, alrededor de su articulacion.
       const cg: Node = cos(cab.x.mul(0.5)).toVar();
@@ -626,7 +901,7 @@ export class Gentio {
       const sc: Node = sin(cab.y.mul(0.5)).toVar();
       const qCab: Node = vec4(cg.mul(sc), sg.mul(cc), sg.mul(sc).negate(), cg.mul(cc)).toVar();
       const eje: Node = vec3(0, cab.z, cab.w).toVar();
-      const tCab: Node = eje.sub(rota(qCab, eje)).toVar();
+      const dCab: Node = por(vec4(eje.sub(rota(qCab, eje)), 0), qCab).toVar();
 
       // Se mezclan los movimientos de los huesos y no los puntos que cada uno propone:
       // mezclando puntos, un codo muy doblado se aplasta como una manguera.
@@ -639,15 +914,14 @@ export class Gentio {
           const h: Node = J[e];
           const w: Node = W[e];
           const x: Node = columna.add(float(h).mul(2)).add(0.5).toVar();
-          const q0: Node = normalize((texture(huesos, vec2(x.div(ancho), y)) as Node).level(0) as any).toVar() as any;
-          const t0: Node = (texture(huesos, vec2(x.add(1).div(ancho), y)) as Node).level(0).xyz;
+          const q0: Node = (texture(huesos, vec2(x.div(ancho), y)) as Node).level(0).toVar();
+          const d0: Node = (texture(huesos, vec2(x.add(1).div(ancho), y)) as Node).level(0).toVar();
           const es: Node = h.equal(CABEZA);
-          const conCab: Node = vec4(cross(q0.xyz as any, qCab.xyz as any).add(qCab.xyz.mul(q0.w)).add(q0.xyz.mul(qCab.w)), q0.w.mul(qCab.w).sub(dot(q0.xyz as any, qCab.xyz as any)));
-          const q: Node = select(es, conCab, q0).toVar();
-          const t: Node = select(es, rota(q0, tCab), vec3(0)).add(t0).toVar();
+          const q: Node = select(es, por(q0, qCab), q0).toVar();
+          const d: Node = select(es, por(q0, dCab).add(por(d0, qCab)), d0).toVar();
           const k: Node = guia ? select((dot(guia as any, q as any) as Node).lessThan(0), w.negate(), w).toVar() : w;
           giro.addAssign(q.mul(k));
-          corre.addAssign(vec4((cross(t as any, q.xyz as any) as Node).add(t.mul(q.w)), (dot(t as any, q.xyz as any) as Node).negate()).mul(k));
+          corre.addAssign(d.mul(k));
           guia ??= q;
         }
         const u: Node = float(1).div(giro.length()).toVar();
@@ -672,7 +946,10 @@ export class Gentio {
       const pintado: Node = float(zona.w).div(255);
       const pelo: Node = de(select(de(int(Z_PELO_A)).w.greaterThan(0.5), int(Z_PELO_A), int(Z_PELO_B)));
       const esPiel: Node = z.equal(Z_PIEL);
-      vC.assign(select(esPiel, mix(color.xyz, pelo.xyz, pintado.mul(0.92)), color.xyz));
+      // El vidrio y el aluminio agarran la luz en el canto.
+      const canto: Node = float(1).sub((dot(nor as any, normalize((cameraPosition as Node).sub(pos) as any) as any) as Node).clamp(0, 1)).pow(2.5);
+      const pulido: Node = select(z.equal(Z_VIDRIO), float(0.62), select(z.equal(Z_ALUMINIO), float(0.35), float(0)));
+      vC.assign(select(esPiel, mix(color.xyz, pelo.xyz, pintado.mul(0.92)), color.xyz.add(canto.mul(pulido))));
       const fr: Node = de(int(F_FRANJA));
       vF.assign(vec4(fr.xyz, select(z.equal(Z_CAMISA), fr.w.mul(float(zona.z).div(255)), float(0))));
 
@@ -735,9 +1012,10 @@ export class Gentio {
   /** Cada quien lo celebra cuando le cae la locha. */
   private celebra(fuerza: number): void {
     for (const p of this.gente) {
+      if (!p.esta) continue;
       // El que ya esta brincando termina ese brinco y despues sigue la fiesta.
       const va = p.b ?? p.a;
-      const falta = /^(feliz|salta)/.test(va.c.nombre) ? Math.max(0, va.c.dura - 0.5 - va.t) : 0;
+      const falta = /^(feliz|salta|salud|brinda)/.test(va.c.nombre) ? Math.max(0, va.c.dura - 0.5 - va.t) : 0;
       // La pareja se suelta junta, y solo por algo grande. Le toca a uno de los dos decidirlo.
       if (p.pareja) {
         const caben = p.alegre.mucho.filter((n) => n !== 'salta_a' && p.pareja!.alegre.mucho.includes(n));
@@ -754,18 +1032,71 @@ export class Gentio {
       const lista = fuerza > 0.55 && p.alegre.mucho.length ? p.alegre.mucho : p.alegre.poco;
       if (!lista.length) continue;
       const que = toca(lista, Math.random);
-      p.luego = { que: p.vaso && p.alegre.toma && que.startsWith('aplaude') ? 'toma_a' : que, t: falta || Math.random() * (0.75 - fuerza * 0.35) };
+      p.luego = { que, t: falta || Math.random() * (0.75 - fuerza * 0.35) };
     }
+    // Y despues de alzarlas, a chocarlas.
+    if (fuerza > 0.55) for (const g of this.combos) if (g.esta) g.falta = Math.min(g.falta, 1.2);
   }
 
   private seRien(): void {
-    for (const p of this.gente) if (p.alegre.rie && !p.base[0].startsWith('baila') && Math.random() < 0.3) p.luego = { que: p.alegre.rie, t: Math.random() * 0.7 };
+    for (const p of this.gente) if (p.esta && p.alegre.rie && !p.base[0].startsWith('baila') && Math.random() < 0.3) p.luego = { que: p.alegre.rie, t: Math.random() * 0.7 };
   }
 
   /** Que se quede viendo la gente: la chapa, el que batea, o nada en particular. */
   mira(p: THREE.Vector3 | null): void {
     this.hayFoco = !!p;
     if (p) this.foco.copy(p);
+  }
+
+  /** Lo que ocupa cada uno de los que vinieron, para que un jugador que corre no les pase por dentro. */
+  cajas(): Box[] {
+    return this.gente.filter((p) => p.esta && !p.pareja).map((p) => makeBox([p.p.x, p.p.y + 0.8, p.p.z], [0.44, 1.7, 0.32], p.rumbo, 'prop', 'gente'));
+  }
+
+  /**
+   * Por donde va a pasar la chapa que acaban de batear. Al que la tiene encima se agacha si le viene alta
+   * y da un paso al lado si le viene baja, justo a tiempo. La que rueda le pasa entre los pies.
+   */
+  viene(camino: readonly { t: number; p: { x: number; y: number; z: number } }[]): void {
+    for (const p of this.gente) {
+      p.susto = null;
+      if (!p.esta || p.pareja || p.baja) continue;
+      for (let i = 1; i < camino.length; i++) {
+        const a = camino[i - 1];
+        const b = camino[i];
+        const dx = b.p.x - a.p.x;
+        const dz = b.p.z - a.p.z;
+        const l2 = dx * dx + dz * dz;
+        if (l2 < 1e-5) continue;
+        const u = Math.max(0, Math.min(1, ((p.p.x - a.p.x) * dx + (p.p.z - a.p.z) * dz) / l2));
+        const y = a.p.y + (b.p.y - a.p.y) * u - p.p.y;
+        const lx = p.p.x - a.p.x - dx * u;
+        const lz = p.p.z - a.p.z - dz * u;
+        if (y < 0.14 || y > 1.82 || lx * lx + lz * lz > 0.1) continue;
+        const t = a.t + (b.t - a.t) * u;
+        const s = p.trago ? '_v' : '_a';
+        // Hacia el lado que menos camina, y con el paso que menos lo voltea.
+        const l = Math.sqrt(l2);
+        const de = (lx * dz - lz * dx) / l;
+        const va = Math.atan2(dz * (de < 0 ? -1 : 1), -dx * (de < 0 ? -1 : 1)) - p.rumbo;
+        const pasos = (['quitad', 'quitai'] as const)
+          .map((n) => ({ que: n + s, gira: corto(va - (n === 'quitad' ? -AL_LADO : AL_LADO)) }))
+          .filter((q) => p.cabe(q.que))
+          .sort((x, z) => Math.abs(x.gira) - Math.abs(z.gira));
+        const agacha = p.cabe('agacha' + s) ? { que: 'agacha' + s, gira: 0 } : null;
+        const como = y > 0.75 ? (agacha ?? pasos[0]) : (pasos[0] ?? agacha);
+        // Agacharse toma medio segundo largo. Un paso a destiempo mete la pierna donde iba a pasar: o hay tiempo, o brinca de ultimo.
+        const reflejo = 0.17 + Math.random() * 0.06;
+        const antes = y > 0.75 ? 0.58 : t - 0.66 > reflejo ? 0.66 : 0.14;
+        if (como) p.susto = { que: como.que, gira: Math.max(-1.1, Math.min(1.1, como.gira)), t: Math.max(reflejo, t - antes) };
+        break;
+      }
+    }
+  }
+
+  /** Ya la agarraron: el que se iba a quitar se queda tranquilo. */
+  yaLaTienen(): void {
+    for (const p of this.gente) p.susto = null;
   }
 
   private llevaElGolpe(dt: number, golpe: number | null): void {
@@ -788,8 +1119,16 @@ export class Gentio {
     const V = this.V;
     const C = this.contacto;
     C?.empieza();
+    for (const g of this.combos) if (g.esta && (g.falta -= dt) <= 0) this.sigueElCuento(g);
+    for (let i = this.suenan.length - 1; i >= 0; i--) {
+      const q = this.suenan[i];
+      if ((q.t -= dt) > 0) continue;
+      this.suenan.splice(i, 1);
+      this.alSonar?.(q.que, q.p);
+    }
     for (let i = 0; i < n; i++) {
       const p = this.gente[i];
+      if (!p.esta) continue;
       p.a.t += dt;
       if (p.b) {
         p.b.t += dt;
@@ -799,6 +1138,13 @@ export class Gentio {
           p.b = null;
           p.k = 0;
         }
+      }
+      if (p.susto && (p.susto.t -= dt) <= 0) {
+        // Primero el pellejo: suelta lo que estaba haciendo.
+        if (p.b && p.k > 0.5) [p.a, p.b] = [p.b, null];
+        this.pide(p, p.susto.que, 0.16);
+        if (p.b) p.b.gira = p.susto.gira;
+        p.susto = p.luego = null;
       }
       if (p.luego && (p.luego.t -= dt) <= 0) {
         // Si iba a medio camino de otra cosa, primero llega: se apura, pero no brinca.
@@ -813,10 +1159,12 @@ export class Gentio {
         const base = p.base.includes(c.nombre);
         // Lo que se hace una vez se acaba, y aplaudir cansa. Los dos de una pareja vuelven a bailar en el mismo instante.
         const listo = p.pareja ? p.a.t > 2.85 || (p.a.t > 2 && this.antes(p, p.pareja) === p.lado < 0) : p.a.t > (c.vuelta ? 3.2 : c.dura - 0.45);
-        if (!base && listo) this.pide(p, p.base[0], p.que === 'sienta' && !c.sienta ? 0.75 : p.pareja ? 0.6 : 0.45);
+        // Lo que se brinda se toma.
+        if (c.nombre === 'brinda_c' && listo && p.bebe) this.pide(p, p.bebe, 0.5);
+        else if (!base && listo) this.pide(p, p.base[0], p.que === 'sienta' && !c.sienta ? 0.75 : p.pareja ? 0.6 : 0.45);
         else if (base && (p.falta -= dt) <= 0) {
           p.falta = 7 + Math.random() * 16;
-          if (p.vaso && p.alegre.toma && !c.golpes) this.pide(p, 'toma_a', 0.45);
+          if (p.bebe && !c.golpes && !c.nombre.startsWith('habla')) this.pide(p, p.bebe, 0.45);
           else if (p.base.length > 1) this.pide(p, toca(p.base, Math.random), 0.9);
         }
       }
@@ -828,7 +1176,8 @@ export class Gentio {
         const dx = this.foco.x - p.p.x;
         const dz = this.foco.z - p.p.z;
         const mo = this.moldes[p.molde];
-        const d = corto(Math.atan2(dx, dz) - p.rumbo - this.frente(mo, this.fila(p.b && p.k > 0.5 ? p.b : p.a, p)));
+        const ahora = p.b && p.k > 0.5 ? p.b : p.a;
+        const d = corto(Math.atan2(dx, dz) - p.rumbo - this.frente(mo, this.fila(ahora, p)) - (ahora.gira ?? 0));
         if (Math.abs(d) < 2.1) {
           gy = Math.max(-1.05, Math.min(1.05, d)) * quiere;
           gx = Math.max(-0.55, Math.min(0.3, -Math.atan2(this.foco.y - (p.p.y + (p.baja ? 0.75 : 1.55)), Math.hypot(dx, dz)))) * quiere;
@@ -893,11 +1242,11 @@ export class Gentio {
    * de su cadera mientras cambia. Mezclar los dos cuerpos cruzados la dejaria hecha una lamina.
    */
   private voltea(p: Persona, mo: Molde, fa: number, fb: number, x: number): void {
-    const d = p.b ? corto(this.frente(mo, fb) - this.frente(mo, fa)) : 0;
     const pasos = [p.a, p.b ?? p.a];
+    const d = p.b ? corto(this.frente(mo, fb) + (p.b.gira ?? 0) - this.frente(mo, fa) - (p.a.gira ?? 0)) : 0;
     for (let i = 0; i < 2; i++) {
       const g = this.giros[i];
-      const w = i ? -d * (1 - x) : d * x;
+      const w = (i ? -d * (1 - x) : d * x) + (pasos[i].gira ?? 0);
       const f = i ? fb : fa;
       g.c = Math.cos(w);
       g.s = Math.sin(w);

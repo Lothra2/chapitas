@@ -12,7 +12,7 @@ from cfg import *
 import os, sys, json, math
 import numpy as np
 import stage_export as SE
-import poda, gentio, flota
+import poda, gentio, flota, cosas
 
 EXPOSURE_HINT = 1.88            # toneMappingExposure for AgX, chosen in the real engine
 PISO_ABIERTO = 0.10             # radiance of a surface that reflects its surroundings completely (see lighting.ts, SpecEnvNode)
@@ -57,6 +57,16 @@ def sondas(P, meta):
     return out, dict(repaired=len(malas), held_back=n)
 
 
+def cornetas():
+    """Every open boot, the ones behind the plate too: the game plays the music of a car from here."""
+    import build as BU
+    out = []
+    for cd in COCHES:
+        if cd.get("abierta"):
+            y, h = BU.BOCA[cd["modelo"]]; q = BU.coloca(cd) @ np.array([0.0, y, h, 1.0]); out.append([q[0], q[2], -q[1]])
+    return out
+
+
 def main():
     dry = "--dry" in sys.argv; out_dir = OUT_STAGE if not dry else os.path.join(WORK, "export_dry"); os.makedirs(out_dir, exist_ok=True)
     B = SE.load_build(); mb, meta, lmuv = B["mb"], B["meta"], B.get("lmuv"); todo = sum(len(t) for g in mb.groups.values() for t in g.T)
@@ -80,6 +90,7 @@ def main():
         "Materials luz_r_* and halo_r_* breathe with the music, luz_eq* is a level meter drawn from uv 0..1, halo_* are additive cards (src/gfx/noche.ts).",
         "landmarks.maleta_n: open boots, prize 'doble'. Their colliders leave the hole of the boot open, so the cap stays in it.",
         "The sidewalks have no collider: they are far behind the line where a cap is lost (terreno.perdida).",
+        "cornetas: the open boots, where the music of each car comes from.  cavas: the coolers, where somebody digs in the ice.  cervezas: the bottles, cans and cups lying around, [x, y, z, what, turn, on its side, group], written afterwards by tools/gente/cervezas.py.",
         "gentio: where the people of the party stand. p is the point between the feet (for sienta the middle of the seat), mira what they look at, neon the colour of the boot that lights them.",
     ]
     J = dict(
@@ -91,7 +102,7 @@ def main():
         exposure_hint=EXPOSURE_HINT, lightmaps=lm, colliders=meta.colliders, roofs=meta.roofs, landmarks=meta.landmarks, probes=P, probes_info=dict(R.get("probes_info", {}), **arreglo),
         lights=[], lights_baked=[dict(name=l["name"], type=l.get("type", "point"), p=l["p"], color=l["color"], intensity=l["intensity"]) for l in meta.lights if l.get("baked")],
         bounds=meta.bounds, backdrop=bd, aire=AIRE, cameras=dict(batter=CAMS["bateador"], **CAMS), piso_abierto=PISO_ABIERTO, relleno=RELLENO,
-        vida=dict(guacamayas=False, papagayos=False, zamuros=False), farol=meta.farol, terreno=meta.terreno, menudo=meta.menudo, noche=meta.noche, gentio=G, notes=notes, stats=st)
+        vida=dict(guacamayas=False, papagayos=False, zamuros=False), farol=meta.farol, terreno=meta.terreno, menudo=meta.menudo, noche=meta.noche, gentio=G, cornetas=cornetas(), cavas=[[x, .4, -d] for (x, d, _, _), _ in cosas.CAVAS], notes=notes, stats=st)
     tmp = os.path.join(out_dir, "stage.json.tmp")
     with open(tmp, "w") as f:
         json.dump(tidy(J), f, separators=(",", ":"), ensure_ascii=False)

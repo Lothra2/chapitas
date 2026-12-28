@@ -1604,7 +1604,9 @@ Caracas "changa tuki") are stylistic conventions; the patterns, hooks and arrang
 
 The sound effects and the ambience loops were also made here. Some are synthesized in the same way; the others
 are mixed by `tools/audio/sfx_reales.py` from short recordings that their authors gave to the public domain
-(CC0 1.0, listed in the next chapter) and layers of that synthesis.
+(CC0 1.0, listed in the next chapter) and layers of that synthesis. The laughs, the ice, the cans and the toasts
+of the Parroquia come from `tools/audio/parranda.py`, made in the same way, and the music of its cars (`carro_*.mp3`)
+is a few bars of the songs of this game heard from outside the boot.
 
 """
     dos = f"""## Recorded sounds (CC0 1.0, public domain)

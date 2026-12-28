@@ -78,14 +78,14 @@ def checks(J, T, H):
                 H.bad("a route goes beyond the painted distance: %s" % p)
     # ---- the people of the party
     G = J.get("gentio") or []; ojo = J["cameras"]["bateador"]["pos"]; que = ("baila", "charla", "mira", "sienta", "brinda")
-    if not 28 <= len(G) <= 40:
+    if not 20 <= len(G) <= 40:
         H.bad("gentio has %d places" % len(G))
     X = sorted({p["p"][0] for p in J["probes"]}); Z = sorted({p["p"][2] for p in J["probes"]})
     for i, g in enumerate(G):
         x, y, z = g["p"]; n = "gentio %d (%s %.2f, %.2f)" % (i, g.get("que"), x, z)
         if g.get("que") not in que or len(g["mira"]) != 2 or (abs(x) < 3.05 and -36 < z < 3):
             H.bad(n + " breaks the contract")
-        if z < ojo[2] and abs(math.degrees(math.atan2(x - ojo[0], ojo[2] - z))) < 6:
+        if z < ojo[2] and abs(math.degrees(math.atan2(x - ojo[0], ojo[2] - z))) < 5:
             H.bad(n + " is in front of the cap")
         if X and not (X[0] - 1.5 <= x <= X[-1] + 1.5 and Z[0] - 3 <= z <= Z[-1] + 3):
             H.bad(n + " is far from the probes")

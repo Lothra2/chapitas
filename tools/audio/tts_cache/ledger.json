@@ -1888,5 +1888,85 @@
     "bytes": 67,
     "cost_usd": 0.001005,
     "ok": true
+  },
+  {
+    "key": "c3ccdb5f4210b23ed314",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "bytes": 49,
+    "cost_usd": 0.000735,
+    "ok": true
+  },
+  {
+    "key": "9694237bc7bdc2cec819",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "bytes": 49,
+    "cost_usd": 0.000735,
+    "ok": true
+  },
+  {
+    "key": "441ef57c7cac9c37eaaf",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "bytes": 49,
+    "cost_usd": 0.000735,
+    "ok": true
+  },
+  {
+    "key": "dee35097e5dfe39fad33",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting a toast with friends, laughing] ¡Arriba, abajo, al centro y pa' dentro!",
+    "bytes": 82,
+    "cost_usd": 0.00123,
+    "ok": true
+  },
+  {
+    "key": "8e737cd5665077988f10",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting a toast with friends, laughing] ¡Arriba, abajo, al centro y pa' dentro!",
+    "bytes": 82,
+    "cost_usd": 0.00123,
+    "ok": true
+  },
+  {
+    "key": "037e4930be89abd8badc",
+    "model": "s3-pro",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "take": 1,
+    "text": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "bytes": 54,
+    "cost_usd": 0.00081,
+    "ok": true
+  },
+  {
+    "key": "7d12f4254fe8b7f6a18f",
+    "model": "s3-pro",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "take": 1,
+    "text": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "bytes": 54,
+    "cost_usd": 0.00081,
+    "ok": true
+  },
+  {
+    "key": "b72404d47c1a06092cd0",
+    "model": "s3-pro",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "take": 1,
+    "text": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "bytes": 54,
+    "cost_usd": 0.00081,
+    "ok": true
   }
 ]

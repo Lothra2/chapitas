@@ -24,8 +24,13 @@ ASIENTO = 0.075                                     # y donde uno se sienta
 PADRE = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 16, 0, 18, 19, 20]
 HOJAS = (5, 9, 13, 17, 21)                          # cabeza, manos y puntas de los pies
 AIRE = ('follaje', 'luz_', 'halo', 'brillo', 'resplandor', 'charco', 'mancha')      # hojas, luces y dibujos en el piso no son pared
-REACCIONA = ['feliz_a', 'feliz_b', 'salta_a', 'risa_a', 'aplaude_a']
-BASES = dict(baila=['suelto_a', 'suelto_b', 'suelto_c'], charla=['habla_a', 'oye_a'], mira=['para_b', 'para_c', 'para_a'], sienta=['sienta_a', 'sienta_b', 'sienta_c'], brinda=['vaso_a', 'vaso_b'])   # las de gentio.ts
+REACCIONA = ['feliz_a', 'feliz_b', 'salta_a', 'risa_a', 'aplaude_a', 'agacha_a', 'quitad_a', 'quitai_a']
+BASES = dict(baila=['suelto_a', 'suelto_b', 'suelto_c'], charla=['habla_a', 'oye_a'], mira=['para_b', 'para_c', 'para_a'], sienta=['sienta_a', 'sienta_b', 'sienta_c'], brinda=['vaso_a', 'vaso_b', 'para_v'])   # las de gentio.ts
+# con la cerveza en la mano
+CON_TRAGO = dict(baila=['suelto_b'], charla=['habla_v', 'oye_v', 'habla_w'], mira=['para_v', 'vaso_b', 'vaso_a'], sienta=['sienta_v', 'sienta_a'], brinda=BASES['brinda'])
+ALZA = ['salud_a', 'salud_b', 'risa_v', 'brinda_c', 'agacha_v', 'quitad_v', 'quitai_v']
+ZONAS = {1: (7,), 2: (13, 14), 3: (15, 16)}         # vaso, botella y lata: el molde trae los tres y cada quien lleva uno
+VIRA = {'quitad': (0, .9, -.9), 'quitai': (0, .9, -.9), 'brinda': (0, .6, -.6)}      # lo que el juego los puede voltear para hacerlo
 GIROS = (0, .3, -.3, .6, -.6, .9, -.9, 1.2, -1.2, 1.5, -1.5)
 PASOS = (.42, .48, .54, .60, .66, .72)              # a cuanto de su asiento se puede parar
 
@@ -43,16 +48,19 @@ class Cuerpos:
             j = b64(m['j'], np.uint8).reshape(-1, 4).astype(int); w = b64(m['w'], np.float32).reshape(-1, 4).astype(float)[:, :3]; w = w / w.sum(1, keepdims=True)
             H = np.array(m['H'], float); jefe = j[np.arange(len(p)), w.argmax(1)]
             # puntos repartidos: el mas lejano de los que ya estan
-            el = [int(p[:, 1].argmax())]; d = np.linalg.norm(p - p[el[0]], axis=1); d[z == 7] = 0
+            el = [int(p[:, 1].argmax())]; d = np.linalg.norm(p - p[el[0]], axis=1); d[np.isin(z, (7, 13, 14, 15, 16))] = 0
             while len(el) < 260:
                 k = int(d.argmax()); el.append(k); d = np.minimum(d, np.linalg.norm(p - p[k], axis=1))
-            vaso = np.where(z == 7)[0]; vaso = vaso[:: max(1, len(vaso) // 24)]
+            vaso = {}
+            for q, zz in ZONAS.items():
+                v = np.where(np.isin(z, zz))[0]; vaso[q] = v[:: max(1, len(v) // 24)]
             s.M.append(dict(p=p, j=j, w=w, H=H, piel=np.array(el), vaso=vaso, jefe=jefe))
 
     def pose(s, k, r, vaso):
         """(huesos, piel, de donde sale cada punto de piel) en el marco de la persona."""
-        m = s.M[k]; B = s.H[r, k * 44:(k + 1) * 44]; Q = B[0::2] / np.linalg.norm(B[0::2], axis=1, keepdims=True); T = B[1::2, :3]
-        J = rot(Q, m['H']) + T; el = np.concatenate([m['piel'], m['vaso']]) if vaso else m['piel']
+        m = s.M[k]; B = s.H[r, k * 44:(k + 1) * 44]; Q = B[0::2] / np.linalg.norm(B[0::2], axis=1, keepdims=True); D = B[1::2]
+        T = D[:, :3] * Q[:, 3:] - Q[:, :3] * D[:, 3:] + np.cross(Q[:, :3], D[:, :3])          # la otra mitad del cuaternion doble
+        J = rot(Q, m['H']) + T; el = np.concatenate([m['piel'], m['vaso'][vaso]]) if vaso else m['piel']
         j, w, p = m['j'][el, :3], m['w'][el], m['p'][el]
         P = sum((rot(Q[j[:, e]], p) + T[j[:, e]]) * w[:, e:e + 1] for e in range(3))
         # el punto del hueso mas cercano: entre la articulacion y la que le sigue
@@ -90,13 +98,22 @@ class Mundo:
 
 
 def mide(C, W, arbol, sel, g, clip, tope=None):
-    """Lo peor de un movimiento: (hueso que cruza, hondo, material, alto). `tope` corta apenas algo no cabe."""
+    """Lo peor de un movimiento, en todo lo que el juego lo puede voltear para hacerlo."""
+    return max(mide_uno(C, W, arbol, sel, g, clip, tope, v) for v in VIRA.get(clip['nombre'].split('_')[0], (0,)))
+
+
+def mide_uno(C, W, arbol, sel, g, clip, tope, vira):
+    """(hueso que cruza, hondo, material, alto). `tope` corta apenas algo no cabe."""
     c, s = math.cos(g['rumbo']), math.sin(g['rumbo']); p = np.array(g['p']); off = np.zeros(3); peor = (False, 0.0, '', 0.0)
     if g['que'] == 'sienta' and not clip['sienta']:
         off = np.array([0, -g['baja'] / g['tam'], g['paso']])
     al = lambda A: (lambda B: np.column_stack([B[:, 0] * c + B[:, 2] * s, B[:, 1], B[:, 2] * c - B[:, 0] * s]) + p)((A + off) * g['tam'])
     for r in range(clip['fila'], clip['fila'] + clip['n'], PASO):
-        J, P, O = (al(x) for x in C.pose(g['molde'], r, g['vaso']))
+        J, P, O = C.pose(g['molde'], r, g['trago'])
+        if vira:                                    # alrededor de su cadera, como Gentio.voltea
+            e, cv, sv = J[0] * [1, 0, 1], math.cos(vira), math.sin(vira)
+            J, P, O = (np.column_stack([(A - e)[:, 0] * cv + (A - e)[:, 2] * sv, A[:, 1], (A - e)[:, 2] * cv - (A - e)[:, 0] * sv]) + e for A in (J, P, O))
+        J, P, O = al(J), al(P), al(O)
         for i in range(1, 22):
             a = J[PADRE[i]]; d = J[i] - a; n = float(np.linalg.norm(d))
             hit = arbol.ray_cast(Vector(a), Vector(d / n), n)
@@ -122,10 +139,14 @@ def mide(C, W, arbol, sel, g, clip, tope=None):
 
 
 def movimientos(D, g):
-    CL = {c['nombre']: c for c in D['clips']}; base = g['base'][:1] if g['pareja'] >= 0 else BASES[g['que']]
+    CL = {c['nombre']: c for c in D['clips']}; base = g['base'][:1] if g['pareja'] >= 0 else (CON_TRAGO if g['trago'] else BASES)[g['que']]
+    if g['trago'] and g['pareja'] < 0:
+        if g['que'] == 'sienta':
+            return CL, base, ['salud_s'] + (['toma_s'] if g['trago'] == 2 else [])
+        return CL, base, ['toma_b' if g['trago'] == 2 else 'toma_a'] + ALZA
     re = [] if g['pareja'] >= 0 else ['aplaude_s'] if g['que'] == 'sienta' else []
-    re += [n for n in REACCIONA if n in CL and not (n == 'aplaude_a' and g['que'] == 'sienta') and not (g['pareja'] >= 0 and not n.startswith('feliz'))]
-    return CL, base, (['toma_a'] if g['vaso'] else []) + re
+    re += [n for n in REACCIONA if n in CL and not (g['que'] == 'sienta' and n.startswith(('aplaude', 'agacha', 'quita'))) and not (g['pareja'] >= 0 and not n.startswith('feliz'))]
+    return CL, base, re
 
 
 def prueba(C, W, arbol, sel, g, CL, base, re, corta=None):
@@ -152,7 +173,7 @@ def main():
             continue
         CL, base, re = movimientos(D, g); arbol, sel = W.cerca(g['p']); pasos[i], R = prueba(C, W, arbol, sel, g, CL, base, re)
         si = [n for n, q in R.items() if q[1] == 0]; hace[i] = si; no = {n: q for n, q in R.items() if q[1] > 0}
-        b = [n for n in base if n in si]; f = [n for n in re if n in si and n != 'toma_a']
+        b = [n for n in base if n in si]; f = [n for n in re if n in si and n.startswith(('feliz', 'salta', 'aplaude', 'salud'))]
         if no:
             print('%2d %-7s (%.2f, %.2f, %.2f)%s' % (i, g['que'], *g['p'], '' if b and f else '   NO CABE' if not b else '   no puede celebrar'))
             print('      si: %s' % ' '.join(si)); print('      no: ' + ', '.join('%s %s%.0f cm %s a %.2f' % (n, 'HUESO ' if q[0] else '', q[1] * 100, q[2], q[3]) for n, q in no.items()))
@@ -161,7 +182,7 @@ def main():
         if '--busca' in OPC and (no if '--todos' in OPC else i in mal):
             busca(D, C, W, g, i, CL, base, re)
     pegados = [] if quien else vecinos(C, D, hace, pasos)
-    flojos = [i for i, h in hace.items() if not any(n.split('_')[0] in ('feliz', 'salta', 'aplaude') for n in h)]
+    flojos = [i for i, h in hace.items() if not any(n.split('_')[0] in ('feliz', 'salta', 'aplaude', 'salud') for n in h)]
     print('%s: %d personas, %d por mover %s, %d parejas pegadas, sin celebracion %s, %.0f s' % (L, len(D['gente']), len(mal), mal, len(pegados), flojos, time.time() - t0))
     if '--escribe' in OPC:
         ruta = os.path.join(RUTA, 'stage.json'); j = json.load(open(ruta)); assert len(j['gentio']) == len(D['gente'])
@@ -194,6 +215,7 @@ def vecinos(C, D, hace, pasos):
     """Dos que estan cerca no se pueden meter uno en el otro, hagan lo que hagan y cuando lo hagan. Se quita la celebracion que mas estorba."""
     from scipy.spatial import cKDTree
     CL = {c['nombre']: c for c in D['clips']}; G = [dict(g, paso=pasos[i]) for i, g in enumerate(D['gente'])]; S = {}; mal = []
+    esquiva = lambda n: n.startswith(('agacha', 'quita'))      # se mide por donde pasan en todo el movimiento, y esto dura un momento: que se rocen no importa
     def b(i, n):
         if (i, n) not in S:
             P, R = barrido(C, G[i], CL[n]); S[i, n] = [(cKDTree(P[R == w]), P[R == w], w) for w in np.unique(R)]
@@ -204,13 +226,16 @@ def vecinos(C, D, hace, pasos):
         for j in range(i):
             if G[i]['pareja'] == j or math.dist(G[i]['p'], G[j]['p']) > 1.7:
                 continue
-            Q = {(a, c): hondo(i, a, j, c) for a in hace[i] for c in hace[j]}; Q = {k: v for k, v in Q.items() if v > .03}
+            # cuando chocan las botellas se acercan a proposito
+            Q = {(a, c): hondo(i, a, j, c) for a in hace[i] for c in hace[j] if not (a == c == 'brinda_c')}; Q = {k: v for k, v in Q.items() if v > (.17 if any(esquiva(n) for n in k) else .03)}
             while Q:
                 cuenta = {}
                 for a, c in Q:
                     cuenta[0, a] = cuenta.get((0, a), 0) + 1; cuenta[1, c] = cuenta.get((1, c), 0) + 1
                 fija = lambda k: k[1].split('_')[0] in ('para', 'habla', 'oye', 'vaso', 'sienta', 'baila', 'suelto')
-                k = max(cuenta, key=lambda k: (not fija(k), cuenta[k]))
+                celebra = lambda n: n.startswith(('feliz', 'salta', 'aplaude', 'salud'))
+                ultima = lambda k: celebra(k[1]) and sum(map(celebra, hace[(i, j)[k[0]]])) < 2         # a nadie se le quita la unica que le queda, si se puede
+                k = max(cuenta, key=lambda k: (not fija(k), not ultima(k), cuenta[k]))
                 if fija(k) and sum(fija((0, n)) for n in hace[(i, j)[k[0]]]) < 2:
                     mal.append((j, i, max(Q.values()), max(Q, key=Q.get))); break
                 hace[(i, j)[k[0]]].remove(k[1]); Q = {q: v for q, v in Q.items() if q[k[0]] != k[1]}
@@ -247,7 +272,7 @@ def busca(D, C, W, g, i, CL, base, re):
                 if not b:
                     continue
                 _, R = prueba(C, W, arbol, sel, q, CL, [], re, 0); f = [n for n in re if R[n][1] == 0]
-                mejor.append((len(b) * 1.0 + 1.6 * len([n for n in f if n != 'toma_a']) - 2.2 * r - .8 * abs(dy), round(x, 2), round(y, 3), round(z, 2), round(q['rumbo'], 2), b, f))
+                mejor.append((len(b) * 1.0 + 1.6 * len([n for n in f if not n.startswith('toma')]) - 2.2 * r - .8 * abs(dy), round(x, 2), round(y, 3), round(z, 2), round(q['rumbo'], 2), b, f))
         if mejor and max(mejor)[0] > len(base) + 1.6 * 3:
             break
         if time.time() - T0 > 100:

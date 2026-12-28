@@ -10,6 +10,7 @@ Marco: +Z al frente, +Y arriba, +X a la izquierda de la persona.
 """
 import sys, os
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 from scipy.signal import butter, filtfilt
 from scipy.spatial.transform import Rotation as Rot
 
@@ -22,6 +23,10 @@ HUESOS = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [s + b for s in
 DE = {'Spine': 'LowerBack', 'Spine1': 'Spine', 'Spine2': 'Spine1'}
 IX = {n: i for i, n in enumerate(HUESOS)}
 VISTO = {}
+
+# En que segundo de la toma va cada segundo del gesto: el susto es mas rapido que la prueba en el laboratorio.
+AGACHA = [(0, 1.60), (.50, 2.10), (.95, 2.70), (1.30, 3.05), (2.40, 4.25)]
+QUITA = [(0, 1.05), (.55, 2.00), (.85, 2.45), (1.25, 2.95), (2.55, 4.65)]
 
 # nombre: toma, desde, dura (None: no se repite, se hace una vez), cuadros por segundo, extra
 #   baila: cuantos golpes de la musica dura. con: la pareja, que va en el mismo marco.
@@ -50,6 +55,23 @@ CLIPS = {
     'risa_a': dict(t='79_70', d=0.8, a=5.3, f=15),
     'aplaude_a': dict(t='137_41', d=9.0, L=2.0, f=30, palmas=7),
     'aplaude_s': dict(t='13_05', d=18.85, L=2.0, f=30, palmas=7, sienta=True),
+    # con la cerveza en la mano: el cuerpo es el de la toma y el brazo derecho lleva la botella
+    'habla_v': dict(t='34_01', d=2.27, L=5.00, f=12, vaso=True),
+    'habla_w': dict(t='18_08', d=9.77, L=5.00, f=12, vaso=True),
+    'oye_v': dict(t='18_08', d=2.52, L=5.00, f=10, vaso='bajo'),
+    'para_v': dict(t='137_41', d=4.27, L=4.00, f=12, vaso='bajo'),
+    'sienta_v': dict(t='18_12', d=4.25, L=5.40, f=12, sienta=True, vaso='muslo'),
+    'toma_b': dict(t='79_33', d=0.55, a=4.45, f=15, vaso='toma', pico=True),
+    'toma_s': dict(t='13_05', d=18.85, a=22.75, f=15, vaso='toma', pico=True, sienta=True, cabeza='79_33'),
+    'salud_a': dict(t='79_69', d=0.8, a=4.6, f=15, vaso='salud'),
+    'salud_s': dict(t='13_05', d=18.85, a=21.85, f=15, vaso='salud', sienta=True),
+    'salud_b': dict(t='34_02', d=0.05, a=3.2, f=20, vaso='salud'),
+    'risa_v': dict(t='79_70', d=0.8, a=5.3, f=15, vaso='bajo'),
+    'brinda_c': dict(t='137_41', d=19.10, a=21.70, f=15, vaso='brinda'),
+    # la chapa les viene encima: se agachan, o dan un paso al lado y vuelven. En la captura esquivaban algo de verdad
+    **{'agacha_' + k: dict(t='77_09', ritmo=AGACHA, f=24, **v) for k, v in (('a', {}), ('v', dict(vaso='cuida')))},
+    **{'quitad_' + k: dict(t='83_33', ritmo=QUITA, f=24, **v) for k, v in (('a', {}), ('v', dict(vaso='bajo')))},
+    **{'quitai_' + k: dict(t='83_33', ritmo=QUITA, f=24, espejo=True, **v) for k, v in (('a', {}), ('v', dict(vaso='bajo')))},
 }
 
 
@@ -168,6 +190,9 @@ CADENA = [('Hips', (0, .174, .025)), ('Spine', (0, .112, -.014)), ('Spine1', (0,
 HOMBRO_EN = np.array([-.193, .091, .041]); L1m, L2m = .274, .268
 
 
+TUERCE = []
+
+
 def brazos(q, lado, mano, polo, dedos, pulgar, w=1.0, hombro=None):
     """Pone un brazo entero dado donde va la muneca respecto a la cadera, en alturas de cadera."""
     s = 1 if lado == 'Left' else -1
@@ -175,7 +200,12 @@ def brazos(q, lado, mano, polo, dedos, pulgar, w=1.0, hombro=None):
     hb = np.einsum('nij,j->ni', pecho, np.array([HOMBRO[0] * s, HOMBRO[1] - .33, HOMBRO[2]])) + np.array([0, .33, 0])
     codo, mu = ik(hb, mano, L1, L2, polo) if hombro is None else ik(hombro, mano, L1m, L2m, polo)
     hb = hb if hombro is None else hombro
-    e = {lado + 'Arm': apunta((codo - hb) * s, np.broadcast_to([0, 0, 1.0], codo.shape) + 0), lado + 'ForeArm': apunta((mu - codo) * s, pulgar), lado + 'Hand': apunta(dedos * s, pulgar)}
+    # El biceps mira hacia donde se dobla el codo: contra un frente fijo, un brazo que apunta al frente gira media vuelta de golpe.
+    # Y lo que la mano voltea respecto al codo se reparte entre el codo y la muneca, como lo hacen los dos huesos del antebrazo.
+    B = apunta((codo - hb) * s, mu - codo); xa = unit((mu - codo) * s); za = np.cross(xa, B[:, :, 1])
+    zp = unit(pulgar - (pulgar * xa).sum(-1, keepdims=True) * xa)
+    TUERCE.append(np.degrees(np.arccos(np.clip((unit(za) * zp).sum(1), -1, 1))).max())
+    e = {lado + 'Arm': B, lado + 'ForeArm': apunta(xa, unit(za) + zp), lado + 'Hand': apunta(dedos * s, pulgar)}
     for h, M in e.items():
         n = seguido(Rot.from_matrix(M).as_quat())
         if w is None or np.isscalar(w):
@@ -197,6 +227,7 @@ def cadena(q, hasta):
 
 
 def saca(nom, e):
+    TUERCE.clear()
     T = abre(e['t']); par = [T] + ([abre(e['con'])] if e.get('con') else [])
     fps = e['f']
     if 'L' in e:
@@ -227,8 +258,15 @@ def saca(nom, e):
         for h in q:
             q[h] = seguido(q[h])
     else:
-        n = int(round((e['a'] - e['d']) * fps)); t = np.linspace(e['d'], e['a'], n + 1)
-        q, c, a = en(T, t)
+        if e.get('ritmo'):
+            u, v = np.array(e['ritmo'], float).T; t = np.linspace(0, u[-1], int(round(u[-1] * fps)) + 1)
+            q, c, a = en(T, PchipInterpolator(u, v)(t))
+        else:
+            n = int(round((e['a'] - e['d']) * fps)); t = np.linspace(e['d'], e['a'], n + 1)
+            q, c, a = en(T, t)
+        if e.get('espejo'):
+            otro = lambda h: h.replace('Left', '@').replace('Right', 'Left').replace('@', 'Right')
+            q = {h: q[otro(h)] * [1, -1, -1, 1] for h in q}; c = c * [-1, 1, 1]; a = a[:, ::-1]
         for h in q:
             q[h] = seguido(q[h])
     # rumbo y centro: de frente en promedio; la pareja, uno a cada lado del centro
@@ -254,6 +292,11 @@ def saca(nom, e):
     if e.get('sienta'):
         c[:, 1] -= np.median(c[:, 1])
         c[:, [0, 2]] *= .6
+    if e.get('cabeza'):
+        # sentado, pero con la cabeza de quien toma de pie: se va atras con la botella
+        o = en(abre(e['cabeza']), CLIPS['toma_b']['d'] + t - t[0])[0]; aqui = Rot.from_quat(q['Spine2']) * Rot.from_quat(o['Spine2']).inv()
+        for h in ('Neck', 'Head'):
+            q[h] = seguido((aqui * Rot.from_quat(o[h])).as_quat())
     # con el vaso: codo doblado, el vaso derecho; al tomar se lo lleva a la boca y lo empina
     if e.get('vaso'):
         cab = np.median(Rot.from_quat(q['Head']).as_matrix()[:, :, 2], axis=0)
@@ -263,10 +306,13 @@ def saca(nom, e):
         if e['vaso'] == 'toma':
             # Los tiempos son los de la captura, que es de alguien tomando de verdad: el vaso llega a la boca,
             # la cabeza se va atras con el vaso y vuelve, y despues es que baja la mano.
+            t = t - t[0] + CLIPS['toma_a']['d']
             Hm = Rot.from_quat(q['Head']).as_matrix()
             pit = np.arcsin(np.clip(Hm[:, 1, 2], -1, 1))
             k = smooth((t - 1.50) / .62) * (1 - smooth((t - 3.50) / .72))
             tau = np.radians(np.clip(22 + (low(pit, fps, 3.0) + .45) / 1.23 * 58, 8, 82)) * smooth((k - .55) / .45)
+            if e.get('pico'):        # la botella se empina mas que el vaso: el fondo termina mas alto que la boca
+                tau = tau * 1.22 + np.radians(8) * smooth((k - .55) / .45)
             # el vaso y la mano son una sola pieza: se empinan juntos alrededor del labio
             lado = unit(Hm[:, :, 0] * [1, 0, 1]); del_ = np.cross(lado, [0., 1, 0])
             ct, st = np.cos(tau)[:, None], np.sin(tau)[:, None]
@@ -275,18 +321,45 @@ def saca(nom, e):
             ded = unit(lado * .88 - hacia * .47)
             palma = np.cross(ded, eje)
             labio = np.einsum('nij,j->ni', Hm, np.array([0, .004, .143])) + cadena(q, None)
-            boca = labio - (ded * .121 - palma * .042 + eje * .057 + hacia * .037)
+            boca = labio - (ded * .121 - palma * .042 + (eje * .088 + hacia * .004 if e.get('pico') else eje * .057 + hacia * .037))
             # sube y baja por delante, sin rozarse el pecho
             mano = reposo * (1 - k[:, None]) + boca * k[:, None] + np.einsum('nij,j->ni', fr, np.array([-.02, 0, .05])) * np.sin(np.pi * k)[:, None]
             d0 = unit(np.einsum('nij,j->ni', fr, np.array([.62, .05, .75])))
             w = smooth(k)[:, None]
             ded = unit(d0 * (1 - w) + ded * w); pul = unit(up * (1 - w) + eje * w)
             brazos(q, 'Right', mano, np.einsum('nij,j->ni', fr, np.array([-.45, -.9, -.35])) * (1 - w) + np.einsum('nij,j->ni', fr, np.array([-.62, -.90, .30])) * w, ded, pul, hombro=cadena(q, 'Spine2') + np.einsum('nij,j->ni', fr, HOMBRO_EN))
+        elif e['vaso'] in ('salud', 'brinda'):
+            # la botella arriba y al frente, o chocada con la de quien esta enfrente. La muneca se dobla lo que se dobla una de verdad
+            en_ = lambda v: np.einsum('nij,j->ni', fr, np.array(v, float)); x = t - t[0]; D = x[-1]
+            if e['vaso'] == 'salud':
+                k = smooth((x - .10) / .50) * (1 - smooth((x - (D - .95)) / .75)); meta = en_([-.155, .315 + .02, .355]) + np.array([0, .33, 0]); meta[:, 1] += .022 * np.sin(2 * np.pi * 1.7 * x) * k; ladea = 17.0; polo2 = [-.80, -.62, .05]; d1 = [.50, .02, .86]
+            else:
+                k = smooth((x - .12) / .62) * (1 - smooth((x - 1.45) / .80)); meta = np.zeros((len(x), 3)); meta[:] = [-.062, .335 + .02, .440]; toque = np.exp(-((x - .86) / .07) ** 2); meta[:, 2] += .020 * toque; ladea = 6.0; polo2 = [-.62, -.80, -.10]; d1 = [.50, .02, .86]
+            w = k[:, None]; mano = reposo * (1 - w) + meta * w + en_([-.03, .015, .03]) * np.sin(np.pi * k)[:, None]
+            la = np.radians(ladea) * k; fz = unit(fr[:, :, 2] * [1, 0, 1]); eje = up * np.cos(la)[:, None] - fz * np.sin(la)[:, None]
+            ded = unit(en_([.62, .05, .75]) * (1 - w) + en_(d1) * w); ded = unit(ded - (ded * eje).sum(-1, keepdims=True) * eje)
+            brazos(q, 'Right', mano, en_([-.45, -.9, -.35]) * (1 - w) + en_(polo2) * w, ded, eje)
+        elif e['vaso'] == 'cuida':
+            # agachado, pero la cerveza no se bota: la aparta de la rodilla y la mantiene derecha
+            lado = unit(Rot.from_quat(q['Hips']).as_matrix()[:, :, 0] * [1, 0, 1]); fz = np.cross(lado, [0., 1, 0])
+            hb = cadena(q, 'Spine2') + np.einsum('nij,j->ni', fr, HOMBRO_EN)
+            k = smooth((.90 - c[:, 1]) / .30)[:, None]
+            # medido desde el hombro: medido desde la cadera, al doblarse la mano le pasaria por dentro del hombro
+            mano = hb + lado * (-.057 - .213 * k) + up * (-.30 + .18 * k) + fz * (.235 + .065 * k)
+            brazos(q, 'Right', mano, -lado * .75 - up * .55 - fz * .25, unit(fz * .95 + lado * .25), up + 0, hombro=hb)
         else:
             vai = c[:, 0] - c[:, 0].mean()
+            d_, p_ = [.62, .05, .75], [-.45, -.9, -.35]
+            if e['vaso'] == 'bajo':              # suelta, a la altura del cinturon
+                reposo = np.einsum('nij,j->ni', fr, np.array([-.250, -.115, .255])) + np.array([0, .33, 0]); d_, p_ = [.34, -.10, .93], [-.40, -.75, -.60]
+            elif e['vaso'] == 'muslo':           # sentado: la botella parada en la pierna
+                reposo = np.zeros((len(c), 3)); reposo[:] = [-.150, .205, .300]; d_, p_ = [.42, .0, .90], [-.75, -.65, -.25]
             reposo = reposo + np.stack([vai * .25, np.abs(vai) * .1, 0 * vai], 1)
-            ded = unit(np.einsum('nij,j->ni', fr, np.array([.62, .05, .75])))
-            brazos(q, 'Right', reposo, np.einsum('nij,j->ni', fr, np.array([-.45, -.9, -.35])), ded, up + 0)
+            ded = unit(np.einsum('nij,j->ni', fr, np.array(d_)))
+            eje = up + 0
+            if e['vaso'] != True:
+                ded = unit(ded * [1, .4, 1]); eje = unit(up - (up * ded).sum(-1, keepdims=True) * ded)
+            brazos(q, 'Right', reposo, np.einsum('nij,j->ni', fr, np.array(p_)), ded, eje)
             if e['t'] == '55_02':        # baila solo: el otro brazo tampoco abraza a nadie
                 izq = np.einsum('nij,j->ni', fr, np.array([.27, -.03, .20])) + np.array([0, .33, 0]) + np.stack([vai * .5, np.abs(vai) * .5, -vai * .6], 1)
                 brazos(q, 'Left', izq, np.einsum('nij,j->ni', fr, np.array([.6, -.7, -.5])), unit(np.einsum('nij,j->ni', fr, np.array([-.25, .25, .9]))), np.einsum('nij,j->ni', fr, np.array([-.55, .8, 0])))
@@ -297,7 +370,7 @@ def saca(nom, e):
             m = np.stack([s * (.035 + .13 * w), .07 + .02 * w - (0 if s > 0 else .02), .27 + 0 * w], 1)
             mano = np.einsum('nij,nj->ni', fr, m) + np.array([0, .33, 0])
             brazos(q, lado, mano, np.einsum('nij,j->ni', fr, np.array([s * .8, -.6, -.1])), unit(np.einsum('nij,j->ni', fr, np.array([-s * .12, .75, .65]))), np.einsum('nij,j->ni', fr, np.array([-s * .15, .55, -.75])) + 0)
-    if e.get('sienta') or nom.startswith(('para', 'vaso', 'aplaude', 'oye')):
+    if (e.get('sienta') and e.get('vaso') != 'toma') or nom.startswith(('para', 'vaso', 'aplaude', 'oye', 'brinda')):
         # ven el juego: ni al piso ni al techo
         M = Rot.from_quat(q['Head']).as_matrix()
         pit = np.median(np.arcsin(np.clip(-M[:, 1, 2], -1, 1)))
@@ -305,14 +378,22 @@ def saca(nom, e):
             corr = Rot.from_rotvec(np.array([-(pit - .06 * np.sign(pit)), 0, 0]))
             q['Head'] = seguido((Rot.from_quat(q['Head']) * corr).as_quat())
             q['Neck'] = seguido((Rot.from_quat(q['Neck']) * Rot.from_rotvec(np.array([-pit * .4, 0, 0]))).as_quat())
-    if nom == 'feliz_b':
+    if nom in ('feliz_b', 'salud_b'):
         # este festejo brinca por media cancha: que brinque en su sitio, que hay gente sentada al lado
         from scipy.ndimage import gaussian_filter1d
         c[:, [0, 2]] -= .88 * gaussian_filter1d(c[:, [0, 2]], 3, axis=0, mode='nearest')
+    if nom.startswith('quita'):
+        # donde pisa al volver es donde estaba: lo que le falto a la toma se reparte en la vuelta
+        u = smooth((t - t[0] - 1.0) / 1.4)[:, None]; c[:, [0, 2]] -= (c[-1, [0, 2]] - c[0, [0, 2]]) * u
     fila = np.concatenate([seguido(q[h]) for h in HUESOS] + [c, a], 1).astype(np.float32)
     assert np.isfinite(fila).all(), nom
+    # Entre un renglon y otro el juego mezcla en linea recta: si un hueso da un salto, el brazo sale disparado.
+    for h in HUESOS:
+        s_ = np.degrees(2 * np.arccos(np.clip(np.abs((unit(q[h][1:]) * unit(q[h][:-1])).sum(1)), 0, 1)))
+        if s_.max() > 45:
+            print('   OJO %s: %s salta %.0f grados en el renglon %d' % (nom, h, s_.max(), s_.argmax()))
     inf = dict(n=len(fila), dura=float(t[-1] - t[0]), vuelta='L' in e, golpes=e.get('baila', 0), sienta=bool(e.get('sienta')))
-    print('%-10s %-6s filas %4d  dura %.2f  cadera %.2f a %.2f  lejos %.2f  alza %.2f' % (nom, e['t'], len(fila), inf['dura'], c[:, 1].min(), c[:, 1].max(), np.abs(c[:, [0, 2]]).max(), a.max()))
+    print('%-10s %-6s filas %4d  dura %.2f  cadera %.2f a %.2f  lejos %.2f  alza %.2f' % (nom, e['t'], len(fila), inf['dura'], c[:, 1].min(), c[:, 1].max(), np.abs(c[:, [0, 2]]).max(), a.max()) + ('  tuerce %.0f' % max(TUERCE) if TUERCE else ''))
     return fila, inf
 
 

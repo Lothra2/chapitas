@@ -22,7 +22,7 @@ const r = await p.evaluate(() => {
     ancho: tex.image.width, filas: tex.image.height, huesos: b64(tex.image.data),
     clips: [...g.clips.values()],
     moldes: g.moldes.map((m) => ({ pos: b64(new Float32Array(m.geo.attributes.position.array)), n: m.geo.attributes.position.count, j: b64(new Uint8Array(m.geo.attributes.skinIndex.array)), w: b64(Float32Array.from({ length: m.geo.attributes.skinWeight.count * 4 }, (_, i) => m.geo.attributes.skinWeight.getComponent(i >> 2, i & 3))), idx: b64(new Uint32Array(m.geo.index.array)), zona: b64(new Uint8Array(m.geo.attributes._zona.array)), nz: m.geo.attributes._zona.itemSize, H: m.huesos })),
-    gente: g.gente.map((q) => ({ p: q.p.toArray(), rumbo: q.rumbo, tam: q.tam, molde: q.molde, que: q.que, base: q.base, baja: q.baja, paso: q.paso, vaso: q.vaso, pareja: q.pareja ? g.gente.indexOf(q.pareja) : -1, guia: q.guia })),
+    gente: g.gente.map((q) => ({ p: q.p.toArray(), rumbo: q.rumbo, tam: q.tam, molde: q.molde, que: q.que, base: q.base, baja: q.baja, paso: q.paso, trago: q.trago, grupo: q.grupo, pareja: q.pareja ? g.gente.indexOf(q.pareja) : -1, guia: q.guia })),
   };
 });
 writeFileSync(OUT, JSON.stringify(r)); console.log(L, r.gente.length, 'personas', r.ancho, r.filas, r.moldes.map((m) => m.n + ':' + m.nz)); await b.close();

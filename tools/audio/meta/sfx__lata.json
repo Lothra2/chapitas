@@ -1,0 +1,17 @@
+{
+ "category": "sfx",
+ "key": "lata",
+ "entry": {
+  "file": "lata_1.mp3",
+  "duration": 0.8542,
+  "gain": 0.7,
+  "variants": [
+   "lata_1.mp3",
+   "lata_2.mp3"
+  ],
+  "durations": [
+   0.8542,
+   0.8894
+  ]
+ }
+}

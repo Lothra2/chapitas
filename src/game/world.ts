@@ -13,6 +13,7 @@ import { Rod } from '../gfx/rod';
 import { Detalle } from '../gfx/detail';
 import { LucesDeNoche, marcaRitmo } from '../gfx/noche';
 import { Gentio } from '../gfx/gentio';
+import { Cervezas } from '../gfx/cervezas';
 import { bota } from '../gfx/memoria';
 import { LUGARES, type LugarId } from './lugares';
 import { buildCorotos, Corotos } from '../gfx/corotos';
@@ -66,6 +67,7 @@ export class World {
   noche!: LucesDeNoche;
   /** La gente que no juega: la que baila al lado de los carros y la de las gradas. */
   gentio: Gentio | null = null;
+  private cervezas: Cervezas | null = null;
   /** Por donde va la musica, para lo que late con ella. */
   private golpeMusica: number | null = null;
   /** Pasa una pareja de guacamayas: el juego le pone el grito. */
@@ -100,6 +102,8 @@ export class World {
   private filP: Fildeador | null = null;
   /** Las paredes, los carros y los postes que quedan a la altura de la gente. */
   private readonly muros: Box[];
+  /** Cuantos de esos son del lugar: despues vienen los del publico, que cambian de un juego a otro. */
+  private readonly delLugar: number;
   private pFildea = false;
   /** Cuanto se volteo el pitcher a ver la chapa que le paso por encima, en radianes. */
   private volteo = 0;
@@ -150,6 +154,7 @@ export class World {
   ) {
     this.cam = new CameraDirector(gfx);
     this.muros = murosDe(stage.geom.boxes);
+    this.delLugar = this.muros.length;
     this.fx = fx ?? new Fx(gfx.tier.particles, gfx.air!, gfx.clave!);
     this.fx.gpu.cambiaClave(gfx.clave!);
     this.fx.suelo = (x, z) => sueloEn(stage.geom, x, z);
@@ -215,11 +220,29 @@ export class World {
     gfx.scene.add(w.vida.group, w.noche.group);
     w.gentio = await Gentio.crea(base, stage.gentio, gfx.tier.gentio, stage.probes, stage.light, gfx.tier.id !== 'bajo');
     if (w.gentio) gfx.scene.add(w.gentio.group);
+    if (stage.cervezas.length) {
+      w.cervezas = new Cervezas(stage.cervezas, stage.probes);
+      gfx.scene.add(w.cervezas.group);
+    }
+    w.alrededor();
     // La base de la torre tambien para la chapa en la simulacion.
     const gz = FIELD.gavera.c.z + 0.14;
     stage.geom.boxes.push(makeBox([0, FIELD.gaveraBaseH / 2, gz], [0.5, FIELD.gaveraBaseH, 0.34], 0, 'prop', 'gavera_base'));
     onProgress(0.95, 'Pintando las rayas');
     return w;
+  }
+
+  /** Otro juego, otra gente alrededor. */
+  llegaGente(semilla: number): void {
+    this.gentio?.llegan(semilla);
+    this.alrededor();
+  }
+
+  /** El que corre rodea a los que estan mirando igual que a una pared. */
+  private alrededor(): void {
+    this.muros.length = this.delLugar;
+    if (this.gentio) this.muros.push(...this.gentio.cajas());
+    this.cervezas?.pon(this.gentio?.vinieron ?? null);
   }
 
   /** Suelta todo lo de esta calle. Los moldes de la gente y el polvo pasan al lugar que viene. */
@@ -228,6 +251,7 @@ export class World {
     this.actors.clear();
     for (const g of [this.gavera.group, this.chapa.group, this.palo.group, this.reticles.group, this.tiza, this.corotos?.group, this.vida.group, this.noche.group]) if (g) bota(g);
     this.gentio?.dispose();
+    this.cervezas?.dispose();
     this.fx.group.removeFromParent();
     this.stage.dispose();
   }
@@ -913,6 +937,7 @@ export class World {
     const sim = this.jugada;
     const viva = !!sim && sim.chapa.mode !== 'held' && sim.phase !== 'listo' && (sim.phase !== 'en_juego' || !sim.outcome || sim.outcome.type === 'jonron');
     this.gentio?.mira(viva ? this.chapa.pos : this.batter ? this.batter.root.position : null);
+    if (sim?.chapa.mode === 'held') this.gentio?.yaLaTienen();
     for (const a of this.fielders) {
       if (viva) a.lookAt(this.chapa.pos, 0.95);
       else if (this.pitcher && !sim) a.lookAt(this.pitcher.headPoint(this.tmp), 0.85);

@@ -1,0 +1,14 @@
+{
+ "category": "sfx",
+ "key": "carro_caldero",
+ "entry": {
+  "file": "carro_caldero.mp3",
+  "duration": 21.31,
+  "loop": {
+   "start": 0.25,
+   "end": 21.06
+  },
+  "gain": 0.25,
+  "cancion": "caldero"
+ }
+}

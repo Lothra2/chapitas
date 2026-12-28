@@ -110,6 +110,13 @@ LINES = {
                 [(P1, "[shouting, mock despair]"), (P2, "[shouting, mock despair]"), (P3, "[shouting, mock despair]")]),
     "subele": ("¡Súbele volumen!", ["¡Súbele volumen!"], ["subele volumen", "sube el volumen", "subele el volumen"],
                [(P1, "[shouting to friends, cheerful]"), (P2, "[shouting to friends, cheerful]"), (P3, "[shouting to friends, cheerful]")]),
+    # what the groups around the cars shout with the bottles up: parranda.py mixes the three friends into one group
+    "salud": ("¡Salud!", ["¡Saluuud!", "¡Salud!"], ["salud", "salu"], [(P1, "[shouting a toast with friends, happy]"), (P2, "[shouting a toast with friends, happy]"), (P3, "[shouting a toast with friends, happy]")]),
+    "pa_dentro": ("¡Arriba, abajo, al centro y pa' dentro!", ["¡Arriba, abajo, al centro y pa' dentro!", "¡Arriba, abajo, al centro, y pa dentro!"],
+                  ["arriba abajo al centro y pa dentro", "arriba abajo al centro y para dentro", "arriba abajo al centro y para adentro", "arriba abajo al centro y pa adentro"],
+                  [(P1, "[shouting a toast with friends, laughing]"), (P3, "[shouting a toast with friends, laughing]")]),
+    "llegaron_frias": ("¡Llegaron las frías!", ["¡Llegaron las frías!"], ["llegaron las frias"],
+                       [(P1, "[shouting to friends, thrilled]"), (P2, "[shouting to friends, thrilled]"), (P3, "[shouting to friends, thrilled]")]),
     "golazo": ("¡Golazo!", ["¡Golaaazo!", "¡Golazo!"], ["golazo", "golaso"], [(NA, D_ANN), (P1, D_FAN), (P3, D_FAN)]),
     "prendieron": ("¡Prendieron las luces!", ["¡Prendieron las luces!"], ["prendieron las luces"],
                    [(P2, "[shouting to friends, cheerful]"), (P3, "[shouting to friends, cheerful]")]),

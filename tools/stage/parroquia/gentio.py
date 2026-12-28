@@ -1,6 +1,8 @@
 """The people of a Friday night: where they stand, what they do and which way they look (key `gentio` of stage.json; the game puts the bodies).
 
-Rules: nobody in the playing corridor, nobody between an open boot and home plate, 0.4 m from walls, cars and each other (0.7 for who
+Not a crowd: small groups with a beer beside the cars.  Every match the game chooses which groups came, so there are quiet nights and lively ones.
+
+Rules: nobody in the playing corridor, nobody in front of an open boot, 0.4 m from walls, cars and each other (0.7 for who
 dances alone, a free circle of 1.35 m for a couple), a window of 6 degrees to each side of the middle of the batter's frame stays free, and
 the seats of the bench are for the team.  Two `baila` places side by side are a couple.
 
@@ -17,43 +19,48 @@ NEON = dict(rosa=(1.0, .10, .42), azul=(.10, .34, 1.0), verde=(.14, 1.0, .30), a
 
 
 def gente(meta):
+    """Small groups beside the cars.  The game picks which ones came that night (`grupo`): the names that start with b are the ones the
+    batter sees, the ones with l the pitcher sees.  `trago` is what they have in the hand."""
     C = {c["id"]: c for c in meta.carros}
     en = lambda i, u, v: (lambda q: (float(q[0]), float(q[1])))(C[i]["F"] @ np.array([u, v, 0, 1.0]))      # u to the right of the car, v from its bumper to its nose
     der = lambda i, u, v: en(i, -u, v)                                                                     # the same pocket for the cars of the right
     G = []
 
-    def pon(p, que, mira=None, neon=None, k=.8, y=0.0, orden=50):
-        G.append(dict(p=p, que=que, mira=mira or (0.0, 0.0), neon=neon, k=k, y=y, orden=orden))
+    def pon(p, que, mira=None, neon=None, k=.8, y=0.0, trago=None, grupo=None, cuerpo=None):
+        G.append(dict(p=p, que=que, mira=mira or (0.0, 0.0), neon=neon, k=k, y=y, trago=trago, grupo=grupo, cuerpo=cuerpo))
 
-    def grupo(ps, que="charla", neon=None, k=.8, orden=50, centro=None, ys=None):
-        ps = [tuple(p) for p in ps]; c = centro or tuple(np.mean(ps, 0))
+    def grupo(nombre, ps, trago="botella", neon=None, k=.8, y=0.0, abre=.42):
+        """Two or three that talk.  They face each other, in a V open to the street (`abre`): nobody turns the back on the game and their faces are seen."""
+        uni = lambda v: v / max(1e-6, float(np.hypot(*v)))
         for i, p in enumerate(ps):
-            pon(p, que if isinstance(que, str) else que[i], c if (que if isinstance(que, str) else que[i]) in ("charla", "brinda", "baila") else None, neon, k, 0.0 if ys is None else ys[i], orden + i)
-    def pareja(x, d, neon=None, k=.8, orden=1):
+            p = np.array(p, float); c = np.mean([q for j, q in enumerate(ps) if j != i], 0)
+            calle = np.array([0.0, p[1] + (-1.5 if nombre[0] == "b" else 1.5)])                          # towards who looks at them: the batter or the pitcher
+            m = p + 2 * uni(uni(c - p) * (1 - abre) + uni(calle - p) * abre)
+            pon(tuple(map(float, p)), "charla", tuple(map(float, m)), neon, k, y, trago if isinstance(trago, (str, type(None))) else trago[i], nombre)
+
+    def pareja(nombre, x, d, neon=None, k=.8):
         """Two that dance salsa together: they travel and turn in a circle of RONDA metres around (x, d)."""
-        pon((x - .5, d), "baila", (x + .5, d), neon, k, orden=orden); pon((x + .5, d), "baila", (x - .5, d), neon, k, orden=orden + 1)
-    # ---- the couples: in the empty parking place (batter), beside the blue car (menu), by the hot dog cart (pitcher)
-    pareja(-4.46, 12.62, "azul", .75, 1); pareja(5.25, 5.50, "azul", .60, 3); pareja(-3.0, -10.75, "rosa", .30, 5)
-    pon((-4.32, 14.27), "brinda", (-4.46, 12.62), "azul", .9, orden=7); pon((-5.30, 14.86), "charla", (-4.32, 14.27), "azul", .6, orden=8)
-    pon(en("R0", 1.30, 1.45), "mira", (5.25, 5.50), "azul", .4, orden=15); pon((6.95, 5.95), "brinda", (5.25, 5.50), "azul", .2, orden=16)
-    # ---- what the pitcher sees: the cart, the chairs, the first boots behind the plate
+        pon((x - .5, d), "baila", (x + .5, d), neon, k, grupo=nombre); pon((x + .5, d), "baila", (x - .5, d), neon, k, grupo=nombre)
+    # ---- what the batter sees, from near to far
+    pon((3.96, 9.95), "mira", (2.07, 9.30), "ambar", .7, trago="botella", grupo="b_azul")                        # alone, between the blue car and the jeep: there is room for one
+    grupo("b_rojo", [(-3.50, 9.85), (-4.42, 10.15)], trago=("botella", "lata"), neon="azul", k=.45)          # in the empty place, near the red car
+    grupo("b_negro", [(3.30, 18.35), (3.42, 19.98), (4.05, 19.12)], trago=("botella", "lata", "botella"), neon="morado", k=.7)
+    grupo("b_naranja", [(3.30, 27.35), (3.46, 28.36)], neon="verde", k=.7)
+    grupo("b_chivo", [(-3.24, 26.95), (-3.36, 27.96)], trago=("botella", "lata"), neon="verde", k=.6)
+    pareja("b_salsa", -4.46, 12.62, "azul", .75); pon((-4.32, 14.27), "mira", (-4.46, 12.62), "azul", .9, trago="botella", grupo="b_salsa")
+    # ---- what the pitcher sees: the hot dog cart, the chairs, the first boots behind the plate
     a = math.radians(-24); K_ = np.array([-4.62, -6.35]); carro = lambda u, v: (K_[0] + math.cos(a) * u - math.sin(a) * v, K_[1] + math.sin(a) * u + math.cos(a) * v)
-    pon(carro(-.05, -.95), "mira", carro(-.1, 1.2), "ambar", .7, orden=9); pon(carro(-.45, 1.05), "mira", carro(-.3, 0), "ambar", .8, orden=10); pon(carro(.42, 1.12), "charla", carro(-.45, 1.05), "ambar", .8, orden=11)
-    for (x, d, yaw), o in ((SILLAS[0], 12), (SILLAS[1], 13), (SILLAS[4], 19), (SILLAS[5], 20), (SILLAS[6], 28)):
-        pon((x, d), "sienta", (x - 2 * math.sin(yaw), d + 2 * math.cos(yaw)), "rosa" if x > 0 else None, .5, y=.40, orden=o)
-    grupo([der("A0", -1.40, 2.0), der("A0", -1.45, 2.95)], ("charla", "brinda"), "ambar", .5, 14)
-    grupo([(-7.75, -4.95), (-7.72, -5.85)], ("charla", "brinda"), None, 0, 17, ys=[CURB_H, CURB_H])      # on the sidewalk, under the lanterns of the church
-    grupo([(7.95, -2.55), (8.05, -3.45)], ("brinda", "charla"), None, 0, 21)                                # by the fence
-    grupo([(-7.75, 9.7), (-7.72, 10.65)], "charla", None, .0, 23, ys=[CURB_H, CURB_H])                      # against the gate
-    grupo([(8.92, 17.0), (9.55, 17.75)], ("charla", "brinda"), None, 0, 25, ys=[.10, .10])                  # under the viaduct
-    # ---- the pockets between the cars: who does not fit in a telephone
-    grupo([der("R1", 1.36, 2.72), der("R1", 1.32, 3.60)], ("mira", "charla"), "morado", 1.0, 29, centro=der("R1", 1.44, 2.5))
-    grupo([en("A2", -1.45, 2.4), en("A2", -1.40, 3.3)], ("brinda", "charla"), "azul", .8, 31)
-    pon(en("L2", 1.42, 2.80), "mira", None, "ambar", .8, orden=33); pon(der("R2", 1.40, 3.0), "mira", None, "morado", .3, orden=34)
-    grupo([der("A1", -1.40, 2.3), der("A1", -1.40, 3.2)], ("mira", "charla"), None, 0, 35)
-    pon(en("L3", 1.42, 2.90), "mira", None, "verde", .8, orden=37); pon(der("R3", 1.40, 2.9), "mira", None, "verde", .8, orden=38)
-    grupo([(4.06, 10.01), (5.00, 11.10)], ("charla", "brinda"), "ambar", .8, 39, centro=(4.0, 11.7))
-    return sorted(G, key=lambda g: g["orden"])
+    pon(carro(-.05, -.95), "mira", carro(-.1, 1.2), "ambar", .7)                                             # the one who sells never misses a Friday
+    grupo("l_perros", [carro(-.45, 1.05), carro(.52, 1.14)], trago=("lata", None), neon="ambar")
+    pareja("l_salsa", -3.0, -10.75, "rosa", .30)
+    for (x, d, yaw), g, c in ((SILLAS[0], "l_sillas", 1), (SILLAS[1], "l_sillas", 2), (SILLAS[4], "l_salsa", 3), (SILLAS[7], "l_muro", 1)):     # the biggest body does not fit between the arms
+        pon((x, d), "sienta", (x - 2 * math.sin(yaw), d + 2 * math.cos(yaw)), "rosa" if x > 0 else None, .5, y=.40, trago="botella", grupo=g, cuerpo=c)
+    pon((-6.0, .15), "mira", (-2.2, 2.4), trago="lata", grupo="l_muro")                                      # standing beside the one of the chair
+    grupo("l_vino", [(3.26, -10.98), (4.10, -10.62)], neon="ambar", k=.5)
+    grupo("l_reja", [(7.95, -2.55), (8.05, -3.52)], trago=("botella", "lata"))                                # by the fence
+    grupo("l_faroles", [(-7.75, -4.95), (-7.72, -5.92)], y=CURB_H)                                            # on the sidewalk, under the lanterns of the church
+    grupo("l_carro", [(5.72, 5.60), (6.66, 6.06), (5.82, 6.80)], trago=("botella", None, "lata"), neon="azul", k=.35)      # beside the blue car
+    return G
 
 
 def json_de(meta):
@@ -64,6 +71,9 @@ def json_de(meta):
             e["pies"] = 0.0
         if g["neon"] and g["k"]:
             e["neon"] = [round(c * g["k"], 3) for c in NEON[g["neon"]]]
+        for k in ("trago", "grupo", "cuerpo"):
+            if g[k] is not None:
+                e[k] = g[k]
         out.append(e)
     return out
 
@@ -125,10 +135,10 @@ def revisa(meta):
         for n, M in meta.landmarks.items():                                    # boots of the batter's side, and those of the pitcher's side
             if n.startswith("maleta_"):
                 a_ = np.array([M["p"][0], M["p"][2]]); L = np.linalg.norm(a_); t = float(np.dot((x, z), a_) / L); s = abs(float(x * a_[1] - z * a_[0]) / L)
-                if 0 < t < L and s < max(.78, m):
+                if 0 < t < L and s < (max(.78, m) if L - t < 4.5 else .45):                     # far from the boot the cap is still over their heads
                     mal.append(q + " %.2f m from the line of %s" % (s, n))
         az = math.degrees(math.atan2(x - ojo[0], ojo[2] - z))
-        if z < ojo[2] and abs(az) < 6.5:
+        if z < ojo[2] and abs(az) < (6.5 if z > -24 else 5.2):
             mal.append(q + " az %.1f" % az)
     return G, mal
 

@@ -500,6 +500,11 @@ export class PlaySim {
     if (!this.outcome && this.flightTime > 4) this.finish(sw ? 'strike_abanicado' : 'bola', 0);
   }
 
+  /** Por donde va a pasar la chapa bateada, si nadie la toca. */
+  get camino(): readonly PathSample[] {
+    return this.path;
+  }
+
   private onContact(hit: Contact): void {
     this.contact = hit;
     this.contactTick = this.tick;

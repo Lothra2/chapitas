@@ -4351,6 +4351,94 @@
       ],
       "pico": 0.35
     },
+    "brindis_dentro": {
+      "file": "brindis_dentro_1.mp3",
+      "duration": 3.5478,
+      "gain": 0.8,
+      "variants": [
+        "brindis_dentro_1.mp3",
+        "brindis_dentro_2.mp3"
+      ],
+      "durations": [
+        3.5478,
+        4.0817
+      ]
+    },
+    "brindis_salud": {
+      "file": "brindis_salud_1.mp3",
+      "duration": 1.446,
+      "gain": 0.8,
+      "variants": [
+        "brindis_salud_1.mp3",
+        "brindis_salud_2.mp3",
+        "brindis_salud_3.mp3"
+      ],
+      "durations": [
+        1.446,
+        1.3154,
+        1.4053
+      ]
+    },
+    "carro_caldero": {
+      "file": "carro_caldero.mp3",
+      "duration": 21.31,
+      "loop": {
+        "start": 0.25,
+        "end": 21.06
+      },
+      "gain": 0.25,
+      "cancion": "caldero"
+    },
+    "carro_changa_de_la_cuadra": {
+      "file": "carro_changa_de_la_cuadra.mp3",
+      "duration": 21.80299,
+      "loop": {
+        "start": 0.25,
+        "end": 21.552993
+      },
+      "gain": 0.25,
+      "cancion": "changa_de_la_cuadra"
+    },
+    "carro_la_lenadora": {
+      "file": "carro_la_lenadora.mp3",
+      "duration": 20.09501,
+      "loop": {
+        "start": 0.25,
+        "end": 19.845011
+      },
+      "gain": 0.25,
+      "cancion": "la_lenadora"
+    },
+    "carro_polinizame": {
+      "file": "carro_polinizame.mp3",
+      "duration": 19.68501,
+      "loop": {
+        "start": 0.25,
+        "end": 19.435011
+      },
+      "gain": 0.25,
+      "cancion": "polinizame"
+    },
+    "carro_regueton_con_flamenco": {
+      "file": "carro_regueton_con_flamenco.mp3",
+      "duration": 20.921,
+      "loop": {
+        "start": 0.25,
+        "end": 20.670998
+      },
+      "gain": 0.25,
+      "cancion": "regueton_con_flamenco"
+    },
+    "carro_tomate_otra": {
+      "file": "carro_tomate_otra.mp3",
+      "duration": 20.491,
+      "loop": {
+        "start": 0.25,
+        "end": 20.240998
+      },
+      "gain": 0.25,
+      "cancion": "tomate_otra"
+    },
     "chapa_carro": {
       "file": "chapa_carro_1.mp3",
       "duration": 0.4679,
@@ -4612,6 +4700,21 @@
         2.8718
       ]
     },
+    "hielo": {
+      "file": "hielo_1.mp3",
+      "duration": 1.9482,
+      "gain": 0.6,
+      "variants": [
+        "hielo_1.mp3",
+        "hielo_2.mp3",
+        "hielo_3.mp3"
+      ],
+      "durations": [
+        1.9482,
+        1.564,
+        1.5346
+      ]
+    },
     "hit_clean": {
       "file": "hit_clean_1.mp3",
       "duration": 0.4025,
@@ -4674,6 +4777,32 @@
         0.34
       ],
       "pico": 0.09
+    },
+    "lata": {
+      "file": "lata_1.mp3",
+      "duration": 0.8542,
+      "gain": 0.7,
+      "variants": [
+        "lata_1.mp3",
+        "lata_2.mp3"
+      ],
+      "durations": [
+        0.8542,
+        0.8894
+      ]
+    },
+    "lata_aplasta": {
+      "file": "lata_aplasta_1.mp3",
+      "duration": 0.4632,
+      "gain": 0.6,
+      "variants": [
+        "lata_aplasta_1.mp3",
+        "lata_aplasta_2.mp3"
+      ],
+      "durations": [
+        0.4632,
+        0.2632
+      ]
     },
     "latido": {
       "file": "latido_1.mp3",
@@ -4867,8 +4996,35 @@
     },
     "premio_maleta": {
       "file": "premio_maleta.mp3",
-      "duration": 3.2037,
+      "duration": 3.2265,
       "gain": 0.95
+    },
+    "risa": {
+      "file": "risa_1.mp3",
+      "duration": 4.2232,
+      "gain": 0.7,
+      "variants": [
+        "risa_1.mp3",
+        "risa_2.mp3",
+        "risa_3.mp3",
+        "risa_4.mp3",
+        "risa_5.mp3",
+        "risa_6.mp3",
+        "risa_7.mp3",
+        "risa_8.mp3",
+        "risa_9.mp3"
+      ],
+      "durations": [
+        4.2232,
+        4.1307,
+        2.2067,
+        2.042,
+        4.0195,
+        2.0827,
+        2.1211,
+        2.7939,
+        2.3359
+      ]
     },
     "swing": {
       "file": "swing_1.mp3",
@@ -5607,6 +5763,29 @@
       "text": "¡La botó, la botó!",
       "event": "la_boto"
     },
+    "llegaron_frias": {
+      "file": "voz_llegaron_frias_pana1_1.mp3",
+      "duration": 1.423,
+      "gain": 1.0,
+      "variants": [
+        "voz_llegaron_frias_pana1_1.mp3",
+        "voz_llegaron_frias_pana2_2.mp3",
+        "voz_llegaron_frias_pana3_3.mp3"
+      ],
+      "durations": [
+        1.423,
+        1.491,
+        1.575
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Llegaron las frías!",
+      "event": "llegaron_frias"
+    },
     "llego_goleo": {
       "file": "voz_llego_goleo_pana1_1.mp3",
       "duration": 1.204,
@@ -5692,6 +5871,26 @@
       "speaker": "narrador",
       "text": "¡Out!",
       "event": "out"
+    },
+    "pa_dentro": {
+      "file": "voz_pa_dentro_pana1_1.mp3",
+      "duration": 3.53,
+      "gain": 1.0,
+      "variants": [
+        "voz_pa_dentro_pana1_1.mp3",
+        "voz_pa_dentro_pana3_2.mp3"
+      ],
+      "durations": [
+        3.53,
+        3.218
+      ],
+      "speakers": [
+        "pana1",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Arriba, abajo, al centro y pa' dentro!",
+      "event": "pa_dentro"
     },
     "parroquia": {
       "file": "voz_parroquia_pana1_1.mp3",
@@ -6053,6 +6252,29 @@
       "speaker": "pana1",
       "text": "¡Rolin!",
       "event": "rolin"
+    },
+    "salud": {
+      "file": "voz_salud_pana1_1.mp3",
+      "duration": 0.921,
+      "gain": 1.0,
+      "variants": [
+        "voz_salud_pana1_1.mp3",
+        "voz_salud_pana2_2.mp3",
+        "voz_salud_pana3_3.mp3"
+      ],
+      "durations": [
+        0.921,
+        1.033,
+        1.352
+      ],
+      "speakers": [
+        "pana1",
+        "pana2",
+        "pana3"
+      ],
+      "speaker": "pana1",
+      "text": "¡Salud!",
+      "event": "salud"
     },
     "si_lloras": {
       "file": "voz_si_lloras_pana1_1.mp3",

@@ -1314,5 +1314,61 @@
     "model": "s3-pro",
     "take": 1,
     "file": "c3d69631ebeb92df91d6.mp3"
+  },
+  "c3ccdb5f4210b23ed314": {
+    "text": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "c3ccdb5f4210b23ed314.mp3"
+  },
+  "9694237bc7bdc2cec819": {
+    "text": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "9694237bc7bdc2cec819.mp3"
+  },
+  "441ef57c7cac9c37eaaf": {
+    "text": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "441ef57c7cac9c37eaaf.mp3"
+  },
+  "dee35097e5dfe39fad33": {
+    "text": "[shouting a toast with friends, laughing] ¡Arriba, abajo, al centro y pa' dentro!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "dee35097e5dfe39fad33.mp3"
+  },
+  "8e737cd5665077988f10": {
+    "text": "[shouting a toast with friends, laughing] ¡Arriba, abajo, al centro y pa' dentro!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "8e737cd5665077988f10.mp3"
+  },
+  "037e4930be89abd8badc": {
+    "text": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "voice": "a4d0108b62ed4a05a74ed9132751860c",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "037e4930be89abd8badc.mp3"
+  },
+  "7d12f4254fe8b7f6a18f": {
+    "text": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "voice": "37eccc04983644d5af3f51baeb286f7d",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "7d12f4254fe8b7f6a18f.mp3"
+  },
+  "b72404d47c1a06092cd0": {
+    "text": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "voice": "9dc50fac493c48c8a0ab66d3cc602a43",
+    "model": "s3-pro",
+    "take": 1,
+    "file": "b72404d47c1a06092cd0.mp3"
   }
 }

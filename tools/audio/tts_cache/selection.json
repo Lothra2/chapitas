@@ -1486,5 +1486,101 @@
     "f0_med": 256.4,
     "effort_db": -8.3,
     "requests": 1
+  },
+  "salud/0": {
+    "speaker": "pana1",
+    "file": "c3ccdb5f4210b23ed314.mp3",
+    "sent": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "take": 1,
+    "heard": "¡Salud!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 358.5,
+    "effort_db": -0.1,
+    "requests": 1
+  },
+  "salud/1": {
+    "speaker": "pana2",
+    "file": "9694237bc7bdc2cec819.mp3",
+    "sent": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "take": 1,
+    "heard": "Salud!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 376.9,
+    "effort_db": 6.2,
+    "requests": 1
+  },
+  "salud/2": {
+    "speaker": "pana3",
+    "file": "441ef57c7cac9c37eaaf.mp3",
+    "sent": "[shouting a toast with friends, happy] ¡Saluuud!",
+    "take": 1,
+    "heard": "Salud!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 313.9,
+    "effort_db": -5.1,
+    "requests": 1
+  },
+  "pa_dentro/0": {
+    "speaker": "pana1",
+    "file": "dee35097e5dfe39fad33.mp3",
+    "sent": "[shouting a toast with friends, laughing] ¡Arriba, abajo, al centro y pa' dentro!",
+    "take": 1,
+    "heard": "¡Arriba, abajo, al centro y pa dentro!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 303.1,
+    "effort_db": -1.7,
+    "requests": 1
+  },
+  "pa_dentro/1": {
+    "speaker": "pana3",
+    "file": "8e737cd5665077988f10.mp3",
+    "sent": "[shouting a toast with friends, laughing] ¡Arriba, abajo, al centro y pa' dentro!",
+    "take": 1,
+    "heard": "¡Arriba, abajo, al centro y pa' dentro!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 273.9,
+    "effort_db": -5.3,
+    "requests": 1
+  },
+  "llegaron_frias/0": {
+    "speaker": "pana1",
+    "file": "037e4930be89abd8badc.mp3",
+    "sent": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "take": 1,
+    "heard": "¡Llegaron las frías!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 336.6,
+    "effort_db": -0.6,
+    "requests": 1
+  },
+  "llegaron_frias/1": {
+    "speaker": "pana2",
+    "file": "7d12f4254fe8b7f6a18f.mp3",
+    "sent": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "take": 1,
+    "heard": "¡Llegaron las frías!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 344.5,
+    "effort_db": 4.9,
+    "requests": 1
+  },
+  "llegaron_frias/2": {
+    "speaker": "pana3",
+    "file": "b72404d47c1a06092cd0.mp3",
+    "sent": "[shouting to friends, thrilled] ¡Llegaron las frías!",
+    "take": 1,
+    "heard": "¡Llegaron las frías!",
+    "sim": 1.0,
+    "asr": "small",
+    "f0_med": 326.7,
+    "effort_db": -0.2,
+    "requests": 1
   }
 }

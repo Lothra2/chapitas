@@ -1,0 +1,19 @@
+{
+ "category": "sfx",
+ "key": "brindis_salud",
+ "entry": {
+  "file": "brindis_salud_1.mp3",
+  "duration": 1.446,
+  "gain": 0.8,
+  "variants": [
+   "brindis_salud_1.mp3",
+   "brindis_salud_2.mp3",
+   "brindis_salud_3.mp3"
+  ],
+  "durations": [
+   1.446,
+   1.3154,
+   1.4053
+  ]
+ }
+}

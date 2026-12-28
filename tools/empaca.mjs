@@ -33,7 +33,8 @@ const son = join(a, 'assets/audio');
 const cortos = {};
 for (const f of (await readdir(son)).sort()) {
   const p = join(son, f);
-  if (!f.endsWith('.mp3') || (await stat(p)).size > 250000) continue;
+  // La musica de los carros baja nada mas en el lugar que la usa.
+  if (!f.endsWith('.mp3') || f.startsWith('carro_') || (await stat(p)).size > 250000) continue;
   cortos[f] = (await readFile(p)).toString('base64');
   await rm(p);
 }

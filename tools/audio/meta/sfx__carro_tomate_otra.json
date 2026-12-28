@@ -1,0 +1,14 @@
+{
+ "category": "sfx",
+ "key": "carro_tomate_otra",
+ "entry": {
+  "file": "carro_tomate_otra.mp3",
+  "duration": 20.491,
+  "loop": {
+   "start": 0.25,
+   "end": 20.240998
+  },
+  "gain": 0.25,
+  "cancion": "tomate_otra"
+ }
+}

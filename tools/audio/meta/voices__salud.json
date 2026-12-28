@@ -1,0 +1,27 @@
+{
+ "category": "voices",
+ "key": "salud",
+ "entry": {
+  "file": "voz_salud_pana1_1.mp3",
+  "duration": 0.921,
+  "gain": 1.0,
+  "variants": [
+   "voz_salud_pana1_1.mp3",
+   "voz_salud_pana2_2.mp3",
+   "voz_salud_pana3_3.mp3"
+  ],
+  "durations": [
+   0.921,
+   1.033,
+   1.352
+  ],
+  "speakers": [
+   "pana1",
+   "pana2",
+   "pana3"
+  ],
+  "speaker": "pana1",
+  "text": "¡Salud!",
+  "event": "salud"
+ }
+}
