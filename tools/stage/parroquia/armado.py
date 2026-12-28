@@ -251,8 +251,8 @@ def bisagra(cu, lado=-1):
     return K.trans(x, y, 0) @ K.rot_z(lado * a) @ K.trans(-x, -y, 0)
 
 
-def pone_cuerpo(mb, nombre, det, abierta, pintura, dens=1.0, lado=-1):
-    """Adds the body with the current transform of mb.  pintura: linear rgb."""
+def pone_cuerpo(mb, nombre, det, abierta, pintura, dens=1.0, lado=-1, cola=False):
+    """Adds the body with the current transform of mb.  pintura: linear rgb.  cola: the tail lamps are on."""
     cu = CO.modelo(nombre); ch = {}
     Mt = bisagra(cu, lado) if abierta else None
     base = mb.xf
@@ -266,6 +266,11 @@ def pone_cuerpo(mb, nombre, det, abierta, pintura, dens=1.0, lado=-1):
         if mat == "carro_vidrio":
             with K.state(mb, mat=mat, nolm=True):
                 mb.raw(P, pz["T"], None, None, None, col)
+                mb.g().extras.setdefault("N", []).append(N)
+            continue
+        if cola and pz.get("cual") == "stop":
+            with K.state(mb, mat="luz_f_cola", nolm=True):
+                mb.raw(P, pz["T"], pz["UV"], None, None, (1, 1, 1))
                 mb.g().extras.setdefault("N", []).append(N)
             continue
         h = pz["hoja"]

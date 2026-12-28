@@ -100,7 +100,7 @@ def monte(d):
 SETS = dict(
     p_asfalto=lambda: from_ph("p_asfalto", "asphalt_04", nrm_size=512, q=84, base_fn=lambda d: grade(even(d, .07, .75), gain=.30, sat=.25, tint=(1.0, 1.0, 1.03)), nrm_k=1.5, rough=(.92, -.02)),
     p_acera=lambda: from_ph("p_acera", "dirty_concrete", frac=.8, off=(.3, .55), q=80, base_fn=lambda d: grade(even(d, .07, .85), gain=1.0, sat=.5, tint=(1.0, .995, .97))),
-    p_viaducto=lambda: from_ph("p_viaducto", "concrete_wall_008", q=82, base_fn=lambda d: streaks(grade(even(d, .12, .6), gain=1.55, sat=.32, tint=(1.0, .99, .95)), .25), nrm_k=1.3),
+    p_viaducto=lambda: from_ph("p_viaducto", "concrete_wall_008", q=82, base_fn=lambda d: streaks(grade(even(d, .12, .6), gain=1.55, sat=.32, tint=(1.0, .99, .95)), .09), nrm_k=1.3),
     p_ladrillo=lambda: from_ph("p_ladrillo", "large_red_bricks", q=84, base_fn=lambda d: neutral(d, .62, .72, .85), nrm_k=.9),
     p_friso=lambda: from_ph("p_friso", "painted_plaster_wall", size=512, nrm_size=512, base_fn=lambda d: neutral(d, .82, .92, 1.25), nrm_k=1.1),
     p_metal=lambda: from_ph("p_metal", "green_metal_rust", size=512, nrm_size=256, base_fn=lambda d: neutral(d, .80, .80, 1.1), rough=(.8, 0.0)),
@@ -131,6 +131,18 @@ def halo():
     im = np.zeros((n, n, 4), np.uint8); im[..., :3] = 255; im[..., 3] = (a * 255 + .5).astype(np.uint8); Image.fromarray(im).save(os.path.join(WORK, "tex", "halo_base.webp"), lossless=True)
 
 
+
+def encendidas():
+    """What shines in two materials: the red of the tail lamps that are on, and the 8 x 8 lamps of a stadium tower."""
+    im = Image.open(os.path.join(TEXDIR, "luces_base.webp")).convert("RGB"); im.save(os.path.join(TEXDIR, "luces_cola_base.webp"), quality=88, method=6); a = np.asarray(im, np.float32) / 255
+    rojo = np.clip((a[..., 0] - 1.6 * a[..., 1] - .10) * 2.2, 0, 1); bl = cv2.GaussianBlur(rojo, (0, 0), 7); e = rojo * (.35 + .9 * bl ** 1.5)
+    Image.fromarray((np.clip(np.stack([e, e * .085, e * .045], -1), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(TEXDIR, "luces_cola_emit.webp"), quality=90, method=6)
+    n = 128; y, x = np.mgrid[0:n, 0:n]; r = np.hypot((x + .5) / 16 % 1 - .5, (y + .5) / 16 % 1 - .5); rs = np.random.RandomState(4); k = np.kron(rs.uniform(.72, 1.0, (8, 8)), np.ones((16, 16))); k *= np.kron((rs.rand(8, 8) > .06) * .94 + .06, np.ones((16, 16)))
+    t = np.clip(1.25 - r / .40, 0, 1) ** 1.2 * k; Image.fromarray((np.repeat(t[..., None], 3, 2) * 255 + .5).astype(np.uint8)).save(os.path.join(TEXDIR, "torre_emit.webp"), quality=92, method=6); Image.fromarray(np.zeros((8, 8, 3), np.uint8)).save(os.path.join(TEXDIR, "torre_base.webp"), lossless=True)
+
+
 if __name__ == "__main__":
-    halo()
-    main()
+    if "--luces" in sys.argv:
+        encendidas()
+    else:
+        halo(); main()

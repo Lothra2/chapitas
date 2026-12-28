@@ -130,21 +130,21 @@ ANG = 38.5
 PREMIO_R = 0.70              # radius of the prize sphere of an open trunk
 COCHES = [
     dict(id="L0", modelo="chispa", lado=-1, x=-3.75, d=6.4, pintura="rojo", abierta=True, kit="doble", luz="rosa", rin="aspas", det="cerca", calcos=[("flanco", 1.95, .50, "cal_maleta", dict(sg=1)), ("par", 0, .05, "vis_suena")]),
-    dict(id="L1", modelo="centella", lado=-1, x=-3.72, d=10.8, pintura="plata", abierta=False, rin="multi", det="medio", calcos=[("lun", 0, .04, "cal_viernes")]),
-    dict(id="L2", modelo="chispa", lado=-1, x=-3.72, d=15.0, pintura="amarillo", abierta=True, kit="triple", luz="azul", rin="aspas", det="medio", calcos=[("flanco", 1.95, .50, "cal_puro", dict(sg=1))]),
-    dict(id="L3", modelo="lanchon", lado=-1, x=-3.80, d=19.6, pintura="vinotinto", abierta=True, kit="casero", luz="ambar", falda=False, det="medio"),
-    dict(id="L4", modelo="cabra", lado=-1, x=-3.75, d=24.6, pintura="blanco", abierta=True, kit="cabra", luz="verde", det="lejos"),
-    dict(id="L5", modelo="centella", lado=-1, x=-3.75, d=28.8, pintura="azul", abierta=False, det="lejos"),
+    # an empty place between two cars: that is where they dance
+    dict(id="L2", modelo="chispa", lado=-1, x=-3.72, d=15.5, pintura="amarillo", abierta=True, kit="triple", luz="azul", rin="aspas", det="cerca", calcos=[("flanco", 1.95, .50, "cal_puro", dict(sg=1))]),
+    dict(id="L3", cola=True, modelo="lanchon", lado=-1, x=-3.80, d=20.0, pintura="vinotinto", abierta=True, kit="casero", luz="ambar", falda=False, det="medio"),
+    dict(id="L4", modelo="cabra", lado=-1, x=-3.75, d=24.9, pintura="blanco", abierta=True, kit="cabra", luz="verde", det="lejos"),
+    dict(id="L5", cola=True, modelo="centella", lado=-1, x=-3.75, d=28.8, pintura="azul", abierta=False, det="lejos"),
     dict(id="R0", modelo="centella", lado=1, x=3.80, d=7.6, pintura="azul", abierta=True, kit="torre", luz="azul", rin="multi", det="cerca", calcos=[("flanco", 2.15, .47, "cal_bombazo", dict(sg=-1)), ("lun", 0, .04, "cal_suena")]),
     dict(id="R1", modelo="cabra", lado=1, x=3.78, d=12.0, pintura="verde", abierta=True, kit="cabra", luz="ambar", det="medio"),
     dict(id="R2", modelo="burra", lado=1, x=3.80, d=16.3, pintura="negro", abierta=True, kit="pared", luz="morado", det="medio"),
-    dict(id="R3", modelo="chispa", lado=1, x=3.75, d=20.9, pintura="blanco", abierta=False, det="medio", calcos=[("lun", 0, .06, "cal_turbo")]),
+    dict(id="R3", cola=True, modelo="chispa", lado=1, x=3.75, d=20.9, pintura="blanco", abierta=False, det="medio", calcos=[("lun", 0, .06, "cal_turbo")]),
     dict(id="R4", modelo="chispa", lado=1, x=3.75, d=25.1, pintura="naranja", abierta=True, kit="doble", luz="verde", det="lejos"),
     dict(id="R5", modelo="lanchon", lado=1, x=3.85, d=29.4, pintura="crema", abierta=False, det="lejos"),
     # behind the plate, parked the other way round: their trunks look at the pitcher
     dict(id="A0", modelo="centella", lado=1, x=3.90, d=-7.2, frente=-1, pintura="vinotinto", abierta=True, kit="cajon", luz="rosa", rin="aspas", det="medio", calcos=[("lun", 0, .04, "cal_viernes")]),
     dict(id="A1", modelo="chispa", lado=1, x=4.0, d=-11.8, frente=-1, pintura="negro", abierta=True, kit="radio", luz="ambar", falda=False, rin="multi", det="medio"),
-    dict(id="A2", modelo="cabra", lado=-1, x=-4.1, d=-13.6, frente=-1, pintura="naranja", abierta=False, det="medio"),
+    dict(id="A2", cola=True, modelo="cabra", lado=-1, x=-4.1, d=-13.6, frente=-1, pintura="naranja", abierta=False, det="medio"),
     dict(id="A3", modelo="lanchon", lado=-1, x=-4.0, d=-18.4, frente=-1, pintura="plata", abierta=True, kit="cajon", luz="azul", det="medio"),
     dict(id="A4", modelo="burra", lado=1, x=4.8, d=-17.4, frente=-1, pintura="blanco", abierta=False, det="lejos"),
     dict(id="A5", modelo="chispa", lado=-1, x=-3.6, d=-23.6, frente=-1, pintura="azul", abierta=False, det="lejos"),

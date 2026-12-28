@@ -41,6 +41,7 @@ MATS = {
     # ---- lights of the cars (see src/gfx/noche.ts: luz_r_* breathes with the music, luz_eq is a level meter)
     "luz_eq":        dict(base=(0.02, 0.02, 0.02, 1), rough=0.3, emissive=(1.0, 0.0, 0.0), emissive_strength=3.0),
     "luz_f_stop":    dict(base=(0.3, 0.01, 0.01, 1), rough=0.3, emissive=(1.0, 0.03, 0.015), emissive_strength=3.0),
+    "luz_f_cola":    dict(base=(1, 1, 1, 1), rough=0.15, tex="luces_cola", emissive=(1.0, 1.0, 1.0), emissive_strength=2.6),
     "luz_f_faro":    dict(base=(1, 1, 1, 1), rough=0.3, emissive=(1.0, 0.86, 0.62), emissive_strength=9.0),
     # ---- lamps
     "luz_poste":     dict(base=(1, .95, .85, 1), rough=0.4, emissive=(1.0, .74, .42), emissive_strength=26.0),
@@ -51,6 +52,7 @@ MATS = {
     "luz_f_iglesia": dict(base=(.05, .04, .03, 1), rough=0.6, emissive=(1.0, .62, .26), emissive_strength=0.85),
     "luz_f_ventana": dict(base=(.05, .05, .05, 1), rough=0.6, emissive=(.80, .92, 1.0), emissive_strength=1.1),
     "luz_f_cortina": dict(base=(.05, .04, .03, 1), rough=0.6, emissive=(1.0, .56, .22), emissive_strength=0.9),
+    "luz_f_torre":   dict(base=(0, 0, 0, 1), rough=1.0, tex="torre", emissive=(.80, .90, 1.0), emissive_strength=5.0, clamp=True),
     "luz_f_rojo":    dict(base=(.1, .01, .01, 1), rough=0.4, emissive=(1.0, .05, .02), emissive_strength=10.0),
     # ---- painted glow, added on screen by the game
     "halo_poste":    dict(base=(1, 1, 1, 1), tex="halo", unlit=True, alpha="BLEND", clamp=True, double=True),

@@ -20,7 +20,7 @@ def coche(mb, s, det="cerca", dens=1.0):
     rs = s.get("dens", 1.0)
     old = mb.dens; mb.dens = old * dens
     bl = -s.get("cara", 1)                                  # a back door opens away from the side that is seen
-    AR.pone_cuerpo(mb, nom, det, ab, col, lado=bl)
+    AR.pone_cuerpo(mb, nom, det, ab, col, lado=bl, cola=bool(s.get("cola")))
     rin = s.get("rin", RIN[nom]); est, crin = rin if isinstance(rin, tuple) else (rin, RIN[nom][1]); yv, yd = m["ruedas"]; vira = s.get("vira", 0.0)
     for sg in (-1, 1):
         for k, y in enumerate((yv, yd)):

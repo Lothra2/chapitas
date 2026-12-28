@@ -112,15 +112,15 @@ def pared(mb, eje, c, a0, a1, h0, h1, mira, mat, col, dens=.6, chart="new", st0=
     return K.fquad(mb, *q, n, st=st, uv=uv, chart=chart, **kw)
 
 
-def pared_sucia(mb, x, a0, a1, h0, h1, mat, col, dens, chart, lm, st0=(0, 0), chorros=(), seed=0, na=None):
-    """Side wall in the plane x with rain stains: darker foot, runs under every sill in `chorros` (d0, d1, h), damp patches."""
-    na = na or max(2, int((a1 - a0) / .32)); nh = max(2, int((h1 - h0) / .34)); D, H = np.meshgrid(np.linspace(a0, a1, na + 1), np.linspace(h0, h1, nh + 1)); P = np.stack([np.full(D.shape, x), D, H], -1)
+def pared_sucia(mb, x, a0, a1, h0, h1, mat, col, dens, chart, lm, st0=(0, 0), chorros=(), seed=0, na=None, eje="x"):
+    """Side wall in the plane x (or front wall in the plane d = x) with rain stains: darker foot, runs under every sill in `chorros` (d0, d1, h), damp patches."""
+    na = na or max(2, int((a1 - a0) / .32)); nh = max(2, int((h1 - h0) / .34)); D, H = np.meshgrid(np.linspace(a0, a1, na + 1), np.linspace(h0, h1, nh + 1)); P = np.stack([np.full(D.shape, x), D, H] if eje == "x" else [D, np.full(D.shape, x), H], -1)
     v = .80 + .34 * vnoise(D + seed, H + 11, 1.5, 51) + .16 * (vnoise(D + seed, H * .35 + 5, .55, 53) - .5); v = v * (1 - .42 * ss(1.1, .0, H - .1) * (.45 + .55 * vnoise(D, H, .7, 57)))
     for d0, d1, h in chorros:
         for q in np.linspace(d0, d1, 3):
             v = v * (1 - .38 * np.exp(-((D - q) / .13) ** 2) * ss(h + .05, h - .15, H) * ss(h - 1.7 - .5 * ((q * 7) % 1), h - .2, H))
     v = v * (1 - .30 * ss(h1 - .55, h1, H) * vnoise(D + 3, H * 0, .8, 59)); c = np.array(col)[None, None] * v[..., None] * (1 + np.array([.05, 0, -.06]) * (1 - v)[..., None])
-    M(mb, mat, lm=lm, dens=dens, col=col); st = np.stack([D - a0 + st0[0], H - h0 + st0[1]], -1); K.patch(mb, P, uv=np.stack([D, H], -1) * mb.uvs, st=st, hint=(1, 0, 0), chart=chart, col=c)
+    M(mb, mat, lm=lm, dens=dens, col=col); st = np.stack([D - a0 + st0[0], H - h0 + st0[1]], -1); K.patch(mb, P, uv=np.stack([D, H], -1) * mb.uvs, st=st, hint=(1, 0, 0) if eje == "x" else (0, -1, 0), chart=chart, col=c)
 
 
 def reja_ventana(mb, x, dc, hc, w, h, mira=1, col=BLANCO, n=6, luz=None, lm=None):
@@ -218,7 +218,9 @@ def caseta(mb, meta):
         l = lm_at(a, b); M(mb, mat, lm=l, dens=.55); ch = mb.new_chart()
         ab, ar = (((15.35, 16.65, 1.02), (18.3, 19.4, 2.35)), ((15.3, 16.7, 3.72), (18.45, 19.55, 3.72), (17.35, 18.15, 3.5))) if a == d0 else (((22.55, 23.85, 1.02), (25.35, 26.45, 1.02)), ((23.7, 25.1, 3.72),))
         pared_sucia(mb, x, a, b, 0, 2.86, mat, col, .55, ch, l, chorros=ab, seed=a); pared(mb, "x", x, a, b, 2.86, 3.10, 1, "friso", (.42, .41, .38), dens=.55, chart=ch, st0=(0, 2.86), lm=l); pared_sucia(mb, x, a, b, 3.10, H, mat, tuple(np.array(col) * .97), .55, ch, l, st0=(0, 3.1), chorros=ar, seed=a + 3)
-    pared(mb, "d", d0, xo, x, 0, H, -1, "friso", (.45, .44, .41), dens=.42, lm=0)
+    M(mb, "friso", lm=0, dens=.42); ch = mb.new_chart(); pared_sucia(mb, d0, xo, x, 0, H, "friso", (.45, .44, .41), .42, ch, 0, chorros=((-12.9, -11.9, 5.7), (-16.4, -15.8, 5.7)), seed=9, eje="d", na=20)
+    letrero(mb, "valla1", (-13.0, d0, 3.02), (1, 0, 0), .50, (0, -1, 0), lm=0, col=(.60, .58, .56))                                                     # a shop that painted its ad on somebody else's wall
+    M(mb, "metal_pintado", lm=0, dens=.6, col=(.52, .53, .51)); K.slab(mb, (-9.62, d0 - .16, 1.35), (-9.18, d0, 2.0)); mb.set(col=(.16, .17, .18)); K.slab(mb, (-9.54, d0 - .17, 1.62), (-9.26, d0 - .16, 1.90)); mb.tube([(-9.4, d0 - .06, 2.0), (-9.4, d0 - .06, 4.9), (-9.15, d0 - .06, 5.3)], .025, n=5, chart=mb.new_chart(dens=.2), st=(0, 0))
     M(mb, "friso", lm=1, dens=.25, col=(.52, .51, .47)); K.slab(mb, (xo - .1, d0 - .35, H), (x + .38, d1 + .3, H + .16))                                  # flat roof slab
     M(mb, "friso", lm=0, dens=.5, col=(.50, .49, .46)); K.slab(mb, (x - .02, dm - .14, 0), (x + .05, dm + .14, H)); K.slab(mb, (x - .02, d0, 0), (x + .04, d0 + .24, H))
     for dc in (15.6, 18.9, 22.4, 26.0):                                       # rebars left for a third floor that never came
@@ -423,6 +425,26 @@ def fondo(mb, meta):
         backdrop_frente=dict(az_deg=list(BACK["az"]), el_deg=list(BACK["el"]), origin=[c[0], c[1], c[2] - 95.0]), backdrop_atras=dict(az_deg=list(BACK["azb"]), el_deg=list(BACK["elb"]), origin=[c[0], c[1], c[2] + 60.0])))
 
 
+def brillos(mb, meta):
+    """What is brighter than a painting can be: the lamps of the stadium in front of their painted towers, and the glow of the lamps that are near."""
+    import lejos
+    c = g2b(CAMS["bateador"]["pos"]); mb.set(node="brillos", nolm=True, col=(1, 1, 1))
+    def tarjeta(mat, p, ojo, w, h, col, giro=0.0):
+        n = np.asarray(ojo, float) - p; n /= np.linalg.norm(n); s = np.cross([0, 0, 1.0], n); s /= np.linalg.norm(s); u = np.cross(n, s); mb.set(mat=mat)
+        mb.quad(p - s * w / 2 - u * h / 2, p + s * w / 2 - u * h / 2, p + s * w / 2 + u * h / 2, p - s * w / 2 + u * h / 2, uv=[[0, 0], [1, 0], [1, 1], [0, 1]], chart=None, col=tuple(col) + (1,))
+    for t in lejos.TORRES:
+        a, e = math.radians(t["az"]), math.radians(t["el"]); u = np.array([math.cos(e) * math.sin(a), math.cos(e) * math.cos(a), math.sin(e)]); r = (t["d"] + c[1]) / math.cos(a); k = 103.4 / r; giro = 1.0
+        tarjeta("luz_f_torre", c + u * 103.4, c, 7.6 * k * .97, 8.8 * k * .97, (1, 1, 1)); tarjeta("halo_poste", c + u * 103.0, c, 9.5, 9.5, (.060, .074, .090))
+    mb.set(node="escena")
+    for l in meta.lights:                                                        # the lamps on the viaduct, seen from home or from the pitcher
+        p = np.array([l["p"][0], -l["p"][2], l["p"][1]])
+        if l["name"].startswith("via_"):
+            tarjeta("halo_poste", p + [0, 0, -.05], c if p[1] > 0 else g2b(CAMS["pitcher"]["pos"]), 3.4, 3.4, (.34, .20, .085))
+        elif l["name"].startswith(("bombillo_", "carrito")):
+            tarjeta("halo_poste", p + np.array([.02, 0, 0]), c if p[1] > 0 else g2b(CAMS["pitcher"]["pos"]), 1.5, 1.5, (.30, .19, .09))
+    mb.set(nolm=False)
+
+
 def finish_meta(mb, meta):
     meta.mark("home", (0, 0, 0)); meta.mark("pitcher", (0, 10.0, 0)); blanco = np.array([0.0, 3.5])
     for i, (x, d, h, sit) in enumerate(PUESTOS):
@@ -474,6 +496,8 @@ def build(merge=True, con=("todo",)):
         import arboles
         arboles.build(mb, meta)
     finish_meta(mb, meta); fondo(mb, meta)
+    if merge:
+        brillos(mb, meta)
     meta.farol = dict(cfg.FAROL_JSON)
     if merge:
         merge_nodes(mb, FIJOS, "escena")
