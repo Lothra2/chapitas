@@ -93,6 +93,33 @@ describe('la ayuda a quien batea', () => {
     expect(da / N).toBeGreaterThan(0.88);
   });
 
+  it('el mismo aro sirve para los dos botones, y el palazo perdona menos', () => {
+    const tira = (power: boolean, alto: number): { da: number; lado: number } => {
+      const rng = new Rng(5);
+      let da = 0;
+      const lados: number[] = [];
+      for (let i = 0; i < 90; i++) {
+        const s = pitcheo('normal', i, rng);
+        while (falta(s) > 0) s.step();
+        const L = s.launch.cross;
+        s.swingNow(L.x, L.y + alto, power);
+        while (!s.contact && !s.outcome) s.step();
+        if (!s.contact) continue;
+        da++;
+        lados.push(s.contact.sprayDeg);
+      }
+      return { da, lado: lados.sort((a, b) => a - b)[lados.length >> 1] ?? 0 };
+    };
+    const suave = tira(false, -0.012);
+    const duro = tira(true, -0.012);
+    expect(suave.da).toBeGreaterThan(84);
+    expect(duro.da).toBeGreaterThan(84);
+    // Tocando cuando cierra, con cualquiera de los dos sale para el medio.
+    expect(Math.abs(suave.lado)).toBeLessThan(10);
+    expect(Math.abs(duro.lado)).toBeLessThan(10);
+    expect(tira(true, 0.045).da).toBeLessThan(tira(false, 0.045).da);
+  });
+
   it('una persona con el dedo le da a la mayoria con camara lenta, y a la velocidad de la calle le cuesta mas', () => {
     // Ve la pista con un cuarto de segundo de atraso, lleva el dedo como lo lleva la gente y toca cuando cierra el aro.
     const F = 1 / 60;
@@ -111,7 +138,7 @@ describe('la ayuda a quien batea', () => {
         const vista: ({ x: number; y: number } | null)[] = [];
         let paso = 1;
         let acc = 0;
-        let cerro = tarde > 0 ? Infinity : 0;
+        let cerro = Infinity;
         let t = 0;
         while (!s.swing && s.phase !== 'en_juego' && !s.outcome) {
           paso += (reloj(s, d, lenta) - paso) * Math.min(1, F * 16);
@@ -134,7 +161,8 @@ describe('la ayuda a quien batea', () => {
             mira.x += (p.x - mira.x) * k;
             mira.y += (p.y - mira.y) * k;
           }
-          if (cerro === Infinity && falta(s) <= 0) cerro = t + tarde;
+          // Quien se adelanta toca antes de que cierre: se cuenta con el paso que lleva el reloj.
+          if (cerro === Infinity && s.phase === 'vuelo' && s.time - momento(s) >= Math.min(0, tarde) * paso) cerro = t + Math.max(0, tarde);
           if (t >= cerro && s.phase === 'vuelo') s.swingNow(mira.x, mira.y - 0.012, false);
         }
         if (!s.swing) continue;

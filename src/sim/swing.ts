@@ -31,6 +31,8 @@ export interface BatPose {
 export interface SwingPlan {
   t0: number; // segundo en que arranca
   T: number; // duracion hasta el contacto ideal
+  /** Cuanto del swing capturado se recorre en ese tiempo. */
+  tramo: number;
   power: boolean;
   estilo: Estilo;
   root: V3;
@@ -52,6 +54,9 @@ export const HANDS = 0.115;
 /** Cuanto del swing capturado se recorre desde el toque hasta el contacto. */
 const TRAMO = 0.118;
 const TRAMO_PALAZO = 0.14;
+/** Del toque al contacto, en segundos. */
+export const TARDA = 0.15;
+export const TARDA_PALAZO = 0.17;
 /** El palazo arranca mas lento y llega mas rapido. */
 const LATIGO = 0.2;
 
@@ -79,7 +84,7 @@ export function stancePose(root: V3 = FIELD.batterRoot, t = 0, estilo: Estilo = 
 /** Segundo del swing capturado que toca en el instante t. */
 export function swingTau(plan: SwingPlan, t: number): number {
   const phi = (t - plan.t0) / plan.T;
-  const tramo = plan.power ? TRAMO_PALAZO : TRAMO;
+  const tramo = plan.tramo;
   const a = plan.power ? LATIGO : 0.06;
   if (phi <= 1) return -tramo * (1 - phi - a * phi * (phi - 1));
   const rate = (tramo * (1 + a)) / plan.T;
@@ -115,7 +120,8 @@ export function planSwing(input: SwingInput, t0: number, rEff: number, root: V3 
   const de = Math.atan2(d.y, d.x) - Math.atan2(buf[DIR + 1], buf[DIR + 2]);
   return {
     t0,
-    T: input.power ? 0.17 : 0.15,
+    T: input.power ? TARDA_PALAZO : TARDA,
+    tramo: input.power ? TRAMO_PALAZO : TRAMO,
     power: input.power,
     estilo,
     root,
@@ -176,7 +182,7 @@ export interface Contact {
   sprayDeg: number;
   /** 0..1, que tan de lleno. */
   quality: number;
-  /** Adelantado (< 0) o atrasado (> 0), en segundos. */
+  /** Cuanto despues de su punto ideal la encontro el palo, en segundos: positivo si el swing salio adelantado. */
   timing: number;
   p: V3;
 }

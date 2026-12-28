@@ -791,7 +791,7 @@ export class UI {
           null,
           h('b', null, 'Pitchear'),
           h('p', null, 'Escoge la carta del pitcheo. Arrastra el dedo para mover la mira sobre la boca de la gavera.'),
-          h('p', null, 'Hala el botón LANZA hacia abajo y suéltalo cuando el aro cierre. Mientras más halas, más duro va y más se te escapa.'),
+          h('p', null, 'Hala el botón LANZA derechito hacia abajo y suéltalo cuando el aro cierre. Mientras más halas, más duro va y más se te escapa. Si lo ladeas, se va para ese lado.'),
           h('p', null, 'Mézclalos. Si repites, el bateador te lee. Una lenta después de una rápida lo deja abanicando.'),
         ),
         h(

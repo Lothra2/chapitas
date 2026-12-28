@@ -7,7 +7,7 @@ import type { Gfx } from '../gfx/renderer';
 import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
 import { Atajada } from './atajada';
-import { camino, falta, pista, reloj } from './turno';
+import { camino, falta, momento, pista, reloj } from './turno';
 import { Suspenso } from './suspenso';
 import { Parranda } from './parranda';
 import { Intro, TEMA } from './intro';
@@ -28,7 +28,7 @@ import { CUADRA } from '../gfx/pitcher';
 import { DIFFICULTY, Difficulty, Memoria, cpuPitch, cpuSwing, humanPitchError, lectura, recuerda } from '../sim/ai';
 import { CHAPA_R, DT, FIELD, GRAVITY } from '../sim/field';
 import { Rng, mixSeed } from '../sim/rng';
-import type { SwingInput } from '../sim/swing';
+import { HANDS, SWEET, type SwingInput } from '../sim/swing';
 import type { NetSession, NetMsg } from '../net/session';
 
 type Phase = 'intro' | 'menu' | 'espera' | 'apunta' | 'impulso' | 'vivo' | 'muestra' | 'final';
@@ -132,6 +132,10 @@ export class Game {
   /** En linea, si se batea en camara lenta: lo escogio quien abrio la sala. */
   private netLenta = true;
   private lentoOido = false;
+  /** La mira del bateador esta puesta por donde viene la chapa. */
+  private puesta = false;
+  /** A que paso iba el reloj cuando toco BATEA. */
+  private swingPaso = 1;
   /** Ida y vuelta de la senal, en segundos. */
   private rtt = 0.35;
   /** Cuando salio el ultimo pitcheo mio hacia el otro, en el reloj de verdad. */
@@ -886,7 +890,7 @@ export class Game {
     w.reticles.pci.visible = false;
     w.reticles.hint.visible = false;
     w.reticles.aim.visible = true;
-    w.reticles.setAim(this.aim.u, this.aim.v, Math.abs(this.aim.u) <= 1 && Math.abs(this.aim.v) <= 1);
+    this.poneMira();
     this.ui.pitchUI({
       pitches: PITCHES,
       power: this.match.power[this.fldTeam],
@@ -902,6 +906,7 @@ export class Game {
       onPadMove: (p, s) => {
         this.pull = p;
         this.side = s;
+        this.poneMira();
       },
       onPadUp: (r) => this.padUp(r),
     });
@@ -912,9 +917,22 @@ export class Game {
   private moveAim(dx: number, dy: number): void {
     if (this.phase !== 'apunta' && this.phase !== 'impulso') return;
     const k = 2.6 / (this.ui.u * 26);
-    this.aim.u = Math.max(-1.8, Math.min(1.8, this.aim.u + dx * k));
+    // El pitcher mira al reves que el bateador: lo que en su pantalla es derecha, en la calle es -X.
+    this.aim.u = Math.max(-1.8, Math.min(1.8, this.aim.u - dx * k));
     this.aim.v = Math.max(-1.9, Math.min(1.9, this.aim.v - dy * k));
-    this.world.reticles.setAim(this.aim.u, this.aim.v, Math.abs(this.aim.u) <= 1 && Math.abs(this.aim.v) <= 1);
+    this.poneMira();
+  }
+
+  /** La mira del pitcheo. Halando torcido se ladea para ese mismo lado, que es para donde se va a ir la chapa. */
+  private poneMira(): void {
+    const def = PITCH_BY_ID[this.selected];
+    const u = this.aim.u + (this.phase === 'impulso' ? this.ladeo(this.side, this.pull) * this.diff.pitchErr * def.wild : 0);
+    this.world.reticles.setAim(u, this.aim.v, Math.abs(u) <= 1 && Math.abs(this.aim.v) <= 1);
+  }
+
+  /** Lo que tuerce el lanzamiento un dedo ladeado, para el mismo lado en que se ve en la pantalla. */
+  private ladeo(side: number, effort: number): number {
+    return -side * (0.6 + effort * 0.6);
   }
 
   private padDown(): void {
@@ -925,6 +943,7 @@ export class Game {
     }
     this.phase = 'impulso';
     this.pull = 0;
+    this.side = 0;
     this.ring = 0;
     this.ringDir = 1;
     const def = PITCH_BY_ID[this.selected];
@@ -954,7 +973,7 @@ export class Game {
       // El aro: soltar antes de que cierre la deja baja, despues la deja alta.
       const miss = Math.max(0, 0.9 - this.ring) / 0.9;
       gv = this.ringDir > 0 ? -miss : miss;
-      gu *= 0.6 + effort * 0.6;
+      gu = this.ladeo(gu, effort);
       gv *= 0.6 + effort * 0.6;
     }
     const e = humanPitchError(def, this.diff, gu, gv, this.rng);
@@ -1041,6 +1060,7 @@ export class Game {
     if (!input) return;
     this.swung = true;
     this.swingTick = input.tick;
+    this.swingPaso = Math.max(0.15, this.simScale);
     this.pciPulse = 1;
     this.net?.send({ t: 'swing', n: this.pitchNo, input });
   }
@@ -1150,7 +1170,7 @@ export class Game {
         const son = power ? 'swing_fuerte' : 'swing';
         const extra = demo ? 0 : this.susp.demora;
         const rate = extra > 0.15 ? 0.6 : 1;
-        const falta = (power ? 0.17 : 0.15) + (1 - this.simScale) * 0.058 + extra;
+        const falta = (sim.swing?.T ?? 0.15) + (1 - this.simScale) * 0.058 + extra;
         this.audio.sfx(son, { gain: g, rate, delay: Math.max(0, falta - this.audio.pico(son) / rate) });
         if (sim.swing) w.batterSwing(sim.swing, sim.time);
         break;
@@ -1158,13 +1178,13 @@ export class Game {
       case 'abanico': {
         if (this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control) && !demo) {
           // Que fue lo que fallo: si con la misma mira y a tiempo le daba, fue el momento.
-          const justo = sim.idealSwingTick(!!sim.swing?.power) + 4;
+          const justo = Math.round(momento(sim) / DT);
           const ms = (this.swingTick - justo) * DT * 1000;
           const i = sim.input ?? { tick: this.swingTick, aimX: this.pci.x, aimY: this.pci.y, power: false };
           const dy = i.aimY - sim.launch.cross.y;
           const dx = i.aimX - sim.launch.cross.x;
-          const momento = Math.abs(ms) > 60 || !!presiente(sim.cfg, { ...i, tick: justo }).contact;
-          const txt = momento ? (ms < 0 ? 'Muy temprano' : 'Muy tarde') : Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 'Le pasaste por arriba' : 'Le pasaste por abajo') : 'Lejos de la chapa';
+          const fueLaHora = Math.abs(ms) > 60 || !!presiente(sim.cfg, { ...i, tick: justo }).contact;
+          const txt = fueLaHora ? (ms < 0 ? 'Muy temprano' : 'Muy tarde') : Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 'Le pasaste por arriba' : 'Le pasaste por abajo') : 'Lejos de la chapa';
           this.ui.timing(txt, 1100);
         }
         break;
@@ -1181,8 +1201,20 @@ export class Game {
           this.audio.tension(0);
           if (clean) this.shout(['batazo', 'epa_chamo'], this.batTeam);
           if (this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control)) {
-            const ms = c.timing * 1000;
-            this.ui.timing(Math.abs(ms) < 9 ? '¡Perfecto!' : ms < -28 ? 'Adelantado' : ms > 28 ? 'Atrasado' : ms < 0 ? 'Un pelo adelantado' : 'Un pelo atrasado', 1100);
+            // En el reloj de quien juega: con la calle frenada, un dedo que falla poquito falla milesimas de la jugada.
+            const ms = ((this.swingTick * DT - momento(sim)) * 1000) / this.swingPaso;
+            const largo = c.s - HANDS - SWEET;
+            const txt =
+              Math.abs(ms) > 110
+                ? ms < 0 ? 'Adelantado' : 'Atrasado'
+                : Math.abs(ms) > 45
+                  ? ms < 0 ? 'Un pelo adelantado' : 'Un pelo atrasado'
+                  : c.quality > 0.8
+                    ? '¡Perfecto!'
+                    : Math.abs(c.offset) > 0.4
+                      ? c.offset > 0 ? 'Le diste por debajo' : 'Le diste por arriba'
+                      : Math.abs(largo) > 0.16 ? (largo > 0 ? 'Con la puntica' : 'Pegado a las manos') : 'Bien';
+            this.ui.timing(txt, 1100);
           }
           this.ui.controlsHide();
           w.reticles.group.visible = false;
@@ -2284,8 +2316,8 @@ export class Game {
       }
       this.pciPulse = Math.max(0, this.pciPulse - dt * 4);
       // Verde cuando esta puesta por donde viene, como la mano cuando ataja.
-      const bien = ve && d.aro && Math.hypot(p!.x - this.pci.x, p!.y - this.pci.y) < d.batR + CHAPA_R;
-      w.reticles.setPci(this.pci.x, this.pci.y, bien, this.pciPulse);
+      if (!sim.swing) this.puesta = ve && d.aro && Math.hypot(p!.x - this.pci.x, p!.y - this.pci.y) < d.batR + CHAPA_R;
+      w.reticles.setPci(this.pci.x, this.pci.y, this.puesta, this.pciPulse);
       w.reticles.setAro(viene && !sim.swing && d.aro && this.settings.rastro ? falta(sim) : null);
       this.gfx.post.focusFx.value += ((prog > 0.3 && prog < 1.1 ? Math.min(0.6, (1 - this.simScale) * 1.6) : 0) - this.gfx.post.focusFx.value) * Math.min(1, dt * 8);
     }

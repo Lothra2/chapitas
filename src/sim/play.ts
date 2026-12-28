@@ -22,7 +22,7 @@ import {
 } from './field';
 import { Chapa, cloneChapa, stepAir, stepWorld, Impact, newChapa } from './chapa';
 import { Launch, PitchCall, RELEASE, solveLaunch } from './pitches';
-import { BatPose, Contact, SwingInput, SwingPlan, batPose, planSwing, stancePose, swingDone, tryContact } from './swing';
+import { BatPose, Contact, SwingInput, SwingPlan, batPose, planSwing, TARDA, TARDA_PALAZO, stancePose, swingDone, tryContact } from './swing';
 import type { Estilo } from './bateo';
 import { Rng, mixSeed } from './rng';
 
@@ -213,6 +213,9 @@ interface PathSample {
 
 const T_ROLIN_OUT = 2.0; // un rolin recogido antes de esto y antes de la raya de doble es out
 const MAX_INPLAY = 9;
+/** Lo que le queda al palo de alcance cuando una persona tira el palazo. */
+const ALCANCE_PALAZO = 0.85;
+
 /** El batazo perfecto se da un pelo antes del plato: ahi el palo la manda derecho. */
 export const ADELANTO = 0.008;
 /** Mas alto que esto no se recoge nada, aunque este quieta. */
@@ -384,9 +387,14 @@ export class PlaySim {
     return (this.tick - this.releaseTick) * DT;
   }
 
+  /** Batea una persona, y no la maquina: va guiada por un solo aro para los dos botones. */
+  private get conAro(): boolean {
+    return this.cfg.timingAssist > 0;
+  }
+
   /** Tick en que habria que arrancar un swing normal para llegar justo. */
   idealSwingTick(power = false): number {
-    const T = power ? 0.17 : 0.15;
+    const T = power && !this.conAro ? TARDA_PALAZO : TARDA;
     return Math.round((this.tRelease + this.launch.tToPlate - ADELANTO - T) / DT);
   }
 
@@ -407,6 +415,13 @@ export class PlaySim {
   private startSwing(input: SwingInput): void {
     const t0 = input.tick * DT;
     const plan = planSwing(input, t0, this.cfg.batR, this.batterRoot, this.cfg.estilo);
+    if (input.power && this.conAro) {
+      // El palazo de una persona llega a la misma hora que su swing normal y va igual de duro. Lo que cuesta es
+      // que perdona menos: las mismas carreras que con el normal, con mas jonrones y mas abanicadas.
+      plan.tramo *= TARDA / plan.T;
+      plan.T = TARDA;
+      plan.rEff *= ALCANCE_PALAZO;
+    }
     // Perdon de tiempo: el swing se estira o se apura un poco hacia el contacto ideal.
     const ideal = this.tRelease + this.launch.tToPlate - ADELANTO;
     const err = ideal - (t0 + plan.T);
