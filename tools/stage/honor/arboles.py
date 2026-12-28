@@ -137,8 +137,8 @@ def arbol(mb, meta, F, t):
             hrel = float(np.clip(0.5 + 0.5 * o[2], 0, 1)); hondo = float(np.clip(np.linalg.norm(o), 0, 1.1))
             sombra = (0.36 + 0.34 * hrel) * (0.60 + 0.40 * hondo)                          # dusk: the inside and the belly of a crown are dark
             Lz = luz_en(c, meta.lights)
-            Lz = Lz / (1 + 0.40 * Lz.max())                                                # the leaves near a lamp do not burn out
-            TI.append(np.clip(sombra * rs.uniform(0.80, 1.20) + 0.40 * Lz, 0, 1.0) * np.array([rs.uniform(0.92, 1.08), 1.0, rs.uniform(0.86, 1.08)]))
+            Lz = Lz * [0.78, 1.0, 0.70] / (1 + 0.40 * Lz.max())                            # the leaves near a lamp do not burn out and stay green
+            TI.append(np.clip(sombra * rs.uniform(0.80, 1.20) + 0.40 * Lz, 0, 1.0) * np.array([rs.uniform(0.80, 0.98), 1.0, rs.uniform(0.80, 1.00)]))
     mb.set(node=t["nodo"], mat="follaje", nolm=True, col=(1, 1, 1))
     n = len(C)
     VEG.add_cards(mb, np.array(C), np.array(NC), np.array(NS), np.array(SZ), np.array(CE), np.clip(np.array(TI), 0, 1), up=np.array(UP), flip=rs.rand(n) < 0.5)

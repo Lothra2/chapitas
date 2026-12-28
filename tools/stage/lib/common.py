@@ -47,7 +47,7 @@ _SUN = {
 NIGHT = _SUN[STAGE] is None
 DARK = STAGE in ("parroquia", "honor", "polar")                 # baked lamps carry a good part of the picture
 SUN_ELEV_DEG, SUN_AZ_OFF = _SUN[STAGE] or (45.0, (0.0, 1.0))    # elevation; horizontal (game x, game z) direction TO the sun, un-normalised
-SUN_STRENGTH = 0.0 if NIGHT else {"honor": 3.2}.get(STAGE, 4.0)
+SUN_STRENGTH = 0.0 if NIGHT else {"honor": 4.4}.get(STAGE, 4.0)
 
 
 def sun_dir_game():

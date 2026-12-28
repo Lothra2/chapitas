@@ -198,16 +198,17 @@ SEG = [((0.10, 1.0), (0.90, 1.0)), ((1.0, 0.93), (1.0, 0.55)), ((1.0, 0.45), (1.
 
 
 def marcador(mb, meta):
-    """Scoreboard on two poles at the left of the fence.  Its digits are seven lamps each: the game writes the score of the match in them
+    """Scoreboard on two poles in front of the fence, at the left.  Its digits are seven lamps each: the game writes the score of the match in them
     (material luz_led, uv = number of the digit and of the segment)."""
-    w, h = 3.3, 2.0
-    c = np.array([-11.35, 34.55, 4.55])
+    e = 0.84                                                                   # everything below is measured on a board of 3.3 x 2.0
+    w, h = 3.3 * e, 2.0 * e
+    c = np.array([-11.95, 33.52, 3.20])
     n = np.array([0.0 - c[0], 0.0 - c[1], 0.0]); n /= np.linalg.norm(n)
     n = n * 0.6 + np.array([0, -1.0, 0]) * 0.4; n /= np.linalg.norm(n)
     ex, ey = np.array([-n[1], n[0], 0.0]), np.array([0, 0, 1.0])
     ch = placa(mb, c, ex, ey, w, h, 0.16, "marcador", dens=0.9, col=(0.012, 0.03, 0.022))
     M(mb, "metal_pintado", node="cosas", lm=0, nolm=False, dens=0.5, col=(0.42, 0.44, 0.44))
-    for s in (-1.15, 1.15):
+    for s in (-1.15 * e, 1.15 * e):
         p = c + ex * s - n * 0.24
         mb.cyl((p[0], p[1], 0.0), (p[0], p[1], c[2] + h / 2 + 0.1), 0.06, 0.06, n=8, caps=(False, True))
     # a little roof keeps the rain off the lamps
@@ -223,7 +224,7 @@ def marcador(mb, meta):
             P = []
             for (px, py) in q:
                 px = px + 0.07 * py                                            # slanted like the real ones
-                P.append(c + ex * (x0 + px - w / 2) + ey * (h / 2 - y0 - dh + py) + n * 0.012)
+                P.append(c + (ex * (x0 + px) - ey * (y0 + dh - py)) * e - ex * w / 2 + ey * h / 2 + n * 0.012)
             uv = [[(k + 0.5) / 8.0, (s + 0.5) / 8.0]] * 6
             P = np.array(P)
             T = [[0, 5, 4], [0, 4, 3], [0, 3, 2], [0, 2, 1]]
@@ -236,7 +237,7 @@ def marcador(mb, meta):
     digito(4, 1.50, 1.06, 0.26, 0.45, 0.062)
     mb.set(nolm=False)
     meta.mark("marcador", (float(c[0]), float(c[1]), float(c[2])), size=[w, h])
-    meta.box((c[0] - 1.7, c[1] - 0.3, 3.5), (c[0] + 1.7, c[1] + 0.3, 5.7), "prop", "marcador")
+    meta.box((c[0] - w / 2, c[1] - 0.22, c[2] - h / 2), (c[0] + w / 2, c[1] + 0.40, c[2] + h / 2), "prop", "marcador")
 
 
 def radio(mb, meta):

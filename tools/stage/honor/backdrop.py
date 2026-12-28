@@ -23,7 +23,7 @@ AVILA = dict(az=(-30.0, 30.0), el=(-1.5, 13.5), size=(4096, 1024))
 FONDO = dict(az=(-180.0, 180.0), el=(-2.0, 9.5), size=(4096, 256))
 YC, Y0 = 8500.0, 3300.0                   # crest line and foot of the massif (metres north of the camera)
 EYE = 1.55
-CRUZ = dict(az=11.2, el=6.15, alto=0.62)  # bearing, elevation of its centre, height of the drawing in degrees
+CRUZ = dict(az=9.35, el=6.0, alto=0.74)  # bearing, elevation of its centre, height of the drawing in degrees
 HOTEL = dict(az=-9.3)
 
 U = SKY.generic_ucv_sky                   # (numeric helpers of the UCV sky step)
@@ -132,8 +132,8 @@ def render(spec, scale, hero):
     Eh = np.array(J["E_sky_h"], np.float32)
     oeste = np.asarray(S.sample(np.array([[2.5]]), np.array([[SKY.SOL_JUEGO]]), blur=4.0), np.float32)[0, 0]
     luz = dict(cielo=Eh * 0.9, oeste=oeste * 0.55)
-    haze = cv2.GaussianBlur(np.asarray(S.sample(np.full((1, W), 5.0), az_deg[None], blur=6.0), np.float32), (0, 0), W / 60.0)[0] * np.array([0.40, 0.44, 0.50], np.float32)
-    haze = haze + np.array([0.018, 0.012, 0.012], np.float32)
+    haze = cv2.GaussianBlur(np.asarray(S.sample(np.full((1, W), 5.0), az_deg[None], blur=6.0), np.float32), (0, 0), W / 60.0)[0] * np.array([0.25, 0.30, 0.36], np.float32)
+    haze = haze + np.array([0.010, 0.009, 0.012], np.float32)
     # ---- the land: column marching in blocks
     r = np.concatenate([np.geomspace(260.0, 3300.0, 200, endpoint=False), np.linspace(3300.0, 9300.0, int((1200 if hero else 320) * max(scale, 0.3)), endpoint=False),
                         np.geomspace(9300.0, 16000.0 if hero else 30000.0, 60)])

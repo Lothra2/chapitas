@@ -12,7 +12,7 @@ import os, sys, json, math
 import numpy as np
 import stage_export as SE
 
-EXPOSURE_HINT = 1.8             # toneMappingExposure for AgX, chosen in the real engine
+EXPOSURE_HINT = 2.2             # toneMappingExposure for AgX, chosen in the real engine
 BUDGET = dict(tris=90000, draws=85, glb=8e6, lightmaps=1.2e6, sky=2e6)
 
 
@@ -64,7 +64,7 @@ def main():
         lights=[], lights_baked=meta.lights,
         bounds=meta.bounds,
         backdrop=bd,
-        aire=dict(calima=0.55, azul=0.5, rayos=0.25),
+        aire=dict(calima=0.3, azul=0.4, rayos=0.25),
         cameras=dict(batter=CAMS["bateador"], **CAMS),
         shadow_hint=dict(min=[-20.8, -0.3, -36.4], max=[20.0, 9.5, 10.5], note="world box (casters and receivers) for the shadow map of the key light: the court, the stands and the people"),
         piso_abierto=round(float(np.dot(E, [0.2126, 0.7152, 0.0722]) / math.pi) + 0.10, 3),

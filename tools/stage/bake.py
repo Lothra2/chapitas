@@ -279,7 +279,7 @@ def encode_and_publish(out, stats, B):
     allv = np.concatenate([out[k].reshape(-1, 3).max(1)[::5] for k in out])
     pc = {q: float(np.percentile(allv, q)) for q in (50, 99, 99.9, 99.95, 99.99)}
     log("radiance percentiles (max channel):", json.dumps({str(k): round(v, 4) for k, v in pc.items()}))
-    Lmax = round(float(np.clip(pc[99.95] * 1.02, 0.3, 0.8)), 3)
+    Lmax = round(float(np.clip(pc[99.95] * 1.02, 0.3, {"honor": 1.3}.get(STAGE, 0.8))), 3)      # floodlights on a floor need more room
     files = []
     total = 0
     ladder = (97, 95)

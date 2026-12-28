@@ -21,8 +21,8 @@ S0, S1 = LM_SPLIT_D
 
 # ------------------------------------------------------------------ paint (linear, it multiplies a near white base)
 # To repaint the court in blue change these three lines, nothing else.
-VINO = rgb("862a22")
-VERDE = rgb("14666a")
+VINO = rgb("77231d")
+VERDE = rgb("125c61")
 RAYA = rgb("dcd8ca")
 
 CRUDO = (0.31, 0.30, 0.28)              # raw concrete of the strip around the paint
@@ -653,8 +653,8 @@ def postes(mb, meta):
 
     centro = (0.0, 12.0, 0.0)
     # ---- two poles at the north corners, in the frame of the batter
-    for sx, hd in ((-1, 7.95), (1, 7.75)):
-        x, d = sx * 16.3, 36.6
+    for sx, x, hd in ((-1, -16.3, 7.95), (1, 12.1, 6.95)):
+        d = 36.6
         base = 0.0
         M(mb, "metal_pintado", node="postes", lm=1, nolm=False, dens=0.5, col=(0.62, 0.63, 0.62))
         mb.cyl((x, d, base), (x, d, base + 0.6), 0.16, 0.16, n=10, caps=(False, True))
@@ -662,23 +662,35 @@ def postes(mb, meta):
         K.beam(mb, (x - 0.75, d, hd - 0.05), (x + 0.75, d, hd - 0.05), 0.07, 0.07)
         for k in (-1, 1):
             c = (x + 0.52 * k, d - 0.16, hd + 0.02)
-            cabeza(c, (centro[0] + 3.0 * k, 14.0, 0.0), 0.62, 0.42)
+            cabeza(c, (centro[0] + 3.0 * k, 16.0, 0.0), 0.62, 0.42)
         halo((x, d - 0.5, hd), 2.3, "bateo", (0.55, 0.58, 0.62))
         halo((x, d - 0.4, hd), 0.85, "bateo", (1.0, 0.98, 0.92))
         meta.box((x - 0.1, d - 0.1, 0.0), (x + 0.1, d + 0.1, hd), "pole", "luminaria")
-        meta.lights.append(dict(name="esquina_%s" % ("o" if sx < 0 else "e"), type="spot", p=[x, hd - 0.1, -(d - 0.45)], hacia=[sx * 4.0, 0.0, -23.0], color=[1.0, 0.93, 0.82],
-                                intensity=1100.0, cone_deg=86.0, penumbra=0.75, radius=0.16, baked=True))
+        meta.lights.append(dict(name="esquina_%s" % ("o" if sx < 0 else "e"), type="spot", p=[x, hd - 0.1, -(d - 0.45)], hacia=[sx * 1.0, 0.0, -26.0], color=[1.0, 0.91, 0.76],
+                                intensity=1000.0 if sx < 0 else 640.0, cone_deg=54.0 if sx < 0 else 62.0, penumbra=0.75, radius=0.13, baked=True))
     # ---- the edge of the west roof
     for d in (31.2, 21.2, 11.2, 1.2):
         c = (TECHO["xf"] + 0.42, d, TECHO["hf"] + 0.52)
-        mira = (-6.0, 2.5 + (d - 1.2) * 0.86, 0.0)
+        mira = (-8.0, 3.0 + (d - 1.2) * 0.84, 0.0)
         M(mb, "metal_pintado", node="postes", lm=1, nolm=False, dens=0.4, col=(0.30, 0.31, 0.32))
         K.beam(mb, (TECHO["xf"], d, c[2] - 0.1), (c[0] - 0.12, d, c[2]), 0.06, 0.06)
         cabeza(c, mira, 0.72, 0.42)
         halo((c[0] + 0.3, d, c[2] - 0.12), 1.7, "bateo", (0.5, 0.55, 0.62))
         halo((c[0] + 0.3, d, c[2] - 0.12), 0.7, "bateo", (1.0, 1.0, 0.96))
-        meta.lights.append(dict(name="borde_%d" % int(d), type="spot", p=[c[0] + 0.25, c[2] - 0.05, -d], hacia=[mira[0], 0.0, -mira[1]], color=[1.0, 0.955, 0.88],
-                                intensity=780.0, cone_deg=66.0, penumbra=0.75, radius=0.16, baked=True))
+        meta.lights.append(dict(name="borde_%d" % int(d), type="spot", p=[c[0] + 0.25, c[2] - 0.05, -d], hacia=[mira[0], 0.0, -mira[1]], color=[1.0, 0.94, 0.84],
+                                intensity=130.0 if d > 30 else 230.0 if d > 5 else 200.0, cone_deg=58.0, penumbra=0.75, radius=0.16, baked=True))
+    # ---- one more at the south end of that roof: it rakes over the south stand, which the key light only sees from behind
+    d = -4.2
+    c = (TECHO["xf"] + 0.42, d, TECHO["hf"] + 0.52); mira = (-5.0, -11.2, 1.8)
+    M(mb, "metal_pintado", node="postes", lm=1, nolm=False, dens=0.4, col=(0.30, 0.31, 0.32))
+    K.beam(mb, (TECHO["xf"], d, c[2] - 0.1), (c[0] - 0.12, d, c[2]), 0.06, 0.06)
+    cabeza(c, mira, 0.72, 0.42)
+    halo((c[0] + 0.3, d - 0.1, c[2] - 0.12), 1.7, "centro", (0.5, 0.55, 0.62)); halo((c[0] + 0.3, d - 0.1, c[2] - 0.12), 0.7, "centro", (1.0, 1.0, 0.96))
+    meta.lights.append(dict(name="sur_o", type="spot", p=[c[0] + 0.25, c[2] - 0.05, -d], hacia=[mira[0], mira[2], -mira[1]], color=[1.0, 0.90, 0.74],
+                            intensity=700.0, cone_deg=58.0, penumbra=0.75, radius=0.16, baked=True))
+    # and one of the lamps of the middle tower looks at the same stand
+    meta.lights.append(dict(name="sur_e", type="spot", p=[21.2, 20.2, 1.0], hacia=[3.0, 1.8, 10.8], color=[1.0, 0.90, 0.74],
+                            intensity=1250.0, cone_deg=38.0, penumbra=0.75, radius=0.20, baked=True))
     # ---- the three tall poles behind the east stand: the key light of the game stands for them
     for (x, d, h) in TORRES_CLAVE:
         M(mb, "metal_pintado", node="torres_clave", lm=1, nolm=False, dens=0.25, col=(0.60, 0.61, 0.60))      # they are the light: no shadow
@@ -1050,7 +1062,7 @@ def finish_meta(mb, meta):
                        monte=[[-13.42, 0.0, 6.0, -33.6, 1.0], [13.44, 0.0, 6.0, -33.4, 1.0], [-12.1, 0.0, 7.8, -32.2, 0.25], [12.1, 0.0, 7.8, -32.2, 0.25]])
     # the people of the stands take their light from the probes too: the grid covers them, and a probe that would fall inside the steps
     # is taken just above them (meta.probe_piso: floor under each column of the grid)
-    meta.probe_grid = dict(x=[-23.0, -18.0, -13.0, -8.4, -4.2, 0.0, 4.2, 8.4, 13.0, 18.0], y=[0.6, 1.8, 4.4], z=[12.0, 6.0, 3.0, 0.0, -3.0, -6.0, -9.0, -12.0, -16.0, -20.0, -25.0, -32.0])
+    meta.probe_grid = dict(x=[-23.0, -18.0, -13.0, -8.4, -4.2, 0.0, 4.2, 8.4, 13.0, 18.0], y=[0.6, 1.8, 4.4], z=[14.6, 12.0, 9.4, 6.0, 3.0, 0.0, -3.0, -6.0, -9.0, -12.0, -16.0, -20.0, -25.0, -32.0])
     meta.probe_piso = {(x, z): piso_en(x, -z) for x in meta.probe_grid["x"] for z in meta.probe_grid["z"]}
 
 

@@ -72,7 +72,7 @@ def write_glb(path, mb, lmuv, keys, meta=None):
         name = grp.mat if grp.mat.startswith(grp.node + "_") else f"{grp.node}_{grp.mat}"
         name += f"_lm{grp.lm}" if grp.lm >= 0 else ""
         has_col = not np.allclose(COL, 1.0)
-        g.add_mesh(name, P, T, N=N, UV=UV if (m.get("base_tex") or m.get("nrm_tex") or m.get("orm_tex") or uv1 is not None) else None, UV1=uv1,
+        g.add_mesh(name, P, T, N=N, UV=UV if (m.get("base_tex") or m.get("nrm_tex") or m.get("orm_tex") or uv1 is not None or grp.mat.startswith("luz_led")) else None, UV1=uv1,
                    COL=COL if has_col else None, material=mi, extras=extras or None, parent=parents[grp.node], translation=tr)
         stats["tris"] += len(T); stats["verts"] += len(P); stats["draws"] += 1
     tmp = path + ".tmp"

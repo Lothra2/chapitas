@@ -42,7 +42,7 @@ def grade(c, el, daz):
     warm = (ss(0.84, 1.24, rb) * (0.36 + 0.64 * oeste))[..., None]                      # elsewhere the lit clouds are a dusty mauve on blue
     hot = (ss(1.0, 2.8, t) * ss(13, 0.5, el) * (0.10 + 0.90 * oeste))[..., None]
     cool = np.array([0.36, 0.66, 1.75], np.float32); ora = np.array([1.95, 0.66, 0.26], np.float32)
-    mag = np.array([1.10, 0.84, 1.10], np.float32) * (1 - oeste[..., None]) + np.array([1.46, 0.66, 0.66], np.float32) * oeste[..., None]
+    mag = np.array([1.02, 0.93, 1.02], np.float32) * (1 - oeste[..., None]) + np.array([1.44, 0.74, 0.54], np.float32) * oeste[..., None]      # salmon near the glow, almost grey far from it
     tint = cool * (1 - warm) + mag * warm
     tint = tint * (1 - hot) + ora * hot
     o = ch * tint
@@ -50,8 +50,10 @@ def grade(c, el, daz):
     fall = 0.30 + 0.70 * np.exp(-(daz / 58.0) ** 2)                 # the evening is darker away from the glow
     up = 1.0 - 0.58 * ss(4, 42, el)
     o = o * (Yc * fall * up)[..., None]
+    # the pale band of the blue hour over the ridge: the mountain is cut out against it
+    o = o + np.array([0.105, 0.185, 0.300], np.float32) * (np.exp(-((np.maximum(el, 0) - 5.0) / 7.5) ** 2) * np.exp(-((daz - 50.0) / 30.0) ** 2))[..., None]
     # light of the city on the haze of the horizon, all around
-    o = o + np.array([0.105, 0.052, 0.050], np.float32) * (np.exp(-np.maximum(el, 0) / 3.4) * (0.8 + 0.2 * fall))[..., None]
+    o = o + np.array([0.085, 0.052, 0.040], np.float32) * (np.exp(-np.maximum(el, 0) / 3.4) * (0.8 + 0.2 * fall))[..., None]
     return o
 
 
@@ -128,8 +130,13 @@ def main():
     Eh = k * E + 0.45 * SUN_STRENGTH * KEY * sd[1]
     L_ground = (np.array([0.10, 0.09, 0.085]) * Eh / math.pi).astype(np.float32)
     full = U.finish(full, L_ground)
-    np.save(os.path.join(WORK, "sky_full.npy"), full.astype(np.float16))
-    info = dict(source=os.path.basename(SRC), mirror=ESPEJO, scale=float(k), sun_color=KEY.tolist(), E_sky_h=(k * E).tolist(), ratio_used=float(SUN_STRENGTH * sd[1] * lum(KEY) / E_OBJ),
+    # What lights the place is half way to a neutral dusk: the picture of the sky is more saturated than a surface under it should be
+    Yl = (full @ LUMW)[..., None]
+    luz = np.where(np.asarray(el)[:, None, None] > 0, 0.45 * full + 0.55 * Yl * np.array([0.80, 0.97, 1.88], np.float32), full)
+    np.save(os.path.join(WORK, "sky_full.npy"), luz.astype(np.float16))
+    k_luz = lambda M: (M.astype(np.float64) * (np.clip(np.sin(np.radians(el)), 0, None)[:, None] * sa)[..., None]).sum((0, 1))
+    print("E of the light", k_luz(luz).round(3), "of the picture", k_luz(full).round(3))
+    info = dict(source=os.path.basename(SRC), mirror=ESPEJO, scale=float(k), sun_color=KEY.tolist(), E_sky_h=k_luz(luz).tolist(), ratio_used=float(SUN_STRENGTH * sd[1] * lum(KEY) / E_OBJ),
                 sun_dir_game=sd.tolist(), L_ground=L_ground.tolist(), sun_uv_three=None, glow_az=SOL_JUEGO)
     outs = {}
     for name, (Wo, Ho) in dict(sky=(1792, 896), sky_1k=(1024, 512)).items():

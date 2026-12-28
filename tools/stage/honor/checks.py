@@ -51,7 +51,8 @@ def checks(J, T, H):
         if sp.get("sit"):
             sits += 1
             f = sp.get("facing", 0.0)
-            h = suelo(x - 0.232 * math.sin(f), y, z - 0.232 * math.cos(f))
+            alturas = [suelo(x - r * math.sin(f), y, z - r * math.cos(f)) for r in (0.17, 0.232, 0.30)]          # two planks with a gap between them
+            h = max([v for v in alturas if v is not None], default=None)
             if sp.get("asiento") != "propio" or h is None or abs(h - 0.385) > 0.012:
                 H.bad("spot_%d: the seat under it is at %s m (0.385 wanted)" % (i, h))
     # ---- places for the people of the stands: on the concrete, out of the court, not between the batter and the cap
