@@ -32,6 +32,11 @@ export interface Lugar {
   imagen?: { contraste?: number; color?: number; fondo?: number };
   /** Donde de noche no hay nada alumbrado detras de la raya, el batazo que se va se ve venir desde afuera: por cuales huecos de la cerca (x). */
   deFrente?: number[];
+  /**
+   * Quien ataja a mano agarra casi todo, y para compensar la maquina batea mejor. Cuanto de eso hace
+   * falta aqui: donde llegan menos chapas atajables, menos. Medido para que se anote igual en los dos modos.
+   */
+  compensa: number;
   rival: Rival;
   /** Acaba de abrir: lleva su calcomania hasta que se juegue ahi una vez. */
   nuevo?: boolean;
@@ -49,6 +54,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     ambiente: 'amb_barrio_tarde',
     cancion: 'caldero',
     perdida: 'se perdió atrás de las casas',
+    compensa: 1,
     rival: {
       name: 'Los de Las Minas',
       short: 'Minas',
@@ -74,6 +80,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     perdida: 'se perdió en el jardín',
     // Sol de las cuatro y aire limpio: todo se marca. El balancin tiene que verse desde el plato.
     imagen: { contraste: 0.5, color: 1.16, fondo: 0.3 },
+    compensa: 0.78,
     rival: {
       name: 'Los Repitentes',
       short: 'Repit.',
@@ -91,7 +98,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
   parroquia: {
     id: 'parroquia',
     nombre: 'La Parroquia',
-    hora: 'Calle Los Estadios, viernes en la noche',
+    hora: 'UCV, viernes en la noche',
     regla: 'En la maleta abierta: doble, caiga como caiga.',
     premios: { maleta: '¡En la maleta! Se le cortó la música' },
     ambiente: 'amb_parroquia_noche',
@@ -100,6 +107,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     // De noche mandan el farol y los neones. Atrás tienen que leerse el parqueadero y las torres del estadio.
     imagen: { contraste: 0.45, color: 1.12, fondo: 0.12 },
     deFrente: [-2.8, 1.2, 4.6],
+    compensa: 0.45,
     rival: {
       name: 'Los de la Maleta',
       short: 'Maleta',
@@ -113,7 +121,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
       ],
     },
     nuevo: true,
-    listo: false,
+    listo: true,
   },
   honor: {
     id: 'honor',
@@ -127,6 +135,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     techo: 'se fue a las gradas',
     imagen: { contraste: 0.4, color: 1.14, fondo: 0.3 },
     deFrente: [-9.4, -3.4, 3.4, 9.4],
+    compensa: 0.55,
     rival: {
       name: 'Los Caimaneros',
       short: 'Caimán',
@@ -140,7 +149,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
       ],
     },
     nuevo: true,
-    listo: false,
+    listo: true,
   },
   polar: {
     id: 'polar',
@@ -151,6 +160,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     ambiente: 'amb_callejon_noche',
     cancion: 'se_volteo_guille',
     perdida: 'se perdió en un patio',
+    compensa: 1,
     rival: {
       name: 'Los del Callejón',
       short: 'Callejón',
@@ -171,6 +181,10 @@ export const ORDEN: LugarId[] = ['lasminas', 'ucv', 'parroquia', 'honor', 'polar
 
 /** Los que ya se pueden jugar. */
 export const abiertos = (): Lugar[] => ORDEN.map((id) => LUGARES[id]).filter((l) => l.listo);
+
+/** El lugar nuevo que todavia no se le ha ensenado al que ya jugaba: abre el juego una sola vez. */
+export const porEstrenar = (conoce: LugarId[], estreno: LugarId[]): LugarId | null =>
+  abiertos().find((l) => l.nuevo && !conoce.includes(l.id) && !estreno.includes(l.id))?.id ?? null;
 
 export function esLugar(x: unknown): x is LugarId {
   return typeof x === 'string' && Object.hasOwn(LUGARES, x);

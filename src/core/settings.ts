@@ -23,6 +23,8 @@ export interface Settings {
   lugar: LugarId;
   /** Donde ya se ha jugado. */
   conoce: LugarId[];
+  /** Los lugares nuevos que ya abrieron el juego una vez. */
+  estreno: LugarId[];
   /** Mostrar por donde va a cruzar la chapa mientras se batea. */
   rastro: boolean;
   /** Las que se pueden agarrar vivas: llevando la mano en camara lenta, o que vayan solos. */
@@ -47,6 +49,7 @@ const DEFAULTS: Settings = {
   foulPoncha: false,
   lugar: 'lasminas',
   conoce: [],
+  estreno: [],
   rastro: true,
   atajar: 'mano',
   atajadas: 0,
@@ -61,6 +64,7 @@ export function loadSettings(): Settings {
       const s = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) };
       s.lugar = lugarValido(s.lugar);
       s.conoce = Array.isArray(s.conoce) ? s.conoce.filter(esLugar) : [];
+      s.estreno = Array.isArray(s.estreno) ? s.estreno.filter(esLugar) : [];
       s.emisora = emisoraValida(s.emisora);
       return s;
     }

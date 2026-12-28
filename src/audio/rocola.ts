@@ -61,6 +61,8 @@ export class Rocola {
   private vuelta = 0;
   private oidas = new Set<string>();
   private tema = false;
+  /** La que esta puesta la pidio quien juega: no se le quita. */
+  private pedida = false;
 
   constructor(private audio: AudioEngine) {
     audio.alTerminar = (n) => {
@@ -70,6 +72,7 @@ export class Rocola {
       }
       if (this.actual?.id !== n) return;
       this.elige();
+      this.pedida = false;
       this.suena(0.05);
     };
     audio.alEmpezar = (n, desde) => {
@@ -104,17 +107,22 @@ export class Rocola {
     this.tema = this.emisora !== 'nada';
   }
 
-  menu(): void {
+  /** Al abrir el juego la primera que suena es `delLugar`, o el tema de siempre. */
+  menu(delLugar?: string): void {
+    if (!this.actual) this.deAqui(delLugar);
     this.pasa('menu', 1.2);
   }
 
   /**
    * Empieza un partido: mientras presentan, la musica se oye desde el carro. Si el
-   * lugar tiene su cancion y todavia no ha sonado, es la que viene.
+   * lugar tiene su cancion y todavia no ha sonado, entra con el partido. Si lo que
+   * suena lo pidio quien juega, espera su turno.
    */
   empieza(delLugar?: string): void {
-    const c = this.emisora === 'mezcla' && delLugar && !this.oidas.has(delLugar) ? this.canciones.find((x) => x.id === delLugar) : null;
-    if (c && this.actual?.id !== c.id) this.bolsa = [c, ...this.bolsa.filter((x) => x.id !== c.id)];
+    if (this.deAqui(delLugar) && !this.pedida && !this.parada) {
+      this.elige();
+      this.iba = 0;
+    }
     this.vuelta = 0;
     this.pasa(this.emisora === 'pistas' ? 'callada' : 'carro', 0.6);
   }
@@ -225,6 +233,13 @@ export class Rocola {
 
   // ------------------------------------------------------------------- por dentro
 
+  /** Pone de primera la cancion del lugar, si todavia no ha sonado. */
+  private deAqui(id?: string): boolean {
+    const c = this.emisora === 'mezcla' && id && this.actual?.id !== id && !this.oidas.has(id) ? this.canciones.find((x) => x.id === id) : null;
+    if (c) this.bolsa = [c, ...this.bolsa.filter((x) => x.id !== c.id)];
+    return !!c;
+  }
+
   private pasa(m: Momento, fade: number): void {
     this.momento = m;
     this.aplica(fade);
@@ -234,6 +249,7 @@ export class Rocola {
   private toma(): void {
     this.parada = false;
     this.manda = true;
+    this.pedida = true;
   }
 
   private get ahora(): Momento {

@@ -4858,7 +4858,7 @@
     "premio_arco": {
       "file": "premio_arco.mp3",
       "duration": 4.4324,
-      "gain": 0.95
+      "gain": 0.75
     },
     "premio_balancin": {
       "file": "premio_balancin.mp3",

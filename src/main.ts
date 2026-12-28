@@ -1,6 +1,6 @@
 import './ui/style.css';
 import { Viewport } from './core/viewport';
-import { loadSettings, urlFlags, Tier } from './core/settings';
+import { loadSettings, saveSettings, urlFlags, Tier } from './core/settings';
 import { Loop } from './core/loop';
 import { Gfx, esApple } from './gfx/renderer';
 import { Motor, estaNegro } from './core/motor';
@@ -8,7 +8,7 @@ import { UI } from './ui/ui';
 import { AudioEngine } from './audio/engine';
 import { World } from './game/world';
 import { Game } from './game/game';
-import { LugarId, lugarValido } from './game/lugares';
+import { LugarId, lugarValido, porEstrenar } from './game/lugares';
 
 const BASE = import.meta.env.BASE_URL;
 /** Ya vio el intro completo. Si el intro cambia, cambia el numero y se vuelve a ver. */
@@ -50,6 +50,13 @@ async function start(saved: unknown): Promise<void> {
 
   const audio = new AudioEngine();
   const arma = (lugar: LugarId, antes: World | null = null) => World.create(gfx, BASE, lugar, (p, t) => ui.loading(p, t), antes);
+  // A quien ya conoce el juego, un lugar nuevo le abre la puerta una vez, con el intro completo.
+  const estreno = saved || flags.lugar || !settings.seenHelp ? null : porEstrenar(settings.conoce, settings.estreno);
+  if (estreno) {
+    settings.estreno.push(estreno);
+    settings.lugar = estreno;
+    saveSettings(settings);
+  }
   const lugar = lugarValido(flags.lugar ?? (saved as { lugar?: string } | null)?.lugar ?? settings.lugar, flags.obra === '1');
   const [world] = await Promise.all([arma(lugar), audio.init(BASE)]);
   gfx.buildPipeline();
@@ -92,7 +99,7 @@ async function start(saved: unknown): Promise<void> {
       } catch {
         /* sin almacenamiento se ve completo */
       }
-      game.arrancaIntro(flags.intro === '1' || !visto);
+      game.arrancaIntro(flags.intro === '1' || !visto || !!estreno);
     });
   };
 

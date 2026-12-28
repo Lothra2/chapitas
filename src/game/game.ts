@@ -87,6 +87,8 @@ export class Game {
   private hitStop = 0;
   private evIdx = 0;
   private clock = 0;
+  /** Hasta cuando esta sonando la alarma de un carro. */
+  private alarma = 0;
   private timers: Timer[] = [];
   private paused = false;
   private view: 'pitcher' | 'batter' = 'batter';
@@ -438,7 +440,9 @@ export class Game {
     this.world.cam.go(SHOTS.menu, corte ? 0 : 1.4);
     if (corte) this.cortina(null, true);
     this.audio.tension(0);
-    this.rocola.menu();
+    // En un lugar recien abierto lo primero que suena es su cancion. En los demas, el tema del juego.
+    const aqui = LUGARES[this.world.lugar];
+    this.rocola.menu(aqui.nuevo && !this.settings.conoce.includes(aqui.id) ? aqui.cancion : undefined);
     void this.audio.ambience(LUGARES[this.world.lugar].ambiente);
     // De fondo, un partido de la maquina contra si misma.
     this.teams = teamsFor('demo', true, this.world.lugar);
@@ -1069,7 +1073,8 @@ export class Game {
     this.swung = false;
     if (bc === 'cpu') {
       this.lee = lectura(this.memoria, sim.launch, d);
-      const bate = aMano ? { ...d, cpuTimingErr: d.cpuTimingErr * d.mano.bate, cpuAimErr: d.cpuAimErr * d.mano.bate } : d;
+      const falla = aMano ? 1 - (1 - d.mano.bate) * LUGARES[w.lugar].compensa : 1;
+      const bate = aMano ? { ...d, cpuTimingErr: d.cpuTimingErr * falla, cpuAimErr: d.cpuAimErr * falla } : d;
       const sw = cpuSwing(sim.launch, m, bate, this.rng, sim.tRelease, this.memoria);
       if (sw) sim.queueSwing(sw);
       this.memoria = recuerda(this.memoria, sim.launch);
@@ -1228,6 +1233,9 @@ export class Game {
         this.audio.sfx('fildeada', { gain: g * 0.6, pan: this.lado(e.p ?? sim.chapa.p) });
         break;
       case 'alarma':
+        // Con carros a los dos lados una misma chapa puede despertar a varios: suena uno.
+        if (this.clock < this.alarma) break;
+        this.alarma = this.clock + 5;
         this.audio.sfx('alarma_carro', { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         this.at(4.1, () => this.audio.sfx('alarma_off', { gain: g }));
         if (!demo) this.at(0.9, () => this.elDueno());

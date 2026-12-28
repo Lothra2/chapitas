@@ -213,7 +213,7 @@ def premio_arco(i):
     return fade(compress(y * env[:, None], -18.0, 1.6, 0.012, 0.18), 0.0, 0.6)
 
 
-GOL = dict(fn=premio_arco, tomas=1, gain=0.95, nivel=-11.8, largo=True, kbps=160)
+GOL = dict(fn=premio_arco, tomas=1, gain=0.75, nivel=-13.85, largo=True, kbps=160)
 
 
 def main():
