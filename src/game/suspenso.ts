@@ -72,7 +72,7 @@ export class Suspenso {
   private late = false;
   /** Toma que se mueve sola mientras dura la escena. */
   private toma: Shot | null = null;
-  private modo: 'cara' | 'chapa' | 'vuelta' | 'gavera' | 'cruza' | 'gol' | 'voltea' | null = null;
+  private modo: 'cara' | 'chapa' | 'vuelta' | 'gavera' | 'cruza' | 'gol' | 'pipote' | 'voltea' | null = null;
   private modoT = 0;
   /** Donde se para la camara a ver venir el batazo, si en este lugar se ve de frente. */
   private afuera: THREE.Vector3 | null = null;
@@ -80,6 +80,7 @@ export class Suspenso {
   private otro: Actor | null = null;
   private lado = 1;
   private punto = new THREE.Vector3();
+  private foco = new THREE.Vector3();
   private az0 = 0;
   private r0 = 4;
   private y0 = 1.5;
@@ -291,6 +292,12 @@ export class Suspenso {
       v = Math.min(v, lento ? 0.22 : 0.9);
       k = Math.max(k, lento ? 0.8 : 0);
     }
+    if (this.modo === 'pipote') {
+      // Los ultimos metros y el rato que se quedan bailando.
+      const lento = sim.outcome ? (sim.tick - sim.outcome.tick) * DT < 0.2 : sim.chapa.p.z < this.punto.z + 4.2;
+      v = Math.min(v, lento ? 0.2 : 0.9);
+      k = Math.max(k, lento ? 0.8 : 0);
+    }
     if (k >= 0) this.frena(k);
     return v;
   }
@@ -377,8 +384,11 @@ export class Suspenso {
     // Pego por alla arriba y sigue viva: la calle no la ve, se le ve en la cara al que la lanzo.
     if (this.escena === 'jonron' && !ajena && !this.modo && !this.sefue && sim.phase === 'en_juego' && !sim.outcome && sim.time - this.lanza > 1.15 && this.world.pitcherViendo && this.toco(sim)) this.voltea();
     // Va derechito al arco: se le espera detras de la malla.
-    const gol = this.presagio?.premio;
-    if (this.escena === 'jonron' && gol?.name === 'arco' && !ajena && !this.modo && !this.sefue && sim.phase === 'en_juego' && !sim.outcome && c.p.z < gol.p.z + 10) this.esperaElGol(gol.p);
+    const va = this.presagio?.premio;
+    if (va && this.escena === 'jonron' && !ajena && !this.modo && !this.sefue && sim.phase === 'en_juego' && !sim.outcome) {
+      if (va.name === 'arco' && c.p.z < va.p.z + 10) this.esperaElGol(va.p);
+      else if (va.name.startsWith('pipote') && c.p.z < va.p.z + 7) this.esperaElPipote(va.p);
+    }
     if (!this.sefue && sim.outcome?.type === 'jonron') this.laBoto();
   }
 
@@ -389,13 +399,13 @@ export class Suspenso {
     else if (this.modo === 'voltea') this.cuadraVoltea(this.toma!);
     else if (sim) this.mueveToma(dt, sim);
     // De lejos y de frente, un pelo mas grande y con mas brillo.
-    const k = (this.afuera && this.modo === 'cruza') || this.modo === 'gol' ? -0.35 : this.modo === 'chapa' || this.modo === 'cruza' || this.modo === 'gavera' ? 1 : 0;
+    const k = (this.afuera && this.modo === 'cruza') || this.modo === 'gol' || this.modo === 'pipote' ? -0.35 : this.modo === 'chapa' || this.modo === 'cruza' || this.modo === 'gavera' ? 1 : 0;
     this.world.cerca += (k - this.world.cerca) * Math.min(1, dt * 12);
   }
 
-  /** La camara estuvo viendo la gavera o el arco de cerca: no hace falta esperar a que la chapa se quede quieta. */
+  /** La camara estuvo viendo la gavera, el arco o los pipotes de cerca: no hace falta esperar a que la chapa se quede quieta. */
   get yaSeVio(): boolean {
-    return this.escena === 'chapa' || this.escena === 'mirando' || this.modo === 'gol';
+    return this.escena === 'chapa' || this.escena === 'mirando' || this.modo === 'gol' || this.modo === 'pipote';
   }
 
   /** La camara esta metida en la jugada: nada de avisos en el piso. */
@@ -464,14 +474,42 @@ export class Suspenso {
     this.audio.lazo('zumbido_chapa', this.frenado && q.z > this.punto.z ? 0.8 : 0, 0.9);
   }
 
-  private montate(modo: 'chapa' | 'cruza' | 'gol' = 'chapa'): void {
+  /** Al lado de los pipotes y un poco mas aca, donde se lee lo que dicen y se ve entrar la chapa. */
+  private esperaElPipote(p: { x: number; y: number; z: number }): void {
+    // El medio de los que estan arrimados: suena uno, pero se mueven todos.
+    const juntos = Object.entries(this.world.stage.landmarks).filter(([k, l]) => k.startsWith('pipote') && Math.hypot(l.x - p.x, l.z - p.z) < 1.7);
+    const n = Math.max(1, juntos.length);
+    this.punto.set(juntos.reduce((s, [, l]) => s + l.x / n, 0), Math.max(p.y, ...juntos.map(([, l]) => l.y)), juntos.reduce((s, [, l]) => s + l.z / n, 0));
+    this.montate('pipote');
+    this.toma!.pos.set(this.punto.x + (this.punto.x > 0 ? -1.45 : 1.45), 0.95, this.punto.z + 3.75);
+    this.toma!.fov = 46;
+    // El lente se queda en los pipotes: la chapa entra borrosa y se aclara justo cuando pega.
+    this.foco.set(this.punto.x, this.punto.y * 0.6, this.punto.z + 0.3);
+    this.world.cam.enfoca = this.foco;
+    this.cuadraPipote(0);
+  }
+
+  private cuadraPipote(dt: number): void {
+    const S = this.toma!;
+    const q = this.world.chapa.pos;
+    this.tmp.set(this.punto.x, this.punto.y * 0.5 + 0.22, this.punto.z).lerp(q, q.z > this.punto.z + 0.6 && q.z < S.pos.z - 0.6 ? 0.14 : 0.06);
+    if (dt) S.look.lerp(this.tmp, Math.min(1, dt * 6));
+    else S.look.copy(this.tmp);
+    S.pos.y -= 0.03 * dt;
+    S.range = 5;
+    S.bokeh = 0.55;
+    S.lejos = 0.7;
+    this.audio.lazo('zumbido_chapa', this.frenado && q.z > this.punto.z + 0.5 ? 0.8 : 0, 0.9);
+  }
+
+  private montate(modo: 'chapa' | 'cruza' | 'gol' | 'pipote' = 'chapa'): void {
     this.modo = modo;
     this.modoT = 0;
     this.paso = false;
     this.quieta = false;
     this.afuera = modo === 'cruza' && LUGARES[this.world.lugar].deFrente ? new THREE.Vector3() : null;
     // La estela, vista desde atras, seria un tubo que tapa todo. De frente es el camino que trae.
-    this.world.fx.estela = this.afuera || modo === 'gol' ? 0.8 : 0.06;
+    this.world.fx.estela = this.afuera || modo === 'gol' || modo === 'pipote' ? 0.8 : 0.06;
     this.world.reticles.group.visible = false;
     this.toma = shot(0, 1, -8, 0, 0.7, 1, 40, 0.5, 1.4, 1.2, 0.8);
     this.world.cam.stopTrack();
@@ -522,6 +560,7 @@ export class Suspenso {
       return;
     }
     if (this.modo === 'gol') return this.cuadraGol(dt);
+    if (this.modo === 'pipote') return this.cuadraPipote(dt);
     if (this.afuera) {
       this.loVeVenir(dt, sim, S, this.afuera);
       return;

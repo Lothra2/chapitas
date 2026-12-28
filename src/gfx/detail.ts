@@ -908,12 +908,13 @@ export class Detalle {
     const dx = o.casa.x - p.x;
     const dz = o.casa.z - p.z;
     const f = Math.min(0.72, 0.14 + rapidez * 0.036);
-    o.golpe(dx, dz, f);
-    for (const q of this.pipotes.values()) {
-      if (q === o) continue;
+    const cerca = [...this.pipotes.values()].filter((q) => q !== o && Math.hypot(q.casa.x - o.casa.x, q.casa.z - o.casa.z) <= 0.8);
+    // El que no tiene a nadie encima se bambolea a gusto: es el que todo el mundo esta viendo.
+    o.golpe(dx, dz, cerca.some((q) => q.casa.y - o.casa.y > 0.4) ? f : f * 1.6);
+    for (const q of cerca) {
       const sube = q.casa.y - o.casa.y;
       // Los que tiene montados arriba se mecen mas que los del lado, y a los de abajo casi no les llega.
-      if (Math.hypot(q.casa.x - o.casa.x, q.casa.z - o.casa.z) > 0.8 || sube < -1) continue;
+      if (sube < -1) continue;
       q.golpe(dx + (q.casa.x - o.casa.x) * 0.5, dz + (q.casa.z - o.casa.z) * 0.5, f * (sube > 1 ? 0.55 : sube > 0.4 ? 0.62 : sube < -0.4 ? 0.16 : 0.3));
     }
   }

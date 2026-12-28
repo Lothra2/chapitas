@@ -169,6 +169,14 @@ def plant(mb, rs, F, kind, p, h, tint=(1, 1, 1), n=3):
     add_cards(mb, np.array(C), np.array(NC), np.array(NS), np.array(SZ), np.array(c["uv"]), np.array(TI), flip=rs.rand(n) < 0.5, aspect=h / w)
 
 
+def _salta(rs, n=3):
+    """Spends the draws of one `plant`: what is planted after it stays where the lightmaps saw it."""
+    rs.uniform(0, math.pi)
+    for _ in range(n):
+        rs.uniform(-0.2, 0.2); rs.uniform(0.9, 1.1); rs.uniform(0.85, 1.1)
+    rs.rand(n)
+
+
 HEDGE = [(-3.7, 5.0), (7.2, 15.2), (18.4, 27.2), (29.6, 35.7)]            # the gaps are where people cut through to the walkway
 
 
@@ -299,8 +307,15 @@ def build(mb, meta, detail=1):
             a = rs.uniform(0, 6.28); r = ISLA["r"] - abs(rs.normal(0.5, 1.6)) - 0.35
             x, d = ISLA["x"] + r * math.cos(a), ISLA["d"] + r * math.sin(a)
             plant(mb, rs, F, "monte", (x, d, BD.island_h(x, d) - 0.02), rs.uniform(0.22, 0.42), tint=np.array([1.0, 1.0, 0.95]) * rs.uniform(0.75, 1.0), n=2)
-        for (x, d) in ((-4.7, 5.9), (-4.6, 16.4), (-4.75, 17.5), (-4.6, 28.5), (-4.7, -3.85)):      # in the gaps of the hedge
-            plant(mb, rs, F, "mata_a", (x, d, 0.55), rs.uniform(0.5, 0.75))
+        rs2 = np.random.RandomState(77)
+        for (x, d, matica) in ((-4.7, 5.9, 0), (-4.62, 15.62, 0.40), (-4.70, 17.98, 0.36), (-4.6, 28.5, 0), (-4.7, -3.85, 0)):  # in the gaps of the hedge
+            h = rs.uniform(0.5, 0.75)
+            if matica:                                                  # next to the drums the camera comes close: low shrubs, as if the hedge went on
+                _salta(rs)
+                arbusto(mb, rs2, F, (x, d, 0.52), matica, matica * 1.05, n=13, kind="ramo_seto", tint=(0.80, 0.84, 0.78))
+                arbusto(mb, rs2, F, (x + 0.12, d + (0.42 if d < 16.7 else -0.40), 0.52), matica * 0.62, matica * 0.66, n=9, kind="ixora", tint=(0.86, 0.9, 0.84))
+            else:
+                plant(mb, rs, F, "mata_a", (x, d, 0.55), h, tint=(0.62, 0.70, 0.60))
         # ---- tufts that the mower forgets: along the walkway, around the trunks, at the foot of the low walls and over the lawns
         P = [(rs.uniform(-9.05, -8.72), rs.uniform(-3.5, 35.5)) for _ in range(46)]
         P += [(-16.0 + 1.1 * math.cos(q), 26.0 + 1.1 * math.sin(q)) for q in rs.uniform(0, 6.28, 9)]
@@ -313,7 +328,7 @@ def build(mb, meta, detail=1):
         for t in arboles.ARBOLES[1:3]:
             for k in range(4):
                 a = rs.uniform(0, 6.28)
-                plant(mb, rs, F, "mata_a", (t["x"] + 0.7 * math.cos(a), t["d"] + 0.7 * math.sin(a), PLAZA_H + 0.28), rs.uniform(0.35, 0.55))
+                plant(mb, rs, F, "mata_a", (t["x"] + 0.7 * math.cos(a), t["d"] + 0.7 * math.sin(a), PLAZA_H + 0.28), rs.uniform(0.35, 0.55), tint=(0.62, 0.70, 0.60))
         # shrubs at the foot of the south lawn, in front of the far blocks, and behind the screen of the corridor
         for k in range(30):
             x = rs.uniform(-16, 24); d = rs.uniform(-37, -33) if k % 2 else rs.uniform(-23, -19.5)

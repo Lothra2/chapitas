@@ -1213,7 +1213,9 @@ export class Game {
           this.audio.sfx('premio_pipote', { gain: Math.min(1, loud * 1.15), pan, rate: k.p.y > 1.78 ? 1.09 : k.p.y > 0.9 ? 1.04 : 1 });
           this.calla = this.clock + 0.5;
           w.vida.pipotazo(k.name!, k.p, k.speed);
-          w.fx.puff(k.p, [0.95, 0.86, 0.68], 0.9);
+          w.fx.puff(k.p, [0.95, 0.86, 0.68], 1.3);
+          if (k.speed > 5) w.fx.spark(k.p, { x: 0, y: 0.4, z: 1 }, 0.45);
+          if (!demo) w.cam.impact(0.3);
         } else if (k.kind === 'piso' || k.kind === 'acera') {
           if (this.clock > this.calla) this.audio.sfx('chapa_piso', { gain: loud, pan });
           if (k.speed > 2) w.fx.dust(k.p, Math.min(1.2, k.speed / 9));
