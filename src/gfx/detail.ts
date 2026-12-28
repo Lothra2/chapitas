@@ -795,8 +795,10 @@ export class Detalle {
     const z = stage.group.getObjectByName('zapatos_tela');
     if (z) this.zapatos = new Zapatos(z);
     this.marcas = stage.landmarks;
-    const red = stage.group.getObjectByName('red_norte') as THREE.Mesh | undefined;
-    if (red?.isMesh) this.red = new Red(red, this.t);
+    // En el archivo el nodo es un grupo y la malla va adentro.
+    const nodo = stage.group.getObjectByName('red_norte');
+    const red = (nodo && [nodo, ...nodo.children].find((o) => (o as THREE.Mesh).isMesh)) as THREE.Mesh | undefined;
+    if (red) this.red = new Red(red, this.t);
     this.balancines = Balancin.busca(stage.animados, stage.group);
     for (const o of this.balancines.values()) o.alCrujir = cruje;
     const b = stage.landmarks.balancin;

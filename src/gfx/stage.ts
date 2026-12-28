@@ -89,6 +89,8 @@ interface FullStageJson extends StageJson {
   /** `alcance`: cuando la clave es un banco de reflectores, el haz pasa por `centro`, esta completo hasta r0 y se acaba en r1. */
   sun?: { dir_to_sun: number[]; color: number[]; intensity: number; disco?: boolean; alcance?: Alcance };
   sky?: string;
+  /** El cielo que se ve, cuando `sky` trae pegada la calle para que las cosas la reflejen. */
+  fondo?: string;
   exposure_hint?: number;
   lightmaps?: { files: string[]; Lmax: number; encoding?: string };
   probes?: ProbeJson[];
@@ -178,6 +180,7 @@ async function buildBaked(
 
   // Cielo: fondo y luz de reflejo.
   let env: THREE.Texture | null = null;
+  let cielo: THREE.Texture | null = null;
   const small = gfx.tier.id === 'bajo' || gfx.tier.id === 'medio';
   const skyFile = json.sky ?? 'sky.hdr';
   const skyUrl = dir + (small ? skyFile.replace('.hdr', '_1k.hdr') : skyFile);
@@ -193,7 +196,9 @@ async function buildBaked(
   }
   if (env) {
     env.mapping = THREE.EquirectangularReflectionMapping;
-    gfx.scene.background = env;
+    if (json.fondo) cielo = await cargaCielo(dir + json.fondo).catch(() => null);
+    if (cielo) cielo.mapping = THREE.EquirectangularReflectionMapping;
+    gfx.scene.background = cielo ?? env;
     gfx.scene.environment = env;
   } else {
     const sky = makeSkyTexture(sunDir, sunColor);
@@ -252,7 +257,7 @@ async function buildBaked(
     setupFarol(gfx, farol, group, json.farol!);
     light.sol = (air.farolP as Node).sub(positionWorld).normalize();
   } else setupSun(gfx, sunDir, sunColor, sunIntensity, json.shadow_hint, json.sun?.alcance);
-  setupAir(gfx, air, sunDir, sunColor, sunIntensity, skyAverage(env), json.aire, farol);
+  setupAir(gfx, air, sunDir, sunColor, sunIntensity, skyAverage(cielo ?? env), json.aire, farol);
   RELLENO.value = 0.62 * (json.relleno ?? 1);
   const haySol = !farol && json.sun?.disco !== false;
   const disco = haySol ? addSunDisc(gfx, sunDir, sunColor) : null;
@@ -289,7 +294,7 @@ async function buildBaked(
     gentio: json.gentio ?? [],
     animados: json.animados,
     menudo: json.menudo ?? {},
-    dispose: () => desarma(gfx, group, disco, [...lightmaps, env]),
+    dispose: () => desarma(gfx, group, disco, [...lightmaps, env, cielo]),
   };
 }
 
@@ -327,6 +332,8 @@ function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked:
         return m;
       }
       if (m.name.startsWith('halo_')) return halo(m);
+      // Sin el resplandor del revelado, un rojo tan fuerte se quema a blanco.
+      if (!gfx.tier.post && m.name.startsWith('luz_led')) (m as THREE.MeshStandardMaterial).emissiveIntensity = 0.55;
       // El mapa de oclusion ya esta horneado en el mapa de luz.
       return staticMaterial(m, lm, light);
     };
@@ -342,8 +349,9 @@ function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked:
       m.depthWrite = false;
     }
     mesh.receiveShadow = !far;
-    // El valle va de primero: es una tarima con transparencia y la calle se dibuja encima.
-    if (far) mesh.renderOrder = -10;
+    // El valle va de primero: es una tarima con transparencia y la calle se dibuja encima. El aro de
+    // todo el rededor va antes que las ventanas pintadas con detalle, porque three las ordena por el centro.
+    if (far) mesh.renderOrder = /_fondo/.test(name) ? -11 : -10;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
   });
@@ -478,6 +486,7 @@ function setupAir(gfx: Gfx, air: Air, sunDir: THREE.Vector3, sunColor: THREE.Col
     air.ponFarol(farol.angulo, farol.penumbra, sky, o);
     farol.aplica(gfx.clave as THREE.SpotLight, air);
   } else air.pon(sunDir, sunColor, sunIntensity, sky, o);
+  gfx.cine.calor.value = o?.calor ?? (farol ? 0 : 1);
   air.marched.value = gfx.tier.post && gfx.tier.volSteps > 0 ? 1 : 0;
   gfx.air = air;
   if (nuevo) gfx.scene.fogNode = air.fogNode();
