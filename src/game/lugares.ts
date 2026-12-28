@@ -108,7 +108,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
   honor: {
     id: 'honor',
     nombre: 'Cancha de Honor',
-    hora: 'UCV, seis y media, prendiendo las luces',
+    hora: 'UCV, prendiendo las luces',
     regla: 'Al arco del fondo: golazo, jonrón con ñapa.',
     premios: { arco: '¡Golazo! Con ñapa' },
     ambiente: 'amb_honor_noche',

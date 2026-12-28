@@ -799,7 +799,7 @@ export class UI {
           h('b', null, 'Reglas'),
           h('p', null, 'Si la chapa entra o toca la gavera es strike. Tres strikes es out, cuatro bolas es base, tres outs y se cambia.'),
           h('p', null, 'Las rayas de tiza dicen cuánto vale el batazo: hit, doble, triple y jonrón. De aire es out, y si se embarca en un techo también.'),
-          h('p', null, 'Cada lugar tiene su regla de la casa: sale en su foto antes de jugar. Donde hay un carro parado en la calle, pegarle es doble. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
+          h('p', null, 'Cada lugar tiene su regla de la casa: sale en su foto antes de jugar. En Las Minas y en Petróleo, pegarle al carro es doble. Jugando bien ganas chapas de poder para los pitcheos especiales.'),
         ),
       ),
       h('div', { class: 'pie-hoja' }, h('span'), tap(h('div', { class: 'btn', role: 'button' }, 'Dale'), onClose)),

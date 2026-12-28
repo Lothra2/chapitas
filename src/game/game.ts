@@ -330,9 +330,15 @@ export class Game {
     if (this.clock < this.charlaEn) return;
     this.charlaEn = this.clock + 9 + Math.random() * 8;
     const m = this.match;
-    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria', 'parroquia'], this.batTeam, 0.8);
+    if (this.phase === 'apunta') this.shout(['tirala', 'dale', 'fria', ...this.convida().slice(0, 1)], this.batTeam, 0.8);
     else if (m.strikes === 2) this.shout(['dale', 'tomate_otra', 'canoa'], this.fldTeam, 0.8);
     else this.shout(['batea', 'dale', 'fria', 'champedro'], this.batTeam, 0.8);
+  }
+
+  /** A donde se convida despues: nadie invita al sitio donde ya esta parado. */
+  private convida(): string[] {
+    const aqui = this.world.lugar;
+    return [aqui === 'parroquia' ? '' : 'parroquia', aqui === 'honor' ? '' : 'cancha_honor'].filter(Boolean);
   }
 
   /** De que lado de la pantalla queda un punto del mundo. */
@@ -1613,7 +1619,7 @@ export class Game {
         w.cam.go(this.vistaGeneral(), 0);
         // Entre innings la musica se oye desde el carro.
         this.rocola.carro();
-        this.at(1.5, () => this.shout(['parroquia', 'cancha_honor', 'fria', 'tomate_otra'], bat));
+        this.at(1.5, () => this.shout([...this.convida(), 'fria', 'tomate_otra'], bat));
         this.at(2.3, () => this.audio.sfx('destapa', { gain: 0.5, pan: 0.6, wet: 0.2 }));
         this.at(3.1, () => this.nextPitch());
       };
@@ -1780,7 +1786,7 @@ export class Game {
     this.voice('fin', 'narrador');
     this.palmas(14, 0.6);
     this.at(1.6, () => this.shout(['epa_chamo', 'champedro', 'chupalo', 'si_lloras'], gana));
-    this.at(4.4, () => this.phase === 'final' && this.shout(['parroquia', 'cancha_honor'], gana));
+    this.at(4.4, () => this.phase === 'final' && this.shout(this.convida(), gana));
     this.at(perdi ? 5.2 : 8.6, () => this.phase === 'final' && this.rocola.carro());
     // Corte a la calle: los que ganaron la agarran para ellos.
     w.cam.stopTrack();

@@ -56,7 +56,8 @@ export function limpia(x: unknown): NetMsg | null {
     m.hasta = Math.round(num(o.hasta, 0, 1e6) ?? 0);
     m.pasos = [];
     for (const x of o.pasos.slice(0, 400) as Record<string, unknown>[]) {
-      const f = [num(x?.tick, 0, 6000), num(x?.x, -4, 4), num(x?.y, 0, 3)];
+      // De lado, hasta donde llega la cancha mas ancha.
+      const f = [num(x?.tick, 0, 6000), num(x?.x, -14, 14), num(x?.y, 0, 3)];
       if (f.some((k) => k === null)) return null;
       m.pasos.push({ tick: Math.round(f[0]!), x: f[1]!, y: f[2]! });
     }
