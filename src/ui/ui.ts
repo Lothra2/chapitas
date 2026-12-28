@@ -727,7 +727,7 @@ export class UI {
         (Object.keys(DIFFICULTY) as DifficultyId[]).map((id) => ({
           v: id,
           label: DIFFICULTY[id].label,
-          sub: id === 'facil' ? 'palo gordo y cámara lenta' : id === 'normal' ? 'como en la cuadra' : 'sin ayudas',
+          sub: id === 'facil' ? 'palo gordo y suavecito' : id === 'normal' ? 'como en la cuadra' : 'sin aro y sin perdón',
         })),
         cfg.difficulty,
         (v) => (cfg.difficulty = v as DifficultyId),
@@ -745,6 +745,17 @@ export class UI {
         (v) => (cfg.atajar = v as Settings['atajar']),
       ),
     );
+    const lenta = bloque(
+      'Cuando te lanzan',
+      this.choice(
+        [
+          { v: true, label: 'Cámara lenta', sub: 'se frena al llegar' },
+          { v: false, label: 'De verdad', sub: 'a la velocidad de la calle' },
+        ],
+        cfg.lenta,
+        (v) => (cfg.lenta = v as boolean),
+      ),
+    );
     const foul = bloque(
       'Foul con dos strikes',
       this.choice(
@@ -758,7 +769,7 @@ export class UI {
     );
     const paper = this.sheet(
       h('h2', null, title),
-      h('div', { class: 'armar' }, innings, mode === 'cpu' ? rival : null, mode === 'dos' ? null : atajar, foul),
+      h('div', { class: 'armar' }, innings, mode === 'cpu' ? rival : null, lenta, mode === 'dos' ? null : atajar, foul),
       h(
         'div',
         { class: 'pie-hoja' },
@@ -787,8 +798,9 @@ export class UI {
           'div',
           null,
           h('b', null, 'Batear'),
-          h('p', null, 'Arrastra el dedo para poner la mira donde viene la chapa y toca BATEA justo cuando llega.'),
-          h('p', null, 'PALAZO le da más duro pero perdona menos. Pegarle por debajo la eleva, por arriba la entierra.'),
+          h('p', null, 'Arrastra el dedo y lleva la mira al punto rojo, que es por donde viene la chapa. Cuando la mira se pone verde, está bien puesta.'),
+          h('p', null, 'Toca BATEA cuando el aro se cierre sobre la mira. Si esperas a que la chapa llegue, ya es tarde.'),
+          h('p', null, 'PALAZO le da más duro pero perdona menos. Pegarle por debajo la eleva, por arriba la entierra. La cámara lenta se quita antes de jugar o en Ajustes.'),
         ),
         h(
           'div',
@@ -845,7 +857,7 @@ export class UI {
       vol('Gritos', 'voices'),
       renglon(
         'Pista',
-        'por dónde viene la chapa',
+        'por dónde viene la chapa y cuándo darle',
         this.choice(
           [
             { v: true, label: 'Sí' },
@@ -854,6 +866,21 @@ export class UI {
           cfg.rastro,
           (v) => {
             cfg.rastro = v as boolean;
+            push();
+          },
+        ),
+      ),
+      renglon(
+        'Batear',
+        'la chapa cuando viene llegando',
+        this.choice(
+          [
+            { v: true, label: 'Cámara lenta' },
+            { v: false, label: 'De verdad' },
+          ],
+          cfg.lenta,
+          (v) => {
+            cfg.lenta = v as boolean;
             push();
           },
         ),

@@ -7,6 +7,7 @@ import type { Gfx } from '../gfx/renderer';
 import type { Viewport } from '../core/viewport';
 import { Settings, saveSettings } from '../core/settings';
 import { Atajada } from './atajada';
+import { camino, falta, pista, reloj } from './turno';
 import { Suspenso } from './suspenso';
 import { Parranda } from './parranda';
 import { Intro, TEMA } from './intro';
@@ -18,14 +19,14 @@ import { Rocola } from '../audio/rocola';
 import { SHOTS, closeUp, golRepetido, Shot } from '../gfx/camera';
 import { ponMarcador } from '../gfx/noche';
 import type { Actor } from '../gfx/actor';
-import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
+import { PlaySim, SimEvent, Outcome, defaultFielders, presiente } from '../sim/play';
 import { MatchState, newMatch, applyOutcome, batting, fielding, spendPower, inningLabel, RuleEvent } from '../sim/rules';
 import { PITCHES, PITCH_BY_ID, PitchCall, strikeWindow } from '../sim/pitches';
 import type { Envio } from '../sim/pitcheo';
 import { estiloDe } from '../sim/bateo';
 import { CUADRA } from '../gfx/pitcher';
 import { DIFFICULTY, Difficulty, Memoria, cpuPitch, cpuSwing, humanPitchError, lectura, recuerda } from '../sim/ai';
-import { DT, FIELD, GRAVITY } from '../sim/field';
+import { CHAPA_R, DT, FIELD, GRAVITY } from '../sim/field';
 import { Rng, mixSeed } from '../sim/rng';
 import type { SwingInput } from '../sim/swing';
 import type { NetSession, NetMsg } from '../net/session';
@@ -128,6 +129,9 @@ export class Game {
   private awaitingResult = false;
   /** Hasta que pitcheo esta listo el otro para batear. */
   private netListo = 0;
+  /** En linea, si se batea en camara lenta: lo escogio quien abrio la sala. */
+  private netLenta = true;
+  private lentoOido = false;
   /** Ida y vuelta de la senal, en segundos. */
   private rtt = 0.35;
   /** Cuando salio el ultimo pitcheo mio hacia el otro, en el reloj de verdad. */
@@ -625,6 +629,7 @@ export class Game {
     this.net = opts.net ?? null;
     this.netPending = null;
     this.netMano = s.atajar === 'mano';
+    this.netLenta = s.lenta;
     this.netListo = 0;
     this.rtt = 0.35;
     this.teams = teamsFor(mode, opts.localHome ?? true, this.world.lugar);
@@ -989,7 +994,8 @@ export class Game {
       onHover: (x, y) => this.hoverPci(x, y),
       onSwing: (power) => this.swing(power),
     });
-    if (this.tipsBat < 2) this.ui.tip('Arrastra para poner la mira donde viene la chapa y toca BATEA cuando llegue');
+    if (this.tipsBat < 2)
+      this.ui.tip(this.diff.aro && this.settings.rastro ? 'Lleva la mira al punto rojo y toca BATEA cuando se cierre el aro' : 'Arrastra para poner la mira donde viene la chapa y toca BATEA un pelo antes de que llegue');
     this.tipsBat++;
   }
 
@@ -1008,7 +1014,8 @@ export class Game {
 
   private movePci(dx: number, dy: number): void {
     this.measurePx();
-    const k = 1.75 / this.pxPerM;
+    // En un telefono el dedo tiene menos espacio que en una tableta, pero la mira tiene que poder quedar finita.
+    const k = (1.35 + 0.4 * Math.max(0, Math.min(1, (this.vp.h - 430) / 400))) / this.pxPerM;
     this.pci.x += dx * k;
     this.pci.y -= dy * k;
     this.clampPci();
@@ -1150,11 +1157,14 @@ export class Game {
       }
       case 'abanico': {
         if (this.view === 'batter' && this.isLocalHuman(this.teams[this.batTeam].control) && !demo) {
-          const ideal = sim.idealSwingTick(!!sim.swing?.power);
-          const ms = (this.swingTick - ideal) * DT * 1000;
-          const dy = this.pci.y - sim.launch.cross.y;
-          const dx = this.pci.x - sim.launch.cross.x;
-          const txt = ms < -45 ? 'Muy temprano' : ms > 45 ? 'Muy tarde' : Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 'Le pasaste por arriba' : 'Le pasaste por abajo') : 'Lejos de la chapa';
+          // Que fue lo que fallo: si con la misma mira y a tiempo le daba, fue el momento.
+          const justo = sim.idealSwingTick(!!sim.swing?.power) + 4;
+          const ms = (this.swingTick - justo) * DT * 1000;
+          const i = sim.input ?? { tick: this.swingTick, aimX: this.pci.x, aimY: this.pci.y, power: false };
+          const dy = i.aimY - sim.launch.cross.y;
+          const dx = i.aimX - sim.launch.cross.x;
+          const momento = Math.abs(ms) > 60 || !!presiente(sim.cfg, { ...i, tick: justo }).contact;
+          const txt = momento ? (ms < 0 ? 'Muy temprano' : 'Muy tarde') : Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 'Le pasaste por arriba' : 'Le pasaste por abajo') : 'Lejos de la chapa';
           this.ui.timing(txt, 1100);
         }
         break;
@@ -2194,6 +2204,21 @@ export class Game {
     this.world.cam.setPush(this.pull * 0.6);
   }
 
+  /** Si la chapa se frena cuando viene llegando. En linea lo escogio quien abrio la sala. */
+  private get conLenta(): boolean {
+    return this.mode === 'online' ? this.netLenta : this.settings.lenta;
+  }
+
+  /** La calle se apaga un pelo y se oye venir la chapa. */
+  private oyeLento(on: boolean, prog: number): void {
+    if (on !== this.lentoOido) {
+      this.lentoOido = on;
+      this.audio.lento(on ? 0.3 : 0);
+    }
+    if (on) this.audio.lazo('zumbido_chapa', 0.2 + 0.4 * prog, 0.8);
+    else if (!this.susp.estado.frenado) this.audio.lazo('zumbido_chapa', 0);
+  }
+
   private stepSim(dt: number): void {
     const sim = this.sim;
     const w = this.world;
@@ -2207,10 +2232,15 @@ export class Game {
     const localBat = this.isLocalHuman(bc) && this.view === 'batter' && !demo;
     let scale = 1;
     let prog = 0;
-    if (sim.phase === 'vuelo' && !sim.contact) {
-      prog = sim.flightTime / Math.max(0.05, sim.launch.tToPlate);
+    const viene = sim.phase === 'vuelo' && !sim.contact;
+    if (viene) {
+      prog = camino(sim);
       // En linea los dos lados van al mismo paso, si no el que lanza se adelanta.
-      if ((localBat || this.mode === 'online') && !sim.swing && prog > 0.3 && prog < 1.08) scale = this.diff.slowmo;
+      if (localBat || this.mode === 'online') scale = reloj(sim, this.diff, this.conLenta);
+    }
+    if (localBat) {
+      this.oyeLento(scale < 0.6, prog);
+      w.faro = viene ? 1 : 0;
     }
     const mando = this.mode === 'online' && this.phase === 'vivo' && this.view === 'pitcher';
     if (mando && sim.time < sim.tRelease) scale = this.ritmoRed(sim);
@@ -2242,25 +2272,22 @@ export class Game {
 
     // Mira del bateador, pista y ayuda.
     if (localBat && sim.phase !== 'en_juego' && sim.phase !== 'listo') {
-      const c = sim.chapa;
-      let hint: { x: number; y: number } | null = null;
-      if (c.mode === 'air' && c.v.z > 0.5 && c.p.z < FIELD.contactZ) {
-        // Por donde cruzaria si siguiera derecho desde aqui: asi los pitcheos que quiebran enganan.
-        const t = (FIELD.contactZ - c.p.z) / c.v.z;
-        hint = { x: c.p.x + c.v.x * t, y: c.p.y + c.v.y * t - 0.5 * GRAVITY * 0.45 * t * t };
-      }
-      const start = this.diff.id === 'facil' ? 0.15 : this.diff.id === 'normal' ? 0.4 : 0.68;
-      if (hint && this.settings.rastro && prog > start) {
-        w.reticles.setHint(hint.x, hint.y, Math.min(0.9, (prog - start) * 3));
-      } else w.reticles.setHint(0, 0, 0);
-      if (hint && !sim.swing) {
-        const k = this.diff.aimAssist * Math.min(1, prog * 1.4) * dt * 7;
-        this.pci.x += (hint.x - this.pci.x) * Math.min(1, k);
-        this.pci.y += (hint.y - this.pci.y) * Math.min(1, k);
+      const d = this.diff;
+      const p = pista(sim, d);
+      const asoma = d.id === 'facil' ? 0.12 : d.id === 'normal' ? 0.2 : 0.3;
+      const ve = !!p && this.settings.rastro && prog > asoma;
+      w.reticles.setHint(p?.x ?? 0, p?.y ?? 0, ve ? Math.min(0.9, (prog - asoma) * 5) : 0);
+      if (p && !sim.swing) {
+        const k = d.aimAssist * Math.min(1, prog * 1.4) * dt * 7;
+        this.pci.x += (p.x - this.pci.x) * Math.min(1, k);
+        this.pci.y += (p.y - this.pci.y) * Math.min(1, k);
       }
       this.pciPulse = Math.max(0, this.pciPulse - dt * 4);
-      w.reticles.setPci(this.pci.x, this.pci.y, false, this.pciPulse);
-      this.gfx.post.focusFx.value += ((prog > 0.3 && prog < 1.1 ? 1 - this.simScale : 0) * 1.6 - this.gfx.post.focusFx.value) * Math.min(1, dt * 8);
+      // Verde cuando esta puesta por donde viene, como la mano cuando ataja.
+      const bien = ve && d.aro && Math.hypot(p!.x - this.pci.x, p!.y - this.pci.y) < d.batR + CHAPA_R;
+      w.reticles.setPci(this.pci.x, this.pci.y, bien, this.pciPulse);
+      w.reticles.setAro(viene && !sim.swing && d.aro && this.settings.rastro ? falta(sim) : null);
+      this.gfx.post.focusFx.value += ((prog > 0.3 && prog < 1.1 ? Math.min(0.6, (1 - this.simScale) * 1.6) : 0) - this.gfx.post.focusFx.value) * Math.min(1, dt * 8);
     }
     if (this.ata.viva) {
       const puesta = this.ata.puesta;

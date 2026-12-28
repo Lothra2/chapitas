@@ -3,7 +3,7 @@
 // que el juego nunca dependa de un archivo que falte.
 
 import * as THREE from 'three/webgpu';
-import { attribute, texture, uv, vec3, float, uniform } from 'three/tsl';
+import { attribute, texture, uv, vec3, float, uniform, smoothstep, mix, max } from 'three/tsl';
 import { GLTFLoader, type GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { FIELD, CHAPA_R, PALO_LEN, GaveraGeom } from '../sim/field';
 import { strikeWindow } from '../sim/pitches';
@@ -674,7 +674,10 @@ export interface Reticles {
   aim: THREE.Object3D;
   /** Pista de por donde viene la chapa. */
   hint: THREE.Object3D;
-  setPci(x: number, y: number, power: boolean, pulse: number): void;
+  /** `bien`: la mira esta puesta por donde viene. */
+  setPci(x: number, y: number, bien: boolean, pulse: number): void;
+  /** El aro que se cierra sobre la mira del bateador: 1 abierto, 0 es ahora, negativo se fue. Nulo no sale. */
+  setAro(falta: number | null): void;
   setAim(u: number, v: number, inside: boolean): void;
   setHint(x: number, y: number, a: number): void;
   setZoneOpacity(a: number): void;
@@ -775,6 +778,8 @@ function hudQuad(tex: THREE.Texture, size: number, color: number, opacity = 1): 
   const mat = new THREE.MeshBasicNodeMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, color, opacity });
   mat.fog = false;
   mat.toneMapped = false;
+  // Las miras van con el dedo: si contaran su movimiento saldrian barridas, y con ellas el pedazo de calle que tapan.
+  cameraMotionOnly(mat);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
   mesh.renderOrder = 50;
   return { mesh, mat };
@@ -811,6 +816,25 @@ export function buildReticles(): Reticles {
   pciQ.mesh.renderOrder = 52;
   group.add(pciQ.mesh);
 
+  // El aro de cuando darle: del mismo grueso abierto y cerrado, con filo oscuro para que se lea en cualquier calle.
+  const LADO = 0.72;
+  const aroR = uniform(0.2);
+  const aroA = uniform(0);
+  const aroC = uniform(new THREE.Color(0xf4efe4));
+  const aroMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  const raya: Node = uv().sub(0.5).length().mul(LADO).sub(aroR).abs().toVar();
+  const tiza: Node = float(1).sub(smoothstep(0.0055, 0.0085, raya));
+  aroMat.colorNode = mix(vec3(0.05, 0.035, 0.025), aroC as Node, tiza);
+  aroMat.opacityNode = max(tiza, float(1).sub(smoothstep(0.0095, 0.016, raya)).mul(0.5)).mul(aroA);
+  aroMat.fog = false;
+  aroMat.toneMapped = false;
+  cameraMotionOnly(aroMat);
+  const aroM = new THREE.Mesh(new THREE.PlaneGeometry(LADO, LADO), aroMat);
+  aroM.position.z = zc;
+  aroM.renderOrder = 53;
+  aroM.visible = false;
+  group.add(aroM);
+
   const hintQ = hudQuad(ringTexture('dot'), 0.16, 0xff5a36, 0);
   hintQ.mesh.position.z = zc;
   hintQ.mesh.renderOrder = 51;
@@ -840,7 +864,7 @@ export function buildReticles(): Reticles {
   const ataja: Reticles['ataja'] = {
     pon(z, aro, mano, r, falta, cerca, a) {
       group.visible = true;
-      zone.visible = pciQ.mesh.visible = aimQ.mesh.visible = hintQ.mesh.visible = false;
+      zone.visible = pciQ.mesh.visible = aimQ.mesh.visible = hintQ.mesh.visible = aroM.visible = false;
       quieto.visible = true;
       for (const q of [punto, borde, cierra]) q.mesh.position.set(aro.x, aro.y, z);
       punto.mesh.scale.setScalar(r * 0.62);
@@ -869,11 +893,22 @@ export function buildReticles(): Reticles {
     pci: pciQ.mesh,
     aim: aimQ.mesh,
     hint: hintQ.mesh,
-    setPci(x, y, power, pulse) {
+    setPci(x, y, bien, pulse) {
       pciQ.mesh.position.set(x, y, zc);
-      const s = (power ? 0.82 : 1) * (1 + pulse * 0.25);
-      pciQ.mesh.scale.setScalar(s);
-      pciQ.mat.color.setHex(power ? 0xff6a3a : 0xffd34d);
+      pciQ.mesh.scale.setScalar(1 + pulse * 0.25);
+      pciQ.mat.color.setHex(bien ? 0x6fe39b : 0xffd34d);
+    },
+    setAro(falta) {
+      // El radio de la mira: ahi es donde cierra.
+      const R = 0.0813;
+      const v = falta === null || falta > 1.35 ? 0 : falta > 0 ? Math.min(1, (1.35 - falta) * 2.4) * (0.5 + 0.5 * (1 - Math.min(1, falta))) : Math.max(0, 1 + falta / 0.34);
+      aroM.visible = v > 0.01;
+      if (!aroM.visible) return;
+      aroM.position.set(pciQ.mesh.position.x, pciQ.mesh.position.y, zc);
+      const ya = Math.abs(falta!) < 0.13;
+      aroR.value = R * (1 + 2.5 * Math.max(0, falta!));
+      aroA.value = v;
+      aroC.value.setHex(ya ? 0x6fe39b : 0xf4efe4);
     },
     setAim(u, v, inside) {
       const p = new THREE.Vector3(gv.c.x, gv.c.y, gv.c.z)

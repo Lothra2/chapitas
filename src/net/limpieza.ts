@@ -39,6 +39,7 @@ export function limpia(x: unknown): NetMsg | null {
     m.innings = ([3, 5, 7, 9] as const).find((k) => k === o.innings) ?? 5;
     m.foulPoncha = o.foulPoncha === true;
     m.atajar = o.atajar === 'solos' ? 'solos' : 'mano';
+    m.lenta = o.lenta !== false;
     m.lugar = esLugar(o.lugar) ? o.lugar : 'lasminas';
   } else if (t === 'pitch') {
     const c = o.call as Record<string, unknown> | null;

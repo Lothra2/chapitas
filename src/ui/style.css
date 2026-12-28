@@ -834,7 +834,7 @@ body {
 }
 .armar .opcion {
   min-width: 0;
-  padding: calc(var(--u) * 1.4) calc(var(--u) * 1);
+  padding: calc(var(--u) * 1.15) calc(var(--u) * 1);
   font-size: calc(var(--u) * 3.6);
   line-height: 1.08;
 }

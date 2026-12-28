@@ -21,8 +21,14 @@ export interface Difficulty {
   timingAssist: number;
   /** Cuanto se va sola la mira del bateador hacia la chapa, 0..1. */
   aimAssist: number;
-  /** Camara lenta en el ultimo tramo: 1 es tiempo real. */
+  /** Paso del reloj en el ultimo tramo cuando se batea sin camara lenta: 1 es tiempo real. */
   slowmo: number;
+  /** Y con camara lenta, en un pitcheo comun. */
+  lenta: number;
+  /** Cuanto dice la verdad la pista cuando se asoma y cuando ya hay que darle, 0..1. */
+  verdad: [number, number];
+  /** Si sale el aro que se cierra cuando hay que darle, y si la mira avisa que esta bien puesta. */
+  aro: boolean;
   /** Error base del pitcher humano, metros por unidad de fallo del gesto. */
   pitchErr: number;
   // --- la maquina
@@ -49,10 +55,13 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
   facil: {
     id: 'facil',
     label: 'Pana',
-    batR: 0.046,
+    batR: 0.043,
     timingAssist: 0.42,
-    aimAssist: 0.42,
+    aimAssist: 0.28,
     slowmo: 0.5,
+    lenta: 0.26,
+    verdad: [0.4, 0.95],
+    aro: true,
     pitchErr: 0.16,
     cpuPitchErr: 0.12,
     cpuEffort: [0.0, 0.45],
@@ -73,6 +82,9 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     timingAssist: 0.28,
     aimAssist: 0.24,
     slowmo: 0.68,
+    lenta: 0.32,
+    verdad: [0.3, 0.85],
+    aro: true,
     pitchErr: 0.22,
     cpuPitchErr: 0.14,
     cpuEffort: [0.3, 0.85],
@@ -93,6 +105,9 @@ export const DIFFICULTY: Record<DifficultyId, Difficulty> = {
     timingAssist: 0.1,
     aimAssist: 0.06,
     slowmo: 0.88,
+    lenta: 0.45,
+    verdad: [0.3, 0.9],
+    aro: false,
     pitchErr: 0.3,
     cpuPitchErr: 0.09,
     cpuEffort: [0.6, 1.0],

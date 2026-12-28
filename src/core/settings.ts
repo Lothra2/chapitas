@@ -27,6 +27,8 @@ export interface Settings {
   estreno: string[];
   /** Mostrar por donde va a cruzar la chapa mientras se batea. */
   rastro: boolean;
+  /** La chapa se frena cuando viene llegando, para que de chance de poner la mira y darle. */
+  lenta: boolean;
   /** Las que se pueden agarrar vivas: llevando la mano en camara lenta, o que vayan solos. */
   atajar: 'mano' | 'solos';
   /** Cuantas ha jugado ya: las primeras se explican. */
@@ -51,6 +53,7 @@ const DEFAULTS: Settings = {
   conoce: [],
   estreno: [],
   rastro: true,
+  lenta: true,
   atajar: 'mano',
   atajadas: 0,
   vibrar: true,

@@ -86,6 +86,8 @@ export class World {
   private paloProbe = new ProbeLight();
   /** La camara va pegada a la chapa, 0 a 1: ahi se ve sola, sin el brillo que la marca de lejos. */
   cerca = 0;
+  /** 1 mientras se la lanzan a quien juega: de lejos la chapa sale mas grande y prendida, que hay que verla venir. */
+  faro = 0;
   /** La chapa descansando dentro de la gavera despues de un strike. */
   private rattle = 0;
   private rattleFrom = new THREE.Vector3();
@@ -899,7 +901,7 @@ export class World {
       }
       this.chapaProbe.update(this.stage.probes, this.chapa.pos.x, Math.max(0.3, this.chapa.pos.y), this.chapa.pos.z, dt);
       this.chapa.cerca = this.cerca;
-      this.chapa.present(cam, this.stage.luzEn(this.chapa.pos), (c.mode === 'air' ? 1.25 : 0.9) * (1 - 0.5 * this.cerca), (c.mode === 'air' ? 1 : 0.3) * (1 - 0.9 * this.cerca), dt);
+      this.chapa.present(cam, this.stage.luzEn(this.chapa.pos), (c.mode === 'air' ? 1.25 + 0.55 * this.faro : 0.9) * (1 - 0.5 * this.cerca), (c.mode === 'air' ? 1 + 1.4 * this.faro : 0.3) * (1 - 0.9 * this.cerca), dt);
     } else if (!this.heldBy) this.chapa.visible = false;
 
     this.jugada = sim;

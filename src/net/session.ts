@@ -37,6 +37,8 @@ export interface NetMsg {
   foulPoncha?: boolean;
   /** Si las que se pueden agarrar vivas las lleva la mano. Lo escoge quien abre la sala. */
   atajar?: Settings['atajar'];
+  /** Si la chapa se frena al final: los dos relojes tienen que ir iguales. Lo escoge quien abre la sala. */
+  lenta?: boolean;
   /** Donde se juega: lo escoge quien abre la sala. */
   lugar?: LugarId;
   napa?: boolean;
@@ -45,7 +47,7 @@ export interface NetMsg {
   v?: number;
 }
 
-const PROTOCOL = 8;
+const PROTOCOL = 9;
 
 export interface Transport {
   send(m: NetMsg): void;
@@ -184,6 +186,7 @@ interface NetCfg {
   innings: Innings;
   foulPoncha: boolean;
   atajar: Settings['atajar'];
+  lenta: boolean;
   lugar: LugarId;
 }
 
@@ -302,7 +305,7 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
         status = 'Tu pana tiene otra versión del juego. Que recargue la página.';
         return show();
       }
-      const cfg = { innings: s.innings, foulPoncha: s.foulPoncha, atajar: s.atajar, lugar: s.lugar };
+      const cfg = { innings: s.innings, foulPoncha: s.foulPoncha, atajar: s.atajar, lenta: s.lenta, lugar: s.lugar };
       tr!.send({ t: 'dale', seed, ...cfg, v: PROTOCOL });
       begin(true, cfg);
     };
@@ -349,7 +352,7 @@ export function openLobby(ui: UI, s: Settings, cb: LobbyCb): void {
       if (m.t !== 'dale') return;
       clearTimeout(knock);
       seed = m.seed ?? 1;
-      begin(false, { innings: m.innings ?? 5, foulPoncha: !!m.foulPoncha, atajar: m.atajar ?? 'mano', lugar: m.lugar ?? 'lasminas' });
+      begin(false, { innings: m.innings ?? 5, foulPoncha: !!m.foulPoncha, atajar: m.atajar ?? 'mano', lenta: m.lenta ?? true, lugar: m.lugar ?? 'lasminas' });
     };
     tr.onClose = () => {
       clearTimeout(knock);
