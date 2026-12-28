@@ -6,11 +6,8 @@
 // de agarrarla, la ensena y se devuelve trotando a su puesto.
 
 import type { Actor } from '../gfx/actor';
-import { Box, FIELD } from '../sim/field';
+import type { StageGeom } from '../sim/field';
 import type { Fielder, PlaySim } from '../sim/play';
-
-/** Hasta donde puede irse de lado sin meterse en una pared. */
-const ORILLA = FIELD.facadeX - 0.42;
 
 /** Algo que no se atraviesa: el carro, un poste. Ya trae el ancho de la persona. */
 export interface Estorbo {
@@ -20,10 +17,10 @@ export interface Estorbo {
   z1: number;
 }
 
-export function estorbos(boxes: Box[]): Estorbo[] {
+export function estorbos(g: StageGeom): Estorbo[] {
   const m = 0.3;
-  return boxes
-    .filter((b) => (b.tag === 'car' || /^poste/.test(b.name ?? '')) && Math.abs(b.c.x) < FIELD.facadeX)
+  return g.boxes
+    .filter((b) => (b.tag === 'car' || /^poste/.test(b.name ?? '')) && Math.abs(b.c.x) < g.terreno.tope + 0.4)
     .map((b) => ({ x0: b.c.x - b.h.x - m, x1: b.c.x + b.h.x + m, z0: b.c.z - b.h.z - m, z1: b.c.z + b.h.z + m }));
 }
 
@@ -46,7 +43,9 @@ export class Fildeador {
   constructor(
     readonly a: Actor,
     casa: { x: number; z: number },
-    private obst: Estorbo[] = [],
+    private obst: Estorbo[],
+    /** Hasta donde puede irse de lado sin meterse en una pared. */
+    private orilla: number,
   ) {
     this.casa = { x: casa.x, z: casa.z };
     this.lee();
@@ -130,8 +129,8 @@ export class Fildeador {
     this.vz += az * k;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
-    if (Math.abs(this.x) > ORILLA) {
-      this.x = Math.sign(this.x) * ORILLA;
+    if (Math.abs(this.x) > this.orilla) {
+      this.x = Math.sign(this.x) * this.orilla;
       this.vx = 0;
     }
     for (const o of this.obst) {

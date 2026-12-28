@@ -4,7 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import { attribute, uv, vec4 } from 'three/tsl';
-import { FIELD, altoPiso } from '../sim/field';
+import { CALLE, altoPiso, type Terreno } from '../sim/field';
 import { cameraMotionOnly } from './motion';
 
 type Node = any;
@@ -13,6 +13,8 @@ const MAX = 40;
 
 export class Contacto {
   readonly mesh: THREE.Mesh;
+  /** El piso de este lugar. */
+  terreno: Terreno = CALLE;
   private pos = new Float32Array(MAX * 12);
   private alfa = new Float32Array(MAX * 4);
   private geo = new THREE.BufferGeometry();
@@ -48,13 +50,13 @@ export class Contacto {
   private mancha(x: number, z: number, ux: number, uz: number, largo: number, ancho: number, a: number): void {
     if (this.n >= MAX || a < 0.01) return;
     // Que no quede colgando por fuera del borde de la acera.
-    const borde = Math.abs(x) - FIELD.streetHalf;
+    const borde = this.terreno.brocal === null ? Infinity : Math.abs(x) - this.terreno.brocal;
     if (Math.abs(borde) < largo) {
       const k = Math.max(0.35, Math.abs(borde) / largo);
       largo *= k;
       ancho *= k;
     }
-    const y = altoPiso(x) + 0.006;
+    const y = altoPiso(x, this.terreno) + 0.006;
     const o = this.n * 12;
     const lx = ux * largo;
     const lz = uz * largo;
@@ -75,7 +77,7 @@ export class Contacto {
 
   /** Un zapato: del tobillo a la punta. Al levantarlo se le va la sombra. */
   zapato(tobillo: THREE.Vector3, punta: THREE.Vector3): void {
-    const piso = altoPiso(tobillo.x);
+    const piso = altoPiso(tobillo.x, this.terreno);
     const h = Math.max(0, Math.min(tobillo.y - 0.1, punta.y - 0.035) - piso);
     let ux = punta.x - tobillo.x;
     let uz = punta.z - tobillo.z;
@@ -88,7 +90,7 @@ export class Contacto {
 
   /** Lo que tapa el cuerpo entero, mas ancho y mas claro. */
   cuerpo(cadera: THREE.Vector3): void {
-    const h = cadera.y - altoPiso(cadera.x);
+    const h = cadera.y - altoPiso(cadera.x, this.terreno);
     this.mancha(cadera.x, cadera.z, 1, 0, 0.62, 0.62, 0.34 * Math.min(1, Math.max(0, 1.75 - h)));
   }
 

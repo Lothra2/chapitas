@@ -444,7 +444,8 @@ function chapasEnElPiso(n: number, stage: StageInfo, probe: ProbeLight): THREE.I
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
   const col = new THREE.Color();
-  const focos: [number, number, number][] = [
+  const borde = stage.geom.terreno.media;
+  const focos: number[][] = stage.menudo.chapas ?? [
     [-2.72, 1.6, 0.9],
     [2.7, 0.4, 0.8],
     [-2.7, -4.5, 1.6],
@@ -455,14 +456,14 @@ function chapasEnElPiso(n: number, stage: StageInfo, probe: ProbeLight): THREE.I
   ];
   for (let i = 0; i < n; i++) {
     const f = focos[r.int(focos.length)];
-    const suelta = r.chance(0.3);
+    const suelta = r.chance(stage.menudo.chapas ? 0.12 : 0.3);
     const lado = r.chance(0.5) ? 1 : -1;
-    const x = suelta ? lado * (FIELD.streetHalf - Math.abs(r.gauss()) * 0.5 - 0.05) : f[0] + r.gauss() * (Math.abs(f[0]) > 2 ? 0.16 : 0.4);
+    const x = suelta ? lado * (borde - Math.abs(r.gauss()) * 0.5 - 0.05) : f[0] + r.gauss() * (Math.abs(f[0]) > 2 ? 0.16 : 0.4);
     const z = suelta ? r.range(4, -30) : f[1] + r.gauss() * f[2];
     const boca = r.chance(0.35);
     e.set((boca ? Math.PI : 0) + r.gauss() * 0.06, r.range(0, 6.28), r.gauss() * 0.06);
     q.setFromEuler(e);
-    M.compose(new THREE.Vector3(Math.max(-2.96, Math.min(2.96, x)), boca ? CHAPA_H : 0, z), q, new THREE.Vector3(1, 1, 1));
+    M.compose(new THREE.Vector3(Math.max(0.04 - borde, Math.min(borde - 0.04, x)), boca ? CHAPA_H : 0, z), q, new THREE.Vector3(1, 1, 1));
     im.setMatrixAt(i, M);
     // Curtidas por el sol y los carros.
     col.setHex(boca ? 0x9b958a : MARCAS[r.int(MARCAS.length)]).multiplyScalar(r.range(0.3, 0.75));
@@ -532,16 +533,29 @@ function monte(n: number, t: Node, stage: StageInfo, probe: ProbeLight): THREE.I
   const q = new THREE.Quaternion();
   const Y = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
+  const filas = stage.menudo.monte;
+  const pesoTotal = filas?.reduce((a, f) => a + (f[4] ?? 1), 0) ?? 0;
   for (let i = 0; i < n; i++) {
     const lado = r.chance(0.5) ? 1 : -1;
     const brocal = r.chance(0.62);
     // Contra el brocal, abajo, o arriba en la junta con la fachada.
-    const x = lado * (brocal ? FIELD.streetHalf - r.range(0.0, 0.05) : FIELD.facadeX - r.range(0.03, 0.09));
+    let x = lado * (brocal ? FIELD.streetHalf - r.range(0.0, 0.05) : FIELD.facadeX - r.range(0.03, 0.09));
     const grupo = Math.floor(r.next() * 14) * 3.1;
-    const z = 6 - grupo - r.next() * 1.4;
+    let z = 6 - grupo - r.next() * 1.4;
+    let y = brocal ? 0 : 0.15;
+    if (filas?.length) {
+      let q = r.next() * pesoTotal;
+      const f = filas.find((g) => (q -= g[4] ?? 1) <= 0) ?? filas[0];
+      x = f[0] + r.gauss() * 0.035;
+      y = f[1];
+      // En manchones, no en fila india.
+      const largo = f[3] - f[2];
+      const m = Math.max(1, Math.round(Math.abs(largo) / 2.6));
+      z = f[2] + (largo * (Math.floor(r.next() * m) + 0.5)) / m + r.gauss() * 0.4;
+    }
     const s = r.range(0.05, 0.13) * (r.chance(0.15) ? 1.7 : 1);
     q.setFromAxisAngle(Y, r.range(0, 6.28));
-    M.compose(new THREE.Vector3(x, brocal ? 0 : 0.15, z), q, new THREE.Vector3(s, s * r.range(0.8, 1.35), s));
+    M.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * r.range(0.8, 1.35), s));
     im.setMatrixAt(i, M);
     im.setColorAt(i, col.setRGB(r.range(0.75, 1.2), r.range(0.8, 1.1), r.range(0.6, 1)));
   }

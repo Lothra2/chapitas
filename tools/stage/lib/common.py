@@ -37,9 +37,13 @@ UA = "blender-asset-pipeline/1.0"
 _SUN = {
     "lasminas": (16.0, (-0.22, 0.95)),      # golden hour, low over the valley behind the plate
     "ucv": (41.0, (-0.9507, 0.3102)),       # four in the afternoon: from the west, a little from behind the batter
+    # night places: no sun.  The run-time key light is a lamp (meta.farol, see gfx/farol.ts in the game)
+    "parroquia": None,
+    "honor": None,
 }
-SUN_ELEV_DEG, SUN_AZ_OFF = _SUN[STAGE]  # elevation; horizontal (game x, game z) direction TO the sun, un-normalised
-SUN_STRENGTH = 4.0
+NIGHT = _SUN[STAGE] is None
+SUN_ELEV_DEG, SUN_AZ_OFF = _SUN[STAGE] or (45.0, (0.0, 1.0))    # elevation; horizontal (game x, game z) direction TO the sun, un-normalised
+SUN_STRENGTH = 0.0 if NIGHT else 4.0
 
 
 def sun_dir_game():

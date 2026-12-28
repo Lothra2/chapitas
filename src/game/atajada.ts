@@ -4,7 +4,7 @@
 
 import * as THREE from 'three/webgpu';
 import type { Chance, PlaySim } from '../sim/play';
-import { DT, firstBoxHit } from '../sim/field';
+import { DT, altoPiso, firstBoxHit } from '../sim/field';
 import type { Shot } from '../gfx/camera';
 import type { Viewport } from '../core/viewport';
 import type { Actor } from '../gfx/actor';
@@ -55,6 +55,12 @@ export class Atajada {
     this.w.cam.go(this.toma, Math.max(0.34, Math.min(0.95, falta + 0.12)), true);
   }
 
+  /** La camara no se mete en las paredes. */
+  private adentro(x: number, aire: number): number {
+    const t = this.w.stage.geom.terreno.tope - aire;
+    return Math.max(-t, Math.min(t, x));
+  }
+
   /** Hay algo entre la camara y lo que hay que ver. */
   private tapado(c: THREE.Vector3, x: number, y: number, z: number): boolean {
     const s = this.w.stage.geom;
@@ -72,6 +78,7 @@ export class Atajada {
    */
   private espalda(sim: PlaySim): Shot {
     const k = this.k!;
+    const suelo = this.w.stage.geom.terreno;
     const lado = Math.sign(k.x - k.base) || 1;
     const alto = k.y > 0.5 ? 1.5 : 1.42;
     // De lado se mira siempre desde el medio de la calle.
@@ -97,11 +104,11 @@ export class Atajada {
       [0, 1.3, 2.8],
     ];
     for (const [dx, dy, dz] of prueba) {
-      c.set(Math.max(-3.3, Math.min(3.3, k.x + dx)), alto + dy, k.z - dz);
+      c.set(this.adentro(k.x + dx, 0.2), alto + dy, k.z - dz);
       let mal = 0;
       for (const [x, y, z, peso] of [
         // Sobre la acera el piso esta mas alto.
-        [k.x, Math.max(Math.abs(k.x) > 2.9 ? 0.3 : 0.12, k.y), k.z, 3],
+        [k.x, Math.max(altoPiso(k.x, suelo) > 0.03 ? 0.3 : 0.12, k.y), k.z, 3],
         [k.base, 1.1, k.z - 0.4, 2],
         [k.base, 0.3, k.z - 0.4, 1],
         [k.x - k.v.x * 0.25, 0.7, k.z - k.v.z * 0.25, 1],
@@ -128,7 +135,7 @@ export class Atajada {
       [0.5, 1.7, 3.6],
       [0.2, 2.4, 4.2],
     ]) {
-      c.set(Math.max(-3.2, Math.min(3.2, k.x + lado * dx)), dy, k.z + dz);
+      c.set(this.adentro(k.x + lado * dx, 0.3), dy, k.z + dz);
       if (!this.tapado(c, k.base, 1.1, k.z - 0.4)) break;
     }
     return { pos: c, look: new THREE.Vector3(mezcla(k.base, k.x, 0.4), 1.1, k.z - 0.3), fov: 36, focus: 3.8, range: 5, bokeh: 0.6, lejos: 0.8, luz: 0 };
@@ -270,7 +277,7 @@ export class Atajada {
       [-0.6, 2.2],
       [0, 3.2],
     ]) {
-      c.set(Math.max(-3.2, Math.min(3.2, p.x + dx)), 1.42, p.z + dz);
+      c.set(this.adentro(p.x + dx, 0.3), 1.42, p.z + dz);
       // Ni pared ni pana atravesado.
       const cruzado = this.w.gente().some((o) => {
         if (o === a) return false;

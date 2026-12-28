@@ -22,7 +22,7 @@ import { estiloDe } from '../sim/bateo';
 import { Envio, estiloPDe, planear } from '../sim/pitcheo';
 import type { PitchDef } from '../sim/pitches';
 import type { SwingPlan } from '../sim/swing';
-import { defaultFielders, type PlaySim } from '../sim/play';
+import type { PlaySim } from '../sim/play';
 
 export type Control = 'human' | 'human2' | 'cpu' | 'remote';
 
@@ -139,6 +139,7 @@ export class World {
     this.fx = fx ?? new Fx(gfx.tier.particles, gfx.air!, gfx.clave!);
     this.fx.gpu.cambiaClave(gfx.clave!);
     this.fx.suelo = (x, z) => sueloEn(stage.geom, x, z);
+    this.fx.contacto.terreno = stage.geom.terreno;
     this.rod.onHit = (v, at) => {
       this.onStick?.('piso', Math.min(1, v / 5));
       if (v > 1.5) this.fx.dust(at, Math.min(0.5, v / 9));
@@ -186,7 +187,8 @@ export class World {
       const b = stage.spots[i + 1];
       if (!a || !b) return [];
       const lado = Math.sign(a.p.x);
-      return [{ x: lado * 3.6, y: a.p.y, z: (a.p.z + b.p.z) / 2, giro: -lado * (Math.PI / 2 - 0.16) }];
+      // Un pelo por detras de la gente.
+      return [{ x: (a.p.x + b.p.x) / 2 + lado * 0.15, y: a.p.y, z: (a.p.z + b.p.z) / 2, giro: -lado * (Math.PI / 2 - 0.16) }];
     });
     w.corotos = await buildCorotos(base, stage, asientos, cavas);
     gfx.scene.add(w.corotos.group);
@@ -243,7 +245,7 @@ export class World {
       a.setOutfit({ top: c.getHex(), bottom: p.pantalon, piel: p.piel, cabeza: p.cabeza });
       a.root.userData.player = p;
       a.rig.estilo(estiloDe(p.char));
-      a.gente.piso = altoPiso;
+      a.gente.piso = (x) => altoPiso(x, this.stage.geom.terreno);
       const pies = a.root.position;
       a.gente.pisada = (f) => this.onPaso?.(pies, f);
       this.actors.set(key, a);
@@ -352,14 +354,16 @@ export class World {
     this.pitcher.place(0, 0, FIELD.rubberZ, 0);
     this.pitcher.root.updateMatrixWorld(true);
     this.pitcher.pitch.snap();
-    this.filP = new Fildeador(this.pitcher, { x: 0, z: FIELD.rubberZ }, estorbos(this.stage.geom.boxes));
+    const geom = this.stage.geom;
+    const obst = estorbos(geom);
+    const orilla = geom.terreno.tope - 0.02;
+    this.filP = new Fildeador(this.pitcher, { x: 0, z: FIELD.rubberZ }, obst, orilla);
     this.pFildea = this.pVuelve = false;
     this.volteo = 0;
     this.fil.clear();
     this.fielders = [];
     const others = fdef.roster.map((_, i) => i).filter((i) => i !== pitcherIdx % fdef.roster.length);
-    const homes = defaultFielders(0).slice(1).map((f) => [f.home.x, f.home.z]);
-    const obst = estorbos(this.stage.geom.boxes);
+    const homes = geom.terreno.puestos.map((p) => [p.x, p.z]);
     for (let k = 0; k < 3; k++) {
       const a = this.actorFor(fieldTeam, others[k % others.length], fdef);
       if (this.fielders.includes(a)) {
@@ -369,7 +373,7 @@ export class World {
       a.place(homes[k][0], 0, homes[k][1], Math.atan2(-homes[k][0], -homes[k][1]));
       a.releaseBat();
       this.play(a, 'idle_stand', { fade: 0 });
-      this.fil.set(a, new Fildeador(a, { x: homes[k][0], z: homes[k][1] }, obst));
+      this.fil.set(a, new Fildeador(a, { x: homes[k][0], z: homes[k][1] }, obst, orilla));
       this.fielders.push(a);
     }
     this.batter = this.actorFor(batTeam, batterIdx % bdef.roster.length, bdef);
@@ -753,6 +757,9 @@ export class World {
     this.play(a, a === this.tomador && gesto === 'clap' ? 'cheer' : gesto, { fade: 0.35 });
   }
 
+  /** Alto del piso en cada x: sube donde este lugar tiene acera. */
+  private readonly pisoEn = (x: number): number => altoPiso(x, this.stage.geom.terreno);
+
   private attach(sdt: number, dt: number): void {
     const bot = this.corotos?.botella;
     if (bot && this.tomador) {
@@ -767,7 +774,7 @@ export class World {
     else if (this.stickMode === 'suelto') {
       // En el cuadro en que lo suelta la mano ya lo movio.
       if (this.soltado) this.soltado = false;
-      else this.rod.step(sdt, (x) => (Math.abs(x) > 3 ? 0.15 : 0));
+      else this.rod.step(sdt, this.pisoEn);
       this.rod.read(this.knob, this.dir);
       this.palo.set(this.knob, this.dir);
     }

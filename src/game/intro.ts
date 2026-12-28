@@ -139,10 +139,13 @@ export class Intro {
           const z0 = zs.length ? Math.min(...zs) : -4;
           const z1 = zs.length ? Math.max(...zs) : 0;
           const lado = Math.sign(w.bench[0]?.root.position.x ?? 1);
+          // Donde la gente espera mas lejos del medio, la camara se corre con ella.
+          const lejos = w.bench.reduce((n, a) => n + Math.abs(a.root.position.x), 0) / Math.max(1, w.bench.length) - 3.45;
+          const corre = w.bench.length && Math.abs(lejos) > 0.2 ? lejos : 0;
           const e = suave(u);
-          s.pos.set(lado * (1.55 + 0.25 * e), 1.4, z0 - 2.35 + 0.45 * e);
-          s.look.set(lado * 3.3, 1.36, z0 + (z1 - z0) * 0.5);
-          s.focus = Math.hypot(lado * 3.45 - s.pos.x, z0 + (z1 - z0) * 0.4 - s.pos.z);
+          s.pos.set(lado * (1.55 + 0.25 * e + corre), 1.4, z0 - 2.35 + 0.45 * e);
+          s.look.set(lado * (3.3 + corre), 1.36, z0 + (z1 - z0) * 0.5);
+          s.focus = Math.hypot(lado * (3.45 + corre) - s.pos.x, z0 + (z1 - z0) * 0.4 - s.pos.z);
         },
       },
       {
@@ -320,7 +323,7 @@ export class Intro {
       const cfg = {
         stage: w.stage.geom,
         call: { pitchId: id, aimU: 0.1, aimV: 0.15, effort: 1, errU: 0, errV: 0, errSpeed: 0, seed },
-        fielders: defaultFielders(0.6),
+        fielders: defaultFielders(0.6, w.stage.geom.terreno),
         batR: DIFFICULTY.normal.batR,
         timingAssist: 0,
         tRelease: envio.dur + CUADRA,

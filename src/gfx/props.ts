@@ -592,7 +592,15 @@ function decal(tex: THREE.Texture, w: number, d: number, x: number, z: number, r
 export function buildChalk(stage: StageInfo, probe: ProbeLight): THREE.Group {
   const g = new THREE.Group();
   g.name = 'tiza';
-  const half = FIELD.streetHalf;
+  const half = stage.geom.terreno.media;
+  // En una cancha ancha la misma tiza se repite de ida y vuelta: estirada se veria borrosa.
+  const repite = (t: THREE.Texture, largo: number, uno: number, eje: 'x' | 'y'): void => {
+    const n = Math.max(1, Math.round(largo / uno));
+    if (n < 2) return;
+    if (eje === 'x') t.wrapS = THREE.MirroredRepeatWrapping;
+    else t.wrapT = THREE.MirroredRepeatWrapping;
+    t.repeat[eje] = n;
+  };
 
   // Plato: un cuadro torcido con una X, y el cajon del bateador.
   const plate = chalkCanvas(256, 256, (c) => {
@@ -615,6 +623,7 @@ export function buildChalk(stage: StageInfo, probe: ProbeLight): THREE.Group {
   const foulDz = half * 0.85;
   const foulLen = Math.hypot(half, foulDz);
   const foulTex = chalkCanvas(64, 1024, (c) => wobblyLine(c, 32, 10, 32, 1014, 14, 21));
+  repite(foulTex, foulLen, 4, 'y');
   for (const sx of [-1, 1]) {
     const m = decal(foulTex, 0.09, foulLen, (sx * half) / 2, -0.3 - foulDz / 2, 0, 0.8);
     // El largo del plano (su +Y) va hacia -Z; se gira sobre su normal para abrir la raya.
@@ -636,6 +645,7 @@ export function buildChalk(stage: StageInfo, probe: ProbeLight): THREE.Group {
   let seed = 41;
   for (const [label, z] of zones) {
     const line = chalkCanvas(2048, 64, (c) => wobblyLine(c, 20, 32, 2028, 32, 15, (seed += 7)));
+    repite(line, half * 2, 6, 'x');
     g.add(decal(line, half * 2 - 0.1, 0.13, 0, z, 0, 0.85));
     const txt = chalkCanvas(1024, 256, (c) => {
       c.font = '400 190px "Caveat Brush", "Bowlby One", sans-serif';

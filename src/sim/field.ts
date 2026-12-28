@@ -81,8 +81,41 @@ export interface Landmark {
   premio: Premio;
 }
 
+/**
+ * Como es el piso de un lugar: hasta donde se corre de lado, si hay acera, que vale
+ * darle a un carro y donde esperan los de atras. Lo que un lugar no diga es la calle
+ * de siempre, seis metros entre dos filas de casas.
+ */
+export interface Terreno {
+  /** Medio ancho pintado: hasta ahi llegan las rayas de tiza. */
+  media: number;
+  /** Hasta donde llega alguien de lado. */
+  tope: number;
+  /** La que cae al piso mas alla de esto se perdio. */
+  perdida: number;
+  /** Donde sube la acera, o null si es todo parejo. */
+  brocal: number | null;
+  /** El primer toque contra un carro vale dos bases. Si no, un carro es una pared que se queja. */
+  carroDoble: boolean;
+  /** Donde esperan los tres de atras, del mas cerca al mas lejos. */
+  puestos: V3[];
+}
+
+export const CALLE: Terreno = {
+  media: FIELD.streetHalf,
+  /** Las paredes no se atraviesan. */
+  tope: FIELD.facadeX - 0.4,
+  /** Mas alla de esto ya esta detras de las casas. */
+  perdida: FIELD.facadeX + 1.4,
+  brocal: FIELD.streetHalf,
+  carroDoble: true,
+  // El primero va delante del carro, no adentro.
+  puestos: [v3(-1.15, 0, -14.1), v3(1.55, 0, -22.5), v3(-0.4, 0, -30.5)],
+};
+
 export interface StageGeom {
   boxes: Box[];
+  terreno: Terreno;
   /** Cosas a las que pegarles tiene premio (los zapatos del cable). */
   landmarks: Landmark[];
   /** Altura por encima de la cual una superficie plana cuenta como techo. */
@@ -107,8 +140,9 @@ export function makeBox(
 }
 
 /** Alto del piso: la calle en cero y la acera subida, con el brocal en rampa para el pie. */
-export function altoPiso(x: number): number {
-  const d = (Math.abs(x) - (FIELD.streetHalf - 0.13)) / 0.12;
+export function altoPiso(x: number, t: Terreno = CALLE): number {
+  if (t.brocal === null) return 0;
+  const d = (Math.abs(x) - (t.brocal - 0.13)) / 0.12;
   return d <= 0 ? 0 : d >= 1 ? 0.15 : 0.15 * d * d * (3 - 2 * d);
 }
 
@@ -140,12 +174,40 @@ export function defaultStage(): StageGeom {
   boxes.push(makeBox([-2.15, 0.7, -17], [1.7, 1.4, 4.0], 0, 'car', 'carro'));
   return {
     boxes,
+    terreno: CALLE,
     landmarks: [{ name: 'zapatos_cable', p: v3(0.4, 5.2, -36), r: 0.35, premio: 'napa' }],
     roofMinY: 2.4,
   };
 }
 
+export interface TerrenoJson {
+  media?: number;
+  tope?: number;
+  perdida?: number;
+  brocal?: number | null;
+  carroDoble?: boolean;
+  /** [x, z] de cada uno. */
+  puestos?: number[][];
+}
+
+/** Lo que diga el lugar, y lo demas como la calle de siempre. */
+export function terrenoDe(j: TerrenoJson | undefined): Terreno {
+  if (!j) return CALLE;
+  const media = j.media ?? CALLE.media;
+  const tope = j.tope ?? CALLE.tope;
+  const puestos = (j.puestos ?? []).filter((p) => Array.isArray(p) && p.length >= 2).map((p) => v3(p[0], 0, p[1]));
+  return {
+    media,
+    tope,
+    perdida: j.perdida ?? tope + (CALLE.perdida - CALLE.tope),
+    brocal: j.brocal === undefined ? CALLE.brocal : j.brocal,
+    carroDoble: j.carroDoble ?? true,
+    puestos: puestos.length === 3 ? puestos : CALLE.puestos,
+  };
+}
+
 export interface StageJson {
+  terreno?: TerrenoJson;
   colliders?: { type?: string; center: number[]; size: number[]; rotY?: number; tag?: string; name?: string }[];
   landmarks?: Record<string, unknown> | { name: string; p?: number[]; pos?: number[]; position?: number[] }[];
 }
@@ -177,7 +239,7 @@ export function stageFromJson(j: StageJson): StageGeom {
   };
   if (Array.isArray(lm)) for (const l of lm) pushLm(l.name, l);
   else if (lm) for (const k of Object.keys(lm)) pushLm(k, (lm as Record<string, unknown>)[k]);
-  return { boxes, landmarks, roofMinY: 2.4 };
+  return { boxes, terreno: terrenoDe(j.terreno), landmarks, roofMinY: 2.4 };
 }
 
 // ---------------------------------------------------------------- gavera

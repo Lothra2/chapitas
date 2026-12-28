@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { describe, it, expect } from 'vitest';
 import { PlaySim, defaultFielders, Outcome } from '../src/sim/play';
-import { DT, stageFromJson } from '../src/sim/field';
+import { CALLE, DT, altoPiso, stageFromJson, terrenoDe, type StageGeom, type Terreno } from '../src/sim/field';
 import { newMatch, applyOutcome, batting, MatchState } from '../src/sim/rules';
 import { DIFFICULTY, cpuPitch, cpuSwing, Difficulty } from '../src/sim/ai';
 import { Rng } from '../src/sim/rng';
@@ -264,6 +264,35 @@ describe('bateador humano simulado', () => {
       expect(avg).toBeLessThan(RANGO[id][1]);
     }, 60000);
   }
+});
+
+describe('el terreno de cada lugar', () => {
+  // Una cancha: el doble de ancha, sin aceras. Y una calle con carros que no valen base.
+  const cancha = terrenoDe({ media: 10, tope: 9.6, brocal: null, puestos: [[-4.5, -15], [4.5, -19], [0, -29]] });
+
+  it('lo que un lugar no dice queda como en la calle de siempre', () => {
+    expect(terrenoDe(undefined)).toEqual(CALLE);
+    expect(altoPiso(3.2)).toBeGreaterThan(0.1);
+    expect(altoPiso(2.5)).toBe(0);
+    expect(altoPiso(3.2, cancha)).toBe(0);
+    expect(defaultFielders(0.8, cancha).slice(1).map((f) => [f.home.x, f.home.z])).toEqual([[-4.5, -15], [4.5, -19], [0, -29]]);
+  });
+
+  it('en una cancha ancha la que cae a siete metros de lado se juega, en la calle se pierde', () => {
+    const perdidas = (t: Terreno) => {
+      const g: StageGeom = { ...stage, boxes: [], landmarks: [], terreno: t };
+      let n = 0;
+      for (let i = 0; i < 160; i++) {
+        const call = { pitchId: 'goldo', aimU: 0, aimV: 0, effort: 0.5, errU: 0, errV: 0, errSpeed: 0, seed: 100 + i };
+        const s = new PlaySim({ stage: g, call, fielders: defaultFielders(0.8, t), batR: 0.045, timingAssist: 0 });
+        s.queueSwing({ tick: s.idealSwingTick() + (i % 7) - 3, aimX: s.launch.cross.x, aimY: s.launch.cross.y - 0.012, power: i % 2 === 0 });
+        if (s.runToEnd().type === 'out_techo') n++;
+      }
+      return n;
+    };
+    expect(perdidas(CALLE)).toBeGreaterThan(20);
+    expect(perdidas(cancha)).toBeLessThan(6);
+  });
 });
 
 describe('reglas', () => {

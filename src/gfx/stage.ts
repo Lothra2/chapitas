@@ -33,6 +33,14 @@ export interface VidaJson {
   zamuros?: boolean;
 }
 
+/** Donde se acumula lo menudo. Lo que un lugar no diga va contra el brocal y las casas. */
+export interface MenudoJson {
+  /** Montoncitos de chapas: [x, z, cuanto se riegan]. */
+  chapas?: number[][];
+  /** Hileras de monte: [x, alto del piso, desde z, hasta z, peso]. */
+  monte?: number[][];
+}
+
 export interface StageInfo {
   id: string;
   name: string;
@@ -54,6 +62,8 @@ export interface StageInfo {
   vida: VidaJson;
   /** Lo que trae el escenario para mover: los balancines. */
   animados: unknown;
+  /** Lo menudo que se riega por codigo: chapas viejas y monte. */
+  menudo: MenudoJson;
   /** Lo desarma y suelta su memoria. */
   dispose(): void;
 }
@@ -62,6 +72,7 @@ interface FullStageJson extends StageJson {
   title?: string;
   vida?: VidaJson;
   animados?: unknown;
+  menudo?: MenudoJson;
   aire?: AirOpts;
   farol?: FarolJson;
   /** Rebote hacia la camara para que se lean las caras, en veces lo normal. */
@@ -264,6 +275,7 @@ async function buildBaked(
     luzEn: haciaLaLuz(sunDir, farol),
     vida: json.vida ?? { guacamayas: !farol, papagayos: !farol, zamuros: !farol },
     animados: json.animados,
+    menudo: json.menudo ?? {},
     dispose: () => desarma(gfx, group, disco, [...lightmaps, env]),
   };
 }
@@ -643,6 +655,7 @@ function buildFallback(gfx: Gfx): StageInfo {
     luzEn: () => sunDir,
     vida: { guacamayas: true, papagayos: true, zamuros: true },
     animados: null,
+    menudo: {},
     dispose: () => desarma(gfx, group, disco, [sky]),
   };
 }

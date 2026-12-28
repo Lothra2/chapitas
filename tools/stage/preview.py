@@ -20,6 +20,14 @@ def main():
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     B = stage_export.load_build()
     sc, obs, sun = scene.make(B["mb"], None, samples=a.samples)
+    if NIGHT:                                           # at night the picture is made of lamps: the baked ones and the key lamp of the game
+        scene.lamps(sc, B["meta"])
+        if getattr(B["meta"], "farol", None):
+            scene.lamp(sc, scene.farol_lamp(B["meta"].farol))
+        for key, ob in obs.items():
+            if scene.is_source(key[1]):
+                ob.visible_shadow = False
+                ob.visible_diffuse = False
     if a.final:
         a.scale = 1.0
     res = (int(PREVIEW_RES[0] * a.scale), int(PREVIEW_RES[1] * a.scale))

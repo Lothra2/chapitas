@@ -7,7 +7,9 @@ import {
   DT,
   FIELD,
   CHAPA_R,
+  CALLE,
   StageGeom,
+  Terreno,
   gaveraHit,
   firstBoxHit,
   isFair,
@@ -156,14 +158,11 @@ export interface FielderSetup {
   isPitcher?: boolean;
 }
 
-export function defaultFielders(skill: number): FielderSetup[] {
+export function defaultFielders(skill: number, terreno: Terreno = CALLE): FielderSetup[] {
   return [
     // Despues de tirar queda parado un paso adelante de la raya.
     { home: v3(-0.05, 0, FIELD.rubberZ + 1.3), skill, isPitcher: true },
-    // Delante del carro, no adentro.
-    { home: v3(-1.15, 0, -14.1), skill },
-    { home: v3(1.55, 0, -22.5), skill },
-    { home: v3(-0.4, 0, -30.5), skill },
+    ...terreno.puestos.map((p) => ({ home: { ...p }, skill })),
   ];
 }
 
@@ -200,10 +199,6 @@ const T_ROLIN_OUT = 2.0; // un rolin recogido antes de esto y antes de la raya d
 const MAX_INPLAY = 9;
 /** El batazo perfecto se da un pelo antes del plato: ahi el palo la manda derecho. */
 export const ADELANTO = 0.008;
-/** Mas alla de esto ya esta detras de las casas. */
-const PERDIDA_X = FIELD.facadeX + 1.4;
-/** Hasta donde llega alguien de lado: las paredes no se atraviesan. */
-const PARED_X = FIELD.facadeX - 0.4;
 /** Mas alto que esto no se recoge nada, aunque este quieta. */
 const ALCANCE_Y = 2.15;
 /** Segundos antes de que llegue en que la mano pasa a manos de quien juega. */
@@ -215,7 +210,6 @@ const ATRAS = 0.36;
 /** Lo que da el brazo de lado con el cuerpo estirado. */
 export const BRAZADA = 0.95;
 const MANO_V = 9.5;
-const enCalle = (x: number): number => Math.max(-PARED_X, Math.min(PARED_X, x));
 
 /** Lo que va a pasar con este swing, sabido antes de tiempo. */
 export interface Presagio {
@@ -255,11 +249,11 @@ export function presiente(cfg: PlayConfig, input: SwingInput | null): Presagio {
       if (!toco) out.foul = !isFair(imp.p);
       if (out.foul) break;
       // Pegar en una pared y embarcarse despues de la raya tambien es botarla.
-      if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > PERDIDA_X)) {
+      if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > cfg.stage.terreno.perdida)) {
         out.sale = imp.p.z <= FIELD.lines.jonron;
         break;
       }
-      if (imp.kind === 'carro' || (imp.kind === 'piso' && c.p.z > FIELD.lines.triple)) break;
+      if ((imp.kind === 'carro' && cfg.stage.terreno.carroDoble) || (imp.kind === 'piso' && c.p.z > FIELD.lines.triple)) break;
       toco = true;
       continue;
     }
@@ -311,6 +305,7 @@ export class PlaySim {
   private pathOk = false;
   private fumbleUntil = -1;
   private batterRoot: V3;
+  private terreno: Terreno;
   /** La que se puede agarrar viva en esta jugada. */
   chance: Chance | null = null;
   /** Donde va la mano y donde la quiere el dedo. */
@@ -322,6 +317,7 @@ export class PlaySim {
 
   constructor(cfg: PlayConfig) {
     this.cfg = cfg;
+    this.terreno = cfg.stage.terreno;
     const rel = cfg.release;
     this.launch = solveLaunch(cfg.call, FIELD.gavera, rel);
     this.tRelease = cfg.tRelease ?? RELEASE[this.launch.def.delivery].tRelease;
@@ -514,8 +510,8 @@ export class PlaySim {
       const imp = stepWorld(ghost, h, this.cfg.stage, rng, null);
       if (imp) {
         // Lo mismo que decide onImpact, para saber hasta donde sigue viva.
-        if (!touched && (!isFair(imp.p) || imp.kind === 'carro')) fin = true;
-        if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > PERDIDA_X)) fin = true;
+        if (!touched && (!isFair(imp.p) || (imp.kind === 'carro' && this.terreno.carroDoble))) fin = true;
+        if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > this.terreno.perdida)) fin = true;
         touched = true;
       } else if (!touched && ((z > FIELD.lines.jonron && ghost.p.z <= FIELD.lines.jonron) || this.cfg.stage.landmarks.some((l) => dist(ghost.p, l.p) < l.r))) fin = true;
       if (i % 16 === 0) path.push({ t: (i + 1) * h, p: { ...ghost.p }, v: { ...ghost.v }, air: ghost.mode === 'air', touched, fin });
@@ -528,15 +524,22 @@ export class PlaySim {
     this.pathOk = true;
   }
 
+  /** Hasta donde llega alguien de lado. */
+  private enCalle(x: number): number {
+    const t = this.terreno.tope;
+    return Math.max(-t, Math.min(t, x));
+  }
+
   private planFielding(): void {
     if (!this.pathOk) this.preveCamino();
+    const tope = this.terreno.tope;
     const path = this.path;
     let bestI = Infinity;
     let best = -1;
     for (const f of this.fielders) {
       for (let i = 0; i < path.length && i < bestI; i++) {
         const s = path[i];
-        if (s.p.y > 2.35 || Math.abs(s.p.x) > PARED_X + 0.6) continue;
+        if (s.p.y > 2.35 || Math.abs(s.p.x) > tope + 0.6) continue;
         if (s.p.z > -1.5) continue; // nadie se mete encima del bateador
         const run = Math.max(0, s.t - f.react) * f.speed * 0.92;
         if (distXZ(f.p, s.p) <= f.reach + run) {
@@ -570,14 +573,14 @@ export class PlaySim {
         f.catchY = this.chance.y;
       } else if (f.id === best) {
         const s = path[Math.min(bestI, path.length - 1)];
-        f.target = v3(enCalle(s.p.x), 0, s.p.z);
+        f.target = v3(this.enCalle(s.p.x), 0, s.p.z);
         f.catchY = s.p.y;
       } else {
         // Los demas apoyan: se acercan a la jugada sin estorbar.
         const to = sub(v3(end.x, 0, end.z), f.home);
         const d = len(to) || 1;
         f.target = addScaled(f.home, to, Math.min(1, 2.2 / d));
-        f.target.x = enCalle(f.target.x);
+        f.target.x = this.enCalle(f.target.x);
       }
     }
   }
@@ -607,6 +610,7 @@ export class PlaySim {
    * out sin ayuda no se juega.
    */
   private buscaChance(): Chance | null {
+    const tope = this.terreno.tope;
     const solo = this.solos().type;
     if (solo !== 'hit' && solo !== 'jonron' && solo !== 'out_fly') return null;
     let mejor: { f: Fielder; s: PathSample; sobra: number } | null = null;
@@ -616,7 +620,7 @@ export class PlaySim {
         if (s.fin) break;
         const vz = -s.v.z;
         const rapida = len(s.v);
-        if (s.t < 0.34 || s.p.z > -5 || s.p.y > 2.1 || Math.abs(s.p.x) > PARED_X || vz < 2 || Math.abs(s.v.x) > vz * 1.1) continue;
+        if (s.t < 0.34 || s.p.z > -5 || s.p.y > 2.1 || Math.abs(s.p.x) > tope || vz < 2 || Math.abs(s.v.x) > vz * 1.1) continue;
         if (s.touched && rapida < 3.4) continue;
         // Corriendo a donde la alcanza estirado, y a donde la espera comodo. Cuando el
         // tiempo se frene ya tiene que estar parado: el que vino corriendo tiene que frenar,
@@ -644,8 +648,8 @@ export class PlaySim {
     // Queda del lado por donde viene corriendo. Mientras mas apurado, mas lejos.
     let lado = Math.abs(f.p.x - s.p.x) > 0.25 ? Math.sign(f.p.x - s.p.x) : rng.chance(0.5) ? 1 : -1;
     const falta = clamp(sobra > 0 ? rng.range(0.55, 0.8) : BRAZADA * 0.86, 0.5, BRAZADA * 0.86);
-    if (Math.abs(s.p.x + lado * falta) > PARED_X - 0.05) lado = -lado;
-    const base = enCalle(s.p.x + lado * falta);
+    if (Math.abs(s.p.x + lado * falta) > tope - 0.05) lado = -lado;
+    const base = this.enCalle(s.p.x + lado * falta);
     const tick = this.tick + Math.round(s.t / DT);
     const ang = rng.range(0, Math.PI * 2);
     const err = baila * rng.range(0.7, 1.2);
@@ -689,7 +693,7 @@ export class PlaySim {
   pista(out: { x: number; y: number } = { x: 0, y: 0 }): { x: number; y: number } {
     const k = this.chance!;
     const s = smoothstep(ARO_QUIETO, 1, this.porLlegar);
-    out.x = enCalle(k.x + k.ex * s);
+    out.x = this.enCalle(k.x + k.ex * s);
     out.y = Math.max(0.05, k.y + k.ey * s);
     return out;
   }
@@ -731,7 +735,8 @@ export class PlaySim {
   tope(m: { x: number; y: number }): { x: number; y: number } {
     const k = this.chance;
     const bx = k ? this.fielders[k.fielder].p.x : 0;
-    m.x = clamp(m.x, Math.max(-PARED_X, bx - BRAZADA - 0.5), Math.min(PARED_X, bx + BRAZADA + 0.5));
+    const t = this.terreno.tope;
+    m.x = clamp(m.x, Math.max(-t, bx - BRAZADA - 0.5), Math.min(t, bx + BRAZADA + 0.5));
     m.y = clamp(m.y, 0.03, 2.25);
     return m;
   }
@@ -755,7 +760,7 @@ export class PlaySim {
     m.x = clamp(m.x, f.p.x - BRAZADA, f.p.x + BRAZADA);
     // El cuerpo se arrima cuando el brazo ya va estirado.
     const lejos = m.x - f.p.x;
-    f.target.x = enCalle(Math.abs(lejos) > 0.5 ? m.x - Math.sign(lejos) * 0.42 : f.p.x + f.vel.x * 0.1);
+    f.target.x = this.enCalle(Math.abs(lejos) > 0.5 ? m.x - Math.sign(lejos) * 0.42 : f.p.x + f.vel.x * 0.1);
     f.catchY = m.y;
   }
 
@@ -800,11 +805,11 @@ export class PlaySim {
         const s = this.path[i];
         const t = (i - i0) * 4 * DT;
         if (t >= bt) break;
-        if (i < this.path.length - 1 && (s.p.y > ALCANCE_Y || Math.abs(s.p.x) > PARED_X + 0.6 || len(s.v) > 8)) continue;
+        if (i < this.path.length - 1 && (s.p.y > ALCANCE_Y || Math.abs(s.p.x) > this.terreno.tope + 0.6 || len(s.v) > 8)) continue;
         if (distXZ(f.p, s.p) - f.reach * 0.7 <= Math.max(0, t - espera) * f.speed * 0.9 || i === this.path.length - 1) {
           bt = i === this.path.length - 1 ? espera + distXZ(f.p, s.p) / f.speed + t : t;
           this.chaser = f.id;
-          f.target = v3(enCalle(s.p.x), 0, s.p.z);
+          f.target = v3(this.enCalle(s.p.x), 0, s.p.z);
           break;
         }
       }
@@ -873,18 +878,18 @@ export class PlaySim {
         return;
       }
     }
-    if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > PERDIDA_X)) {
+    if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > this.terreno.perdida)) {
       // Se embarco (en un techo o detras de las casas), de una o despues de pegar en
       // una pared: despues de la raya de jonron la boto, antes es out.
       if (imp.p.z <= FIELD.lines.jonron) this.finish('jonron', 4, { contact: this.contact!, where: imp.p }, 2.4);
       else this.finish('out_techo', 0, { contact: this.contact!, where: imp.p }, 2.0);
       return;
     }
-    if (first && imp.kind === 'carro') {
+    if (first && imp.kind === 'carro' && this.terreno.carroDoble) {
       this.finish('hit', 2, { contact: this.contact!, where: imp.p, carro: true }, 2.4);
       return;
     }
-    if (first && (imp.kind === 'pared' || imp.kind === 'poste' || imp.kind === 'cosa')) this.wallTouched = true;
+    if (first && (imp.kind === 'pared' || imp.kind === 'poste' || imp.kind === 'cosa' || imp.kind === 'carro')) this.wallTouched = true;
   }
 
   /**
@@ -945,7 +950,7 @@ export class PlaySim {
         continue;
       }
       if (!aire || d < 2.5) {
-        tx = enCalle(q.x);
+        tx = this.enCalle(q.x);
         tz = q.z;
       }
       const ex = tx - x;
@@ -958,7 +963,7 @@ export class PlaySim {
       const m = al > 11 * paso ? (11 * paso) / al : 1;
       vx += ax * m;
       vz += az * m;
-      x = enCalle(x + vx * paso);
+      x = this.enCalle(x + vx * paso);
       z += vz * paso;
     }
     return null;
@@ -995,7 +1000,7 @@ export class PlaySim {
       }
       // El que persigue corrige hacia la chapa cuando ya esta cerca o en el piso.
       if (f.id === this.chaser && !aMano && (c.mode !== 'air' || distXZ(f.p, c.p) < 2.5)) {
-        f.target = v3(enCalle(c.p.x), 0, c.p.z);
+        f.target = v3(this.enCalle(c.p.x), 0, c.p.z);
       }
       const to = v3(f.target.x - f.p.x, 0, f.target.z - f.p.z);
       const d = len(to);
@@ -1009,7 +1014,7 @@ export class PlaySim {
       const maxDv = 11 * dt;
       f.vel = dvl > maxDv ? addScaled(f.vel, dv, maxDv / dvl) : want;
       f.p = addScaled(f.p, f.vel, dt);
-      f.p.x = enCalle(f.p.x);
+      f.p.x = this.enCalle(f.p.x);
       const sp = len(f.vel);
       if (sp > 0.4) f.facing = Math.atan2(f.vel.x, f.vel.z);
 

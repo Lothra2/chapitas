@@ -1030,7 +1030,7 @@ export class Game {
     const sim = new PlaySim({
       stage: w.stage.geom,
       call,
-      fielders: defaultFielders(fieldSkill),
+      fielders: defaultFielders(fieldSkill, w.stage.geom.terreno),
       batR: humanBat ? d.batR : d.cpuBatR,
       timingAssist: humanBat ? d.timingAssist : 0,
       tRelease,

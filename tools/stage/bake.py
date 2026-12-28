@@ -9,6 +9,8 @@ srgb_oetf(clamp(L / Lmax)) in 8 bit WebP; the game uses it as a standard lightMa
     pass A : sun lamp off                      -> diffuse direct + indirect      (sky, bulbs, glow, backdrop)
     pass B : sun lamp only, everything else off -> diffuse indirect only          (bounced sun light)
 
+A night place has no sun: its run-time key light is one lamp (meta.farol) and takes the place of the sun in both passes.
+
 Probes: SH9 of the radiance seen from every point of the gameplay grid (three.js SphericalHarmonics3 order), again
 without the sun disc, so that moving objects get the same ambient as the baked walls next to them.
 
@@ -24,6 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib
 import numpy as np, cv2
 from scipy import ndimage
 import bpy
+from mathutils import Vector
 from common import *
 import bl, scene, matlib, stage_export
 
@@ -34,10 +37,11 @@ PROBE_SAMPLES = 192
 RESULTS = os.path.join(WORK, "stage_results.json")
 # Per stage.  Las Minas keeps exactly what it was published with (2 MB per atlas, quality 97 then 95); the later stages
 # have a phone budget for both atlases together and take the best single quality that fits it.
-LM_TOTAL_MAX = {"ucv": 1_200_000}.get(STAGE)
+LM_TOTAL_MAX = {"ucv": 1_200_000, "parroquia": 1_200_000, "honor": 1_200_000}.get(STAGE)
 LM_QUALITIES = (97, 95, 93, 91, 89, 87, 85, 82, 79, 76, 72)
 LM_CONTENT = {"lasminas": "L = E/pi of all diffuse light except the direct sun lamp: sky, bounced sun, baked bulbs, glowing windows, valley backdrop"}.get(
-    STAGE, "L = E/pi of all diffuse light except the direct sun lamp: sky, sun light bounced by the ground, the walls and the trees, the bright backdrop")
+    STAGE, "L = E/pi of all diffuse light except the direct sun lamp: sky, sun light bounced by the ground, the walls and the trees, the bright backdrop"
+    if not NIGHT else "L = E/pi of all diffuse light except the direct light of the key lamp (farol): sky, every other lamp, neon, windows, the bounced light of the key lamp")
 BK = os.path.join(WORK, "bake")
 os.makedirs(BK, exist_ok=True)
 
@@ -184,19 +188,10 @@ def build_scene(B, samples):
         c.adaptive_threshold = ad; c.adaptive_min_samples = 16
     c.max_bounces = 5; c.diffuse_bounces = 4; c.glossy_bounces = 1; c.transmission_bounces = 2; c.transparent_max_bounces = 6
     c.sample_clamp_indirect = 6.0
-    bulbs = []
-    for l in B["meta"].lights:
-        if not l.get("baked") or l.get("type") not in ("point", "spot"):
-            continue
-        li = bpy.data.lights.new(l["name"], "SPOT" if l["type"] == "spot" else "POINT")
-        li.energy = 4.0 * math.pi * l["intensity"]              # three.js: E = I / d^2 ; Blender: E = P / (4 pi d^2)
-        li.color = l["color"]; li.shadow_soft_size = 0.03
-        if l["type"] == "spot":
-            li.spot_size = math.radians(l.get("cone_deg", 150.0)); li.spot_blend = 0.6
-        ob = bpy.data.objects.new(l["name"], li); sc.collection.objects.link(ob)
-        ob.location = tuple(g2b(l["p"]))                         # a spot lamp shines along its local -Z = straight down
-        ob.visible_camera = False
-        bulbs.append(ob)
+    bulbs = scene.lamps(sc, B["meta"])
+    farol = getattr(B["meta"], "farol", None)
+    if NIGHT and farol:
+        sun = scene.lamp(sc, scene.farol_lamp(farol))            # the key lamp plays the part of the sun
     if sun is not None:
         sun.visible_camera = False
     # Decals that borrow the lightmap of the surface they lie on (every vertex borrowed) take no part in the bake: their own
@@ -205,8 +200,10 @@ def build_scene(B, samples):
         if key in obs:
             bpy.data.objects.remove(obs.pop(key), do_unlink=True)
     for key, ob in obs.items():
-        if key[1] in ("luz_bombillo", "luz_poste"):
+        if scene.is_source(key[1]):
             ob.visible_diffuse = False                           # the lamps above stand in for the tiny emissive meshes
+            if NIGHT:
+                ob.visible_shadow = False                        # and they do not stand in front of them
     return sc, obs, sun, bulbs
 
 
@@ -323,6 +320,54 @@ def sh_basis(d):
                      0.315392 * (3 * z * z - 1), 1.092548 * x * z, 0.546274 * (x * x - y * y)], -1)
 
 
+def probe_lamps(sc, meta):
+    """Lamps are invisible to the probe camera.  Returns f(p) -> SH9 of the direct light of the baked lamps that reach p."""
+    L = [l for l in meta.lights if l.get("baked") and l.get("type") in ("point", "spot", "area")]
+    dg = bpy.context.evaluated_depsgraph_get()
+
+    def f(p):
+        out = np.zeros((9, 3))
+        for l in L:
+            v = np.asarray(l["p"], float) - p
+            d2 = float(v @ v)
+            if d2 < 0.02:
+                continue
+            w = v / math.sqrt(d2)
+            E = l["intensity"] / max(d2, 0.15)
+            if l["type"] == "area":
+                aim = np.asarray(l["hacia"], float) - np.asarray(l["p"], float)
+                cs = float(-(w @ (aim / np.linalg.norm(aim))))
+                E = l["intensity"] * l["size"][0] * l["size"][1] * max(0.0, cs) / max(d2, 0.15)
+            if l["type"] == "spot":
+                aim = np.asarray(l.get("hacia") or (l["p"][0], l["p"][1] - 1.0, l["p"][2]), float) - np.asarray(l["p"], float)
+                cs = float(-(w @ (aim / np.linalg.norm(aim))))
+                c0, c1 = scene.cone_cos(l.get("cone_deg", 150.0) / 2.0, l.get("penumbra", 0.6))
+                k = min(1.0, max(0.0, (cs - c0) / max(1e-6, c1 - c0)))
+                E *= k * k * (3.0 - 2.0 * k)
+            if E < 2e-4:
+                continue
+            # what stands between them (the glass and the housing of the lamp itself are within 25 cm of it)
+            o, t = Vector(g2b(p)), Vector(g2b(w))
+            far, hit = math.sqrt(d2) - 0.25, False
+            for _ in range(6):
+                ok, loc, _n, _i, ob, _m = sc.ray_cast(dg, o, t, distance=max(0.01, far))
+                if not ok:
+                    break
+                # leaves and glass let it through (objects are called node__material__lm)
+                if ob.visible_shadow and not matlib.MATS.get(ob.name.split("__")[1], {}).get("alpha"):
+                    hit = True
+                    break
+                far -= (loc - o).length + 0.01
+                o = loc + t * 0.01
+                if far <= 0.01:
+                    break
+            if hit:
+                continue
+            out += E * sh_basis(w)[:, None] * np.asarray(l["color"], float)[None, :]
+        return out
+    return f
+
+
 def bake_probes(B, sc=None, obs=None):
     meta = B["meta"]
     if sc is None:
@@ -347,16 +392,21 @@ def bake_probes(B, sc=None, obs=None):
     if STAGE == "lasminas":
         import layout as LY
         cx, cd, cl, cw, chh = LY.CAR["x"], LY.CAR["d"], LY.CAR["length"], LY.CAR["width"], LY.CAR["height"]
-    else:                                                                        # the landmark of the parked car: p (game), size = [width, height, length]
+    elif "carro" in meta.landmarks:                                              # the landmark of the parked car: p (game), size = [width, height, length]
         lk = meta.landmarks["carro"]
         cx, cd = lk["p"][0], -lk["p"][2]
         cw, chh, cl = lk["size"]
+    else:                                                                        # nothing parked where people walk
+        cx = cd = 1e6; cw = chh = cl = 0.0
+    grid = dict(x=[-2.0, 0.0, 2.0], y=[0.5, 1.5], z=[3.0 - 3.0 * i for i in range(17)])
+    grid.update(getattr(meta, "probe_grid", None) or {})
+    direct = probe_lamps(sc, meta) if NIGHT else None
     probes = []
     path = os.path.join(BK, "probe.exr")
     t = time.time()
-    for z in [3.0 - 3.0 * i for i in range(17)]:
-        for y in (0.5, 1.5):
-            for x in (-2.0, 0.0, 2.0):
+    for z in grid["z"]:
+        for y in grid["y"]:
+            for x in grid["x"]:
                 inside = abs(x - cx) < cw / 2 + 0.25 and abs(-z - cd) < cl / 2 + 0.25 and y < chh + 0.25
                 for ob in car:
                     ob.hide_render = inside
@@ -366,13 +416,16 @@ def bake_probes(B, sc=None, obs=None):
                 img = bl.read_image(path)[..., :3]
                 img = np.minimum(img, 40.0)
                 sh = np.einsum("hwc,hwk->kc", img * dom, Y)
+                if direct is not None:
+                    sh = sh + direct(np.array([x, y, z], float))
                 probes.append(dict(p=[x, y, z], sh=[[round(float(v), 5) for v in row] for row in sh]))
     for ob in car:
         ob.hide_render = False
     log("probes: %d in %.1f s" % (len(probes), time.time() - t))
     amb = np.mean([np.array(p["sh"][0]) for p in probes], 0) / 3.5449
-    info = dict(grid=dict(x=[-2, 0, 2], y=[0.5, 1.5], z=[3.0 - 3.0 * i for i in range(17)]), count=len(probes), basis="three.js SphericalHarmonics3 (radiance SH9, game axes)",
-                content="radiance seen from the point: sky, sunlit and shaded surfaces, bulbs; the sun disc itself is not in it (the sun is the run-time directional light)",
+    info = dict(grid=grid, count=len(probes), basis="three.js SphericalHarmonics3 (radiance SH9, game axes)",
+                content="radiance seen from the point: sky, sunlit and shaded surfaces, bulbs; the sun disc itself is not in it (the sun is the run-time directional light)" if not NIGHT else
+                        "radiance seen from the point plus the direct light of every baked lamp that reaches it; the key lamp itself (farol) is not in it",
                 mean_ambient_radiance=[round(float(v), 4) for v in amb], resolution=list(PROBE_RES), samples=PROBE_SAMPLES)
     return probes, info
 
