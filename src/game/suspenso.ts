@@ -401,6 +401,7 @@ export class Suspenso {
     this.audio.sfx('gente_grito', { gain: 1 });
     this.audio.sfx('cine_golpe', { gain: 0.55, rate: 0.85 });
     this.audio.sfx('gente_aplauso', { gain: 0.8, delay: 0.7 });
+    this.world.gentio?.reacciona(1);
     this.late = false;
   }
 

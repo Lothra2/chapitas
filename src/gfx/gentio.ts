@@ -705,9 +705,12 @@ export class Gentio {
   /** Cada quien lo celebra cuando le cae la locha. */
   private celebra(fuerza: number): void {
     for (const p of this.gente) {
+      // El que ya esta brincando termina ese brinco y despues sigue la fiesta.
+      const va = p.b ?? p.a;
+      const falta = /^(feliz|salta)/.test(va.c.nombre) ? Math.max(0, va.c.dura - 0.5 - va.t) : 0;
       // La pareja se suelta junta, y solo por algo grande. Le toca a uno de los dos decidirlo.
       if (p.pareja) {
-        if (p.guia && Math.random() < fuerza * 1.1 - 0.6) {
+        if (p.guia && !falta && Math.random() < fuerza * 1.1 - 0.6) {
           const t = Math.random() * 0.4;
           // Cada quien se queda del lado donde lo agarro la vuelta.
           p.lado = this.antes(p, p.pareja) ? -0.46 : 0.46;
@@ -718,7 +721,7 @@ export class Gentio {
       }
       if (Math.random() > 0.2 + fuerza * 0.8) continue;
       const que = fuerza > 0.55 ? toca(['feliz_a', 'feliz_b', 'feliz_b', 'salta_a'], Math.random) : toca(['feliz_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a', p.que === 'sienta' ? 'aplaude_s' : 'aplaude_a'], Math.random);
-      p.luego = { que: p.vaso && que.startsWith('aplaude') ? 'toma_a' : que, t: Math.random() * (0.75 - fuerza * 0.35) };
+      p.luego = { que: p.vaso && que.startsWith('aplaude') ? 'toma_a' : que, t: falta || Math.random() * (0.75 - fuerza * 0.35) };
     }
   }
 

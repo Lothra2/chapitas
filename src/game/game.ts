@@ -1921,7 +1921,9 @@ export class Game {
   // ------------------------------------------------------------- en linea
 
   private openLobby(): void {
-    void import('../net/session').then(({ openLobby }) => {
+    const trae = import('../net/session').then(({ openLobby }) => {
+      // Mientras llegaba se fueron a jugar otra cosa.
+      if (this.phase !== 'menu') return;
       openLobby(this.ui, this.settings, {
         onStart: (net, seed, localHome, cfg) => {
           net.onClose = () => this.seFue('Tu pana se desconectó o se fue la señal.');
@@ -1935,6 +1937,7 @@ export class Game {
         },
       });
     });
+    trae.catch(() => this.phase === 'menu' && this.ui.notice('No hay señal', 'El juego en línea no terminó de cargar. Revisa la conexión y vuelve a abrir el juego.', 'Volver', () => this.ui.closeSheet()));
   }
 
   private onNet(msg: NetMsg): void {
