@@ -35,6 +35,19 @@ def generic(name):
     return mod
 
 
+def vecino(lugar, name):
+    """A module of another place (its painters and builders only read `cfg` and `kit`, which are the ones of this folder)."""
+    import importlib.util
+    key = "stage_%s_%s" % (lugar, name)
+    if key in sys.modules:
+        return sys.modules[key]
+    spec = importlib.util.spec_from_file_location(key, os.path.join(STAGE_TOOLS, lugar, name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[key] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 from common import *      # noqa: E402  (WORK, PREV, OUT_STAGE now point at the parroquia folders)
 
 STAGE_ID = "parroquia"
@@ -79,14 +92,16 @@ MURO = -8.8                 # line of the church, the gate, the guard house and 
 BROCAL = -7.05              # kerb of the narrow left sidewalk
 CURB_H = 0.15
 # near edge of the viaduct (x) against d; the real line plus 6 m, smoothed
-VIA_D = (-75.0, -56.0, -44.0, -31.0, -17.0, -6.0, 4.0, 14.0, 26.0, 38.0, 51.0, 69.0, 87.0, 109.0, 143.0, 180.0)
-VIA_X = (30.0, 20.6, 15.6, 11.4, 7.9, 6.3, 5.75, 5.6, 5.6, 6.3, 8.2, 11.7, 15.9, 23.5, 37.0, 53.0)
+VIA_D = (-150.0, -110.0, -75.0, -56.0, -44.0, -31.0, -17.0, -6.0, 4.0, 14.0, 26.0, 38.0, 51.0, 69.0, 87.0, 109.0, 143.0, 180.0, 260.0)
+VIA_X = (78.0, 51.0, 30.0, 20.6, 15.6, 11.4, 7.9, 6.3, 5.75, 5.6, 5.6, 6.3, 8.2, 11.7, 15.9, 23.5, 37.0, 53.0, 90.0)
 VIA_W = 15.5                # deck width
 VIA_BAJO = 6.3              # underside of the edge girder
 VIA_ALTO = 8.0              # deck level at the edge (top of the solid base of the parapet is 0.45 above)
 VIA_BARANDA = 9.05          # top of the parapet
 VIA_COL = (-46.0, -24.0, -3.0, 19.5, 42.0, 64.5, 87.0, 109.5)      # columns with hammerhead (d)
 FAROL = dict(p=(-4.8, 8.3, -4.0), poste=(-7.45, 4.0))              # the key lamp of the game and the foot of its post (x, d)
+# what the game reads: a warm sodium lamp, not so orange that skin and shirts lose their colour
+FAROL_JSON = dict(p=[-4.8, 8.22, -4.0], hacia=[-1.9, 0.0, -4.4], color=[1.0, 0.77, 0.50], intensidad=265.0, angulo=66.0, penumbra=0.42, cuelga=None, nodo="farol", radio=0.10)
 
 
 def via_x(d):
@@ -112,20 +127,32 @@ def _pchip(xs, ys, x):
 # x, d of the middle of the rear bumper; giro = angle between the car and the street; frente = +1 the nose points down the street
 # (the rows the batter sees), -1 it points back (the cars behind the plate, whose open trunks look at the pitcher)
 ANG = 38.5
+PREMIO_R = 0.70              # radius of the prize sphere of an open trunk
 COCHES = [
-    dict(id="L0", modelo="chispa", lado=-1, x=-3.75, d=6.4, pintura="rojo", abierta=True, kit="doble", luz="rosa"),
-    dict(id="L1", modelo="centella", lado=-1, x=-3.72, d=10.8, pintura="plata", abierta=False),
-    dict(id="L2", modelo="chispa", lado=-1, x=-3.72, d=15.0, pintura="amarillo", abierta=True, kit="triple", luz="azul"),
-    dict(id="L3", modelo="lanchon", lado=-1, x=-3.80, d=19.6, pintura="vinotinto", abierta=True, kit="cajon", luz="ambar"),
-    dict(id="L4", modelo="cabra", lado=-1, x=-3.75, d=24.6, pintura="blanco", abierta=True, kit="cabra", luz="verde"),
-    dict(id="L5", modelo="centella", lado=-1, x=-3.75, d=28.8, pintura="azul", abierta=False),
-    dict(id="R0", modelo="centella", lado=1, x=3.80, d=7.6, pintura="azul", abierta=True, kit="cajon", luz="azul"),
-    dict(id="R1", modelo="cabra", lado=1, x=3.78, d=12.0, pintura="verde", abierta=True, kit="cabra", luz="ambar"),
-    dict(id="R2", modelo="burra", lado=1, x=3.80, d=16.3, pintura="negro", abierta=True, kit="pared", luz="morado"),
-    dict(id="R3", modelo="chispa", lado=1, x=3.75, d=20.9, pintura="blanco", abierta=False),
-    dict(id="R4", modelo="chispa", lado=1, x=3.75, d=25.1, pintura="naranja", abierta=True, kit="doble", luz="verde"),
-    dict(id="R5", modelo="lanchon", lado=1, x=3.85, d=29.4, pintura="crema", abierta=False),
+    dict(id="L0", modelo="chispa", lado=-1, x=-3.75, d=6.4, pintura="rojo", abierta=True, kit="doble", luz="rosa", rin="aspas", det="cerca", calcos=[("flanco", 1.95, .50, "cal_maleta", dict(sg=1)), ("par", 0, .05, "vis_suena")]),
+    dict(id="L1", modelo="centella", lado=-1, x=-3.72, d=10.8, pintura="plata", abierta=False, rin="multi", det="cerca", calcos=[("lun", 0, .04, "cal_viernes")]),
+    dict(id="L2", modelo="chispa", lado=-1, x=-3.72, d=15.0, pintura="amarillo", abierta=True, kit="triple", luz="azul", rin="aspas", det="medio", calcos=[("flanco", 1.95, .50, "cal_puro", dict(sg=1))]),
+    dict(id="L3", modelo="lanchon", lado=-1, x=-3.80, d=19.6, pintura="vinotinto", abierta=True, kit="cajon", luz="ambar", det="medio"),
+    dict(id="L4", modelo="cabra", lado=-1, x=-3.75, d=24.6, pintura="blanco", abierta=True, kit="cabra", luz="verde", det="medio"),
+    dict(id="L5", modelo="centella", lado=-1, x=-3.75, d=28.8, pintura="azul", abierta=False, det="lejos"),
+    dict(id="R0", modelo="centella", lado=1, x=3.80, d=7.6, pintura="azul", abierta=True, kit="cajon", luz="azul", rin="multi", det="cerca", calcos=[("flanco", 2.15, .47, "cal_bombazo", dict(sg=-1)), ("lun", 0, .04, "cal_suena")]),
+    dict(id="R1", modelo="cabra", lado=1, x=3.78, d=12.0, pintura="verde", abierta=True, kit="cabra", luz="ambar", det="cerca"),
+    dict(id="R2", modelo="burra", lado=1, x=3.80, d=16.3, pintura="negro", abierta=True, kit="pared", luz="morado", det="medio"),
+    dict(id="R3", modelo="chispa", lado=1, x=3.75, d=20.9, pintura="blanco", abierta=False, det="medio", calcos=[("lun", 0, .06, "cal_turbo")]),
+    dict(id="R4", modelo="chispa", lado=1, x=3.75, d=25.1, pintura="naranja", abierta=True, kit="doble", luz="verde", det="lejos"),
+    dict(id="R5", modelo="lanchon", lado=1, x=3.85, d=29.4, pintura="crema", abierta=False, det="lejos"),
+    # behind the plate, parked the other way round: their trunks look at the pitcher
+    dict(id="A0", modelo="centella", lado=1, x=3.90, d=-7.2, frente=-1, pintura="vinotinto", abierta=True, kit="cajon", luz="rosa", rin="aspas", det="cerca", calcos=[("lun", 0, .04, "cal_viernes")]),
+    dict(id="A1", modelo="chispa", lado=1, x=4.0, d=-11.8, frente=-1, pintura="negro", abierta=True, kit="triple", luz="verde", rin="multi", det="medio"),
+    dict(id="A2", modelo="cabra", lado=-1, x=-4.1, d=-13.6, frente=-1, pintura="naranja", abierta=False, det="medio"),
+    dict(id="A3", modelo="lanchon", lado=-1, x=-4.0, d=-18.4, frente=-1, pintura="plata", abierta=True, kit="cajon", luz="azul", det="medio"),
+    dict(id="A4", modelo="burra", lado=1, x=4.8, d=-17.4, frente=-1, pintura="blanco", abierta=False, det="lejos"),
+    dict(id="A5", modelo="chispa", lado=-1, x=-3.6, d=-23.6, frente=-1, pintura="azul", abierta=False, det="lejos"),
 ]
+
+# where the people of the party stand or sit: x, d, floor height, seated
+PUESTOS = [(-3.55, -2.4, 0.0, False), (-3.70, 0.1, 0.0, True), (-3.60, 1.9, 0.0, False), (-3.35, 4.3, 0.0, False), (-4.75, 3.2, 0.0, False),
+           (3.55, -2.6, 0.0, False), (3.70, 0.4, 0.0, True), (3.70, 2.1, 0.0, True), (3.40, 5.3, 0.0, False), (4.75, 3.9, 0.0, False)]
 
 LM_SPLIT_D = (-5.6, 17.0)            # lightmap atlas 0 = what surrounds the play between these distances
 
