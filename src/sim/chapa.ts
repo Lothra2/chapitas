@@ -245,7 +245,9 @@ function resolveBox(c: Chapa, hit: BoxHit, stage: StageGeom, rng: Rng): Impact {
     return impact;
   }
   const vy = -dot(c.v, hit.n);
-  bounce(c, hit.n, REST[tag] ?? 0.3, 0.3, rng);
+  // Una malla se la traga: cede, la frena y la deja caer.
+  const malla = hit.box.name?.startsWith('red_');
+  bounce(c, hit.n, malla ? 0.05 : (REST[tag] ?? 0.3), malla ? 0.85 : 0.3, rng);
   if (hit.top && (vy < 1.4 || c.v.y < 0.75)) {
     // Quedo sobre algo bajo (la acera).
     c.p.y = topY + 0.006;

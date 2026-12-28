@@ -819,10 +819,14 @@ export class Detalle {
     }
   }
 
-  /** La chapa le dio a algo con premio: que se note. Si era un pozo, devuelve por donde revienta. */
-  golpea(name: string, v: { x: number; z: number }, espera?: number): THREE.Vector3 | null {
+  /** La chapa, que va por `p` a `v`, le dio a algo con premio: que se note. Si era un pozo, devuelve por donde revienta. */
+  golpea(name: string, p: { x: number; y: number; z: number }, v: { x: number; y: number; z: number }, espera?: number): THREE.Vector3 | null {
     if (name === 'zapatos_cable') this.zapatos?.golpe(v);
-    if (name.startsWith('arco')) this.red?.golpe(this.marcas[name], espera);
+    if (name === 'arco') {
+      // Entro por la boca: la malla la siente cuando le llega al fondo, y por donde le llega.
+      const t = Math.max(0, Math.min(0.5, (this.marcas[name].z - 0.9 - p.z) / Math.min(-1, v.z)));
+      this.red?.golpe({ x: p.x + v.x * t, y: Math.max(0.15, p.y + (v.y - 4.9 * t) * t) }, t);
+    }
     if (name !== 'balancin' || !this.premiado) return null;
     this.premiado.golpe();
     this.pozo?.revienta(espera);

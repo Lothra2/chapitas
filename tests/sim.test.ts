@@ -1,7 +1,8 @@
 import { readFileSync } from 'fs';
 import { describe, it, expect } from 'vitest';
 import { PlaySim, defaultFielders, Outcome } from '../src/sim/play';
-import { CALLE, DT, altoPiso, cabe, rodeo, stageFromJson, terrenoDe, type StageGeom, type Terreno } from '../src/sim/field';
+import { CALLE, DT, altoPiso, cabe, leDio, rodeo, stageFromJson, terrenoDe, type StageGeom, type Terreno } from '../src/sim/field';
+import { newChapa, stepWorld } from '../src/sim/chapa';
 import { newMatch, applyOutcome, batting, MatchState } from '../src/sim/rules';
 import { DIFFICULTY, cpuPitch, cpuSwing, Difficulty } from '../src/sim/ai';
 import { Rng } from '../src/sim/rng';
@@ -390,5 +391,39 @@ describe('reglas', () => {
     for (let i = 0; i < 18; i++) applyOutcome(m, mk('out_fly'));
     expect(m.over).toBe(false);
     expect(m.inning).toBe(4);
+  });
+});
+
+describe('el arco de la Cancha de Honor', () => {
+  const honor = stageFromJson(JSON.parse(readFileSync('public/assets/stage/honor/stage.json', 'utf8')));
+  const arco = honor.landmarks.find((l) => l.name === 'arco')!;
+
+  /** Tira una chapa de canto hacia el fondo y dice por donde entro y donde quedo. */
+  const patea = (x: number, y: number, vx: number, z = -24, vz = -20) => {
+    const c = newChapa({ x, y, z }, { x: vx, y: 1.2, z: vz }, { x: 1, y: 0, z: 0 }, 160);
+    const rng = new Rng(7);
+    let entro = 0;
+    for (let i = 0; i < 240 * 6 && c.mode !== 'rest'; i++) {
+      stepWorld(c, DT, honor, rng);
+      if (leDio(arco, c.p, c.v, DT)) entro++;
+    }
+    return { entro, p: c.p };
+  };
+
+  it('solo vale la que entra por la boca, y la malla se la queda', () => {
+    for (const [x, y] of [[0, 1], [-1.2, 0.8], [1.2, 1.3], [0.6, 0.6]]) {
+      const r = patea(x, y, 0);
+      expect(r.entro, `entra por ${x}`).toBe(1);
+      expect(r.p.z).toBeGreaterThan(-31.2);
+      expect(r.p.z).toBeLessThan(-29);
+      expect(Math.abs(r.p.x)).toBeLessThan(1.7);
+    }
+  });
+
+  it('por fuera del palo, por encima del travesano y desde atras no es gol', () => {
+    expect(patea(2.1, 1, 0).entro).toBe(0);
+    expect(patea(-2.4, 0.8, 0).entro).toBe(0);
+    expect(patea(0, 2.9, 0).entro).toBe(0);
+    expect(patea(2.6, 1, 0, -33, 14).entro).toBe(0);
   });
 });

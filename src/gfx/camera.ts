@@ -248,6 +248,11 @@ export function cloneShot(s: Shot): Shot {
 }
 
 /** Primer plano de alguien: la camara se planta al frente, un poco de lado. */
+/** El golazo repetido: detras de la malla y justo por donde entra, la chapa viene a la cara. */
+export function golRepetido(p: { x: number; y: number; z: number }): Shot {
+  return shot(p.x * 0.72, Math.max(0.42, p.y * 0.7), p.z - 2.25, p.x * 0.9, Math.max(0.55, p.y), p.z + 1.2, 42, 1.5, 2.4, 0.8, 0.55);
+}
+
 export function closeUp(head: THREE.Vector3, facing: number, side = 0.5, dist = 2.1, fov = 17): Shot {
   const f = new THREE.Vector3(Math.sin(facing), 0, Math.cos(facing));
   const r = new THREE.Vector3(Math.cos(facing), 0, -Math.sin(facing));

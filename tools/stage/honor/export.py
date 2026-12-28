@@ -1,7 +1,7 @@
 """Step: export stage.glb and stage.json of the Cancha de Honor stage.
 
 Same files and the same contract as the other stages (the GLB writer is the shared one in tools/stage/stage_export.py) plus what a wide
-court under floodlights adds: `terreno`, `menudo`, `noche`, sun.disco = false, sun.alcance (the edge of the beam) and the prizes arco_1, arco_2.
+court under floodlights adds: `terreno`, `menudo`, `noche`, sun.disco = false, sun.alcance (the edge of the beam) and the prize arco (a mouth, not a sphere).
 
     python3 export.py            writes public/assets/stage/honor/stage.glb and stage.json (atomically)
     python3 export.py --dry      writes them to work/export_dry/ instead (sizes, draw calls and simulation before a bake)
@@ -42,7 +42,7 @@ def main():
         "whose beam ends at the edge of the court: sun.alcance {centro, r0, r1}, full inside r0 and nothing outside r1, measured from the line through centro toward the light. "
         "The bake used the same beam.",
         "lights_baked lists the lamps that are already in the lightmaps and probes; nothing to create at run time.",
-        "red_norte is the net of the goal at the back (the prize arco_1 and arco_2): one connected 23 x 13 grid for the back plus top and sides, no lightmap: the game shakes it.",
+        "red_norte is the net of the goal at the back (the prize arco): one connected 23 x 13 grid for the back plus top and sides, no lightmap: the game shakes it.",
         "follaje: leaf cards with authored normals that point out of their crown, no lightmap, alpha tested.",
         "Meshes with extras decal:true sit 3 to 8 mm in front of the surface whose lightmap they reuse: polygonOffset, no depth write, no shadow.",
         "Boxes named poste_red and poste_banco are under the floor on purpose: no physics, only places where nobody walks.",

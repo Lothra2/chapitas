@@ -2,7 +2,7 @@
 // obstaculos. Todo en metros, +Y arriba. El plato esta en el origen, el
 // bateador mira hacia -Z y el pitcher lanza desde z = -10 hacia +Z.
 
-import { V3, v3, DEG, dot, sub, add, mul, addScaled } from './vec';
+import { V3, v3, DEG, dist, dot, sub, add, mul, addScaled } from './vec';
 
 export const TICK_HZ = 240;
 export const DT = 1 / TICK_HZ;
@@ -78,6 +78,8 @@ export interface Landmark {
   name: string;
   p: V3;
   r: number;
+  /** Si es una boca por la que hay que entrar viniendo del home: medio ancho y medio alto. `p` es el centro. */
+  boca?: { x: number; y: number };
   premio: Premio;
 }
 
@@ -327,6 +329,13 @@ export interface StageJson {
 
 const TAGS: ColliderTag[] = ['wall', 'ground', 'car', 'roof', 'pole', 'prop'];
 
+/** La chapa, que se acaba de mover `dt` a velocidad `v` y va por `p`, le dio a esto. */
+export function leDio(l: Landmark, p: V3, v: V3, dt: number): boolean {
+  if (!l.boca) return dist(p, l.p) < l.r;
+  // Cruzo el plano de la boca en este paso. El pelito es por el redondeo.
+  return p.z <= l.p.z && p.z - v.z * dt > l.p.z - 1e-9 && Math.abs(p.x - l.p.x) < l.boca.x && Math.abs(p.y - l.p.y) < l.boca.y;
+}
+
 /** Convierte el stage.json del escenario en la geometria que usa la simulacion. */
 export function stageFromJson(j: StageJson): StageGeom {
   const base = defaultStage();
@@ -342,12 +351,13 @@ export function stageFromJson(j: StageJson): StageGeom {
   const landmarks: Landmark[] = [];
   const lm = j.landmarks;
   const pushLm = (name: string, raw: unknown) => {
-    const o = raw as { p?: number[]; pos?: number[]; position?: number[]; r?: number; premio?: string } | number[];
+    const o = raw as { p?: number[]; pos?: number[]; position?: number[]; r?: number; premio?: string; boca?: number[] } | number[];
     const arr = Array.isArray(o) ? o : (o?.p ?? o?.pos ?? o?.position);
     const premio = Array.isArray(o) ? undefined : (o?.premio ?? (name === 'zapatos_cable' ? 'napa' : undefined));
     if (Array.isArray(arr) && arr.length >= 3 && premio) {
       const r = Math.max(0.35, Math.min(1.5, (o as { r?: number }).r ?? 0.35));
-      landmarks.push({ name, p: v3(arr[0], arr[1], arr[2]), r, premio: premio === 'doble' ? 'doble' : 'napa' });
+      const boca = (o as { boca?: number[] }).boca;
+      landmarks.push({ name, p: v3(arr[0], arr[1], arr[2]), r, premio: premio === 'doble' ? 'doble' : 'napa', ...(boca && { boca: { x: boca[0], y: boca[1] } }) });
     }
   };
   if (Array.isArray(lm)) for (const l of lm) pushLm(l.name, l);

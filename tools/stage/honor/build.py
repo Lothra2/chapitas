@@ -1066,9 +1066,8 @@ def finish_meta(mb, meta):
         for a, b in ((-3.2, 8.1),):
             xa, xb = sorted((sx * 3.45, sx * 4.35))
             meta.box((xa, a, -0.4), (xb, b, -0.1), "pole", "poste_banco")
-    # the goal at the back is worth a home run and one more: two spheres that fill its mouth
-    for i, x in enumerate((-0.75, 0.75)):
-        meta.mark("arco_%d" % (i + 1), (x, LINEA_N + 0.45, 1.0), r=1.0, premio="napa", texto="¡Golazo!")
+    # the goal at the back is worth a home run and one more: the cap has to go in through its mouth (half width, half height)
+    meta.mark("arco", (0.0, LINEA_N, 1.0), r=1.0, premio="napa", texto="¡Golazo!", boca=[1.5, 1.0])
     meta.bounds = dict(min=[-62.0, -1.0, -160.0], max=[62.0, 40.0, 76.0])
     meta.terreno = TERRENO
     meta.alcance = ALCANCE

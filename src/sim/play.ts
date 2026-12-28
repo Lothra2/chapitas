@@ -13,6 +13,7 @@ import {
   gaveraHit,
   firstBoxHit,
   isFair,
+  leDio,
   basesForZ,
   cabe,
   rodeo,
@@ -239,6 +240,8 @@ export interface Presagio {
   type: OutcomeType | null;
   /** Por donde pasa la raya del jonron y a cuanto va, si la pasa en el aire. */
   cruce?: { p: V3; v: V3 };
+  /** A que le va a dar de una, si le da a algo con premio. */
+  premio?: { name: string; p: V3 };
 }
 
 /**
@@ -279,8 +282,10 @@ export function presiente(cfg: PlayConfig, input: SwingInput | null): Presagio {
       out.cruce = { p: { ...c.p }, v: { ...c.v } };
       break;
     }
-    if (cfg.stage.landmarks.some((l) => dist(c.p, l.p) < l.r)) {
+    const lm = cfg.stage.landmarks.find((l) => leDio(l, c.p, c.v, h));
+    if (lm) {
       out.sale = true;
+      out.premio = { name: lm.name, p: { ...c.p } };
       break;
     }
   }
@@ -530,7 +535,7 @@ export class PlaySim {
         if (!touched && (!isFair(imp.p) || (imp.kind === 'carro' && this.terreno.carroDoble))) fin = true;
         if (imp.roof || (imp.kind === 'piso' && Math.abs(imp.p.x) > this.terreno.perdida)) fin = true;
         touched = true;
-      } else if (!touched && ((z > FIELD.lines.jonron && ghost.p.z <= FIELD.lines.jonron) || this.cfg.stage.landmarks.some((l) => dist(ghost.p, l.p) < l.r))) fin = true;
+      } else if (!touched && ((z > FIELD.lines.jonron && ghost.p.z <= FIELD.lines.jonron) || this.cfg.stage.landmarks.some((l) => leDio(l, ghost.p, ghost.v, h)))) fin = true;
       if (i % 16 === 0) path.push({ t: (i + 1) * h, p: { ...ghost.p }, v: { ...ghost.v }, air: ghost.mode === 'air', touched, fin });
       if (ghost.mode === 'rest') {
         path.push({ t: (i + 1) * h, p: { ...ghost.p }, v: v3(), air: false, touched: true, fin });
@@ -887,17 +892,20 @@ export class PlaySim {
   private buscaPremio(): void {
     const c = this.chapa;
     for (const lm of this.cfg.stage.landmarks) {
-      if (dist(c.p, lm.p) >= lm.r) continue;
+      if (!leDio(lm, c.p, c.v, DT)) continue;
       const o = this.outcome;
       if (o && !(o.type === 'jonron' && lm.premio === 'napa')) return;
       this.premiado = true;
-      this.events.push({ tick: this.tick, type: 'premio', name: lm.name, p: { ...lm.p } });
-      c.v = mul(c.v, 0.35);
+      // A una boca se entra por un sitio, lo demas suena entero.
+      const p = lm.boca ? c.p : lm.p;
+      this.events.push({ tick: this.tick, type: 'premio', name: lm.name, p: { ...p } });
+      // Lo que se golpea frena la chapa. A una boca entra derecho: la frena lo que haya adentro.
+      if (!lm.boca) c.v = mul(c.v, 0.35);
       if (o) {
         o.premio = lm.name;
         o.napa = true;
-      } else if (lm.premio === 'napa') this.finish('jonron', 4, { contact: this.contact!, where: { ...lm.p }, premio: lm.name, napa: true }, 2.6);
-      else this.finish('hit', 2, { contact: this.contact!, where: { ...lm.p }, premio: lm.name }, 2.6);
+      } else if (lm.premio === 'napa') this.finish('jonron', 4, { contact: this.contact!, where: { ...p }, premio: lm.name, napa: true }, 2.6);
+      else this.finish('hit', 2, { contact: this.contact!, where: { ...p }, premio: lm.name }, 2.6);
       return;
     }
   }

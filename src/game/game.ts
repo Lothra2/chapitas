@@ -14,7 +14,7 @@ import { LUGARES, LugarId, abiertos, cantoDe, lugarValido, premioBase } from './
 import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
 import { Rocola } from '../audio/rocola';
-import { SHOTS, closeUp, Shot } from '../gfx/camera';
+import { SHOTS, closeUp, golRepetido, Shot } from '../gfx/camera';
 import { ponMarcador } from '../gfx/noche';
 import type { Actor } from '../gfx/actor';
 import { PlaySim, SimEvent, Outcome, defaultFielders } from '../sim/play';
@@ -148,7 +148,7 @@ export class Game {
   /** `tc` es el instante del golpe y `tp` el del premio, si le dio a algo. */
   /** Primer plano de alguien que se mueve: la camara lo acompana, con calma. */
   private retrato: { a: Actor; toma: Shot; facing: number; lado: number } | null = null;
-  private repe: { tc: number; tp: number; pozo: boolean; parte: 0 | 1 | 2 | 3; aviso: boolean; sale: boolean; luego: () => void } | null = null;
+  private repe: { tc: number; tp: number; cerca: Shot | null; tras: number; parte: 0 | 1 | 2 | 3; aviso: boolean; sale: boolean; luego: () => void } | null = null;
   // el sonido de la calle
   private dicho = new Map<string, number>();
   private charlaEn = 0;
@@ -1243,7 +1243,7 @@ export class Game {
       case 'premio': {
         this.audio.sfx(this.sonidoPremio(e.name), { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
         if (!demo && premioBase(e.name ?? '') === 'maleta') this.audio.seCorta(1.5);
-        const pozo = w.vida.golpea(e.name ?? '', sim.chapa.v);
+        const pozo = w.vida.golpea(e.name ?? '', sim.chapa.p, sim.chapa.v);
         if (pozo) this.revienta(pozo, demo);
         break;
       }
@@ -1682,7 +1682,7 @@ export class Game {
     this.hitStop = 0;
     this.simScale = 0.35;
     const ep = u.sim.events.find((e) => e.type === 'premio');
-    this.repe = { tc, tp: ep ? ep.tick * DT : 0, pozo: ep?.name === 'balancin', parte: 0, aviso: false, sale: false, luego };
+    this.repe = { tc, tp: ep ? ep.tick * DT : 0, cerca: ep?.name === 'balancin' ? SHOTS.repePozo : ep?.name === 'arco' ? golRepetido(ep.p!) : null, tras: ep?.name === 'arco' ? 0.24 : 0.06, parte: 0, aviso: false, sale: false, luego };
     w.despeja();
     w.fx.barrido = 0;
     w.fx.estela = 0.22;
@@ -1725,7 +1725,7 @@ export class Game {
     else if (e.type === 'premio') {
       this.audio.sfx(this.sonidoPremio(e.name), { rate: 0.62, gain: 1, wet: 0.7 });
       w.cam.impact(0.9);
-      const pozo = w.vida.golpea(e.name ?? '', sim.chapa.v, 0.12);
+      const pozo = w.vida.golpea(e.name ?? '', sim.chapa.p, sim.chapa.v, 0.12);
       if (pozo) w.fx.chorro(pozo, 0.12);
     }
   }
@@ -1738,7 +1738,7 @@ export class Game {
     // Corre hasta que arranca el palo, casi se detiene en el golpe y suelta la chapa.
     // Si le dio a algo con premio, vuela hasta alla y se vuelve a detener.
     const falta = R.tp ? R.tp - sim.time : 9;
-    const v = R.parte === 0 ? (t < -0.17 ? 0.34 : t < 0.03 ? 0.13 : 0.24) : !R.tp ? 0.6 : falta > 0.3 ? 1.05 : falta > -0.06 ? 0.14 : 0.85;
+    const v = R.parte === 0 ? (t < -0.17 ? 0.34 : t < 0.03 ? 0.13 : 0.24) : !R.tp ? 0.6 : falta > 0.3 ? 1.05 : falta > -R.tras ? 0.14 : 0.85;
     this.simScale += (v - this.simScale) * Math.min(1, dt * 9);
     this.acc += dt * this.simScale;
     while (this.acc >= DT) {
@@ -1759,11 +1759,11 @@ export class Game {
     } else if (R.parte === 1 && t > 0.3) {
       R.parte = 2;
       w.cam.track(w.chapa.pos, null, 27);
-    } else if (R.parte === 2 && R.pozo && falta < 0.34) {
+    } else if (R.parte === 2 && R.cerca && falta < 0.34) {
       R.parte = 3;
       w.cam.stopTrack();
-      w.cam.go(SHOTS.repePozo, 0);
-    } else if ((R.tp ? falta < -1.5 : t > 1.7) || sim.phase === 'listo') this.finRepe();
+      w.cam.go(R.cerca, 0);
+    } else if ((R.tp ? falta < -1.56 + R.tras : t > 1.7) || sim.phase === 'listo') this.finRepe();
   }
 
   /** Se fue al menu o empezo otro juego a mitad de la repeticion. */

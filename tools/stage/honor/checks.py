@@ -31,13 +31,13 @@ def checks(J, T, H):
     t = J.get("terreno") or {}
     if len(t.get("puestos", [])) != 3 or not (9 <= t.get("tope", 0) <= 14):
         H.bad("terreno: %s" % t)
-    # ---- prizes: the two halves of the goal
+    # ---- the prize: the mouth of the goal
     napa = [k for k, v in L.items() if isinstance(v, dict) and v.get("premio")]
-    if sorted(napa) != ["arco_1", "arco_2"] or any(L[k]["premio"] != "napa" for k in napa):
+    if napa != ["arco"] or L["arco"]["premio"] != "napa" or L["arco"].get("boca") != [1.5, 1.0]:
         H.bad("prize landmarks: %s" % napa)
     for k in napa:
         p = L[k]["p"]
-        if abs(abs(p[0]) - 0.75) > 0.1 or abs(p[1] - 1.0) > 0.1 or not (-31.4 < p[2] < -30.0):
+        if abs(p[0]) > 0.02 or abs(p[1] - 1.0) > 0.02 or abs(p[2] + 30.0) > 0.02:
             H.bad("%s is at %s" % (k, p))
     # ---- benches
     sits = 0
