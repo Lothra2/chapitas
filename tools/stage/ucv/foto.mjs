@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [, , U = 'http://localhost:5173', out = 'foto.png', C = '0.6,1.35,-6.5,-0.9,2.6,-30,34'] = process.argv;
+const [, , U = 'http://localhost:5173', out = 'foto.png', C = '0.9,1.5,-4.5,-1.0,2.3,-30,29'] = process.argv;
 const cam = C.split(',').map(Number);
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 2 })).newPage();
