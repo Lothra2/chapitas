@@ -4,7 +4,7 @@
 // so the open boots, the neon and the towers of the stadium have to read inside that middle, below the name.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [, , U = 'http://localhost:5173', out = 'foto.png', C = '-0.55,1.42,3.4,0.35,1.72,-14,27', S = '6'] = process.argv;
+const [, , U = 'http://localhost:5173', out = 'foto.png', C = '0.1,1.35,4.3,4.55,1.38,-15.2,17.4', S = '6.7'] = process.argv;
 const cam = C.split(',').map(Number);
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 2 })).newPage();
@@ -23,6 +23,7 @@ const url = await p.evaluate(async ([cam, s]) => {
   for (const a of [w.pitcher, w.batter, ...(w.fielders ?? []), ...(w.banca ?? [])]) if (a?.root) a.root.visible = false;
   for (const o of [w.gavera?.group, w.palo?.group, w.chapa?.group, w.reticles?.group, w.tiza]) if (o) o.visible = false;
   for (let i = 0; i < s * 60; i++) fr(1 / 60);
+  w.fx.limpia();
   for (const a of [w.pitcher, w.batter, ...(w.fielders ?? []), ...(w.banca ?? [])]) if (a?.root) a.root.visible = false;
   for (const o of [w.gavera?.group, w.palo?.group, w.chapa?.group, w.reticles?.group, w.tiza]) if (o) o.visible = false;
   const post = c.gfx.post; if (post?.farBlur) post.farBlur.value = 0;
