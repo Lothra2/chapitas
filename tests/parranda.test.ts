@@ -52,7 +52,8 @@ describe('la parranda', () => {
     pasa(5, 'changa_de_la_cuadra', 0.7, 1, true);
     const entre = alto();
     pasa(5, null);
-    expect(entre).toBeGreaterThan(debajo * 1.6);
+    expect(debajo).toBeLessThan(0.75);
+    expect(entre).toBeGreaterThan(debajo * 1.3);
     expect(alto()).toBeGreaterThan(entre * 1.6);
   });
 

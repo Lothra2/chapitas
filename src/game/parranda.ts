@@ -24,11 +24,12 @@ interface Carro {
 
 /** Cuantos carros tienen la musica prendida a la vez. Con mas ya no es musica, es bulla. */
 const CARROS = 3;
-/** A estos metros de la camara un carro se oye a su nivel. */
+/** A estos metros de la camara un carro se oye a su nivel. Mas cerca sube apenas: no puede taparle la cancion al juego. */
 const A_SU_NIVEL = 9;
+const DE_CERCA = 1.15;
 /** El nivel de los carros: con la cancion del juego de frente, cuando sale de otro carro mas de la calle, y con el juego callado. */
 const POR_DEBAJO = 0.62;
-const ENTRE_CARROS = 1.2;
+const ENTRE_CARROS = 0.9;
 const DE_FRENTE = 2.6;
 /** Un hilo de sonido, para que el disco siga corriendo mientras esta mudo. */
 const HILO = 1e-4;
@@ -132,7 +133,7 @@ export class Parranda {
       c.suena = pone;
       if (!pone) continue;
       // El de al lado manda y los demas quedan de fondo: con todos parejos no se entiende ninguno.
-      const g = Math.min(2, Math.pow(A_SU_NIVEL / Math.max(3, this.lejos(c.p)), 1.4)) * this.nivel * Math.min(1.2, Math.sqrt(volumen / 0.7));
+      const g = Math.min(DE_CERCA, Math.pow(A_SU_NIVEL / Math.max(3, this.lejos(c.p)), 1.4)) * this.nivel * Math.min(1.2, Math.sqrt(volumen / 0.7));
       this.audio.lazo(pone, c.mudo > 0 ? HILO : g, 1, this.lado(c.p) * 0.8);
     }
   }
