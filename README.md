@@ -2,6 +2,8 @@
 
 El béisbol de la calle venezolana, en 3D y en el navegador. Se lanza una chapa de botella, se batea con un palo de escoba y la zona de strike es la boca de una gavera.
 
+**Se juega aquí: https://lothra2.github.io/chapitas/**
+
 | | |
 | :-: | :-: |
 | ![Las Minas de Baruta](public/assets/stage/lasminas/foto.webp) | ![Escuela de Petróleo](public/assets/stage/ucv/foto.webp) |
@@ -35,6 +37,8 @@ Eso da una dirección. Desde un teléfono en el mismo wifi se abre con la que sa
 ## Ponerlo como página web
 
 **GitHub Pages**
+
+En este repositorio ya está prendido. En una copia tuya:
 
 1. En el repositorio: Settings, Pages, y en Source escoge **GitHub Actions**.
 2. En la pestaña Actions escoge **Página web** y dale a **Run workflow**.
