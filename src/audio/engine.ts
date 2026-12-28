@@ -591,6 +591,20 @@ export class AudioEngine {
     this.cornetas.gain.setTargetAtTime(on ? 1 : 0, t, on ? 0.25 : 0.4);
   }
 
+  /** La chapa cayo adentro de una maleta: al equipo se le va el sonido, carraspea y vuelve. */
+  seCorta(seg: number): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const v = this.vol.music * 0.8;
+    this.duck(0, seg, 0.02);
+    const g = this.radioBus.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(0, t, 0.008);
+    g.setValueAtTime(v * 0.6, t + seg - 0.24);
+    g.setValueAtTime(0, t + seg - 0.16);
+    g.setTargetAtTime(v, t + seg, 0.02);
+  }
+
   /** Carga por adelantado para que el primer golpe no llegue tarde. */
   preload(sfx: string[], voices: string[] = [], stings: string[] = []): void {
     if (!this.ctx) return;

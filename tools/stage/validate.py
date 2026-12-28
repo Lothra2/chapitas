@@ -7,7 +7,9 @@
  3. Every GLB re-imported into an empty Blender scene (nothing of the build pipeline is reused): meshes, triangles,
     materials, textures, UV sets, `lm` extras, and the prop contracts (sizes, origins, axes).
 
-    python3 validate.py [stage] [--noblender]      stage: lasminas (default) or ucv; exit code 0 when nothing is wrong
+    python3 validate.py [stage] [--noblender]      stage: lasminas (default), ucv, parroquia or honor; exit code 0 when nothing is wrong
+
+What only one stage promises is checked in <stage>/checks.py: def checks(J, T, H), with H = this module (bad, seg_hit, ...).
 """
 import os, sys, json, math, struct
 _stage = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -29,6 +31,15 @@ SPECS = dict(
              + tuple("balancin%s_%s" % (j, n) for j in "AB" for n in ("viga", "manivela", "biela", "barra")),
              landmarks=("balancin", "carro", "mosaico", "pancarta", "letras_escuela") + tuple("spot_%d" % i for i in range(10)),
              corridor=(2.97, 4.0, -36.0), road_z=(-36.0, 4.0)),
+    # the row of cars with their trunks open is the picture of this place: it gets more triangles than the others
+    parroquia=dict(stage_glb=9e6, lightmaps=1.2e6, draws=95, tris=115000, sky=2e6, props=False,
+                   nodes=("escena", "follaje", "backdrop_fondo"),
+                   landmarks=("radio",) + tuple("spot_%d" % i for i in range(8)),
+                   corridor=(2.9, 4.0, -36.0), road_z=(-36.0, 4.0)),
+    honor=dict(stage_glb=8e6, lightmaps=1.2e6, draws=85, tris=90000, sky=2e6, props=False,
+               nodes=("escena", "follaje", "backdrop_fondo"),
+               landmarks=("arco_1", "arco_2", "radio") + tuple("spot_%d" % i for i in range(8)),
+               corridor=(9.5, 4.0, -33.0), road_z=(-33.0, 4.0)),
 )
 SPEC = SPECS[STAGE]
 BUDGET = dict(stage_glb=SPEC["stage_glb"], lightmaps=SPEC["lightmaps"], draws=SPEC["draws"])
@@ -208,16 +219,25 @@ def stage_checks():
     if SPEC["tris"] and total_tris > SPEC["tris"]:
         bad("%d triangles (budget %d)" % (total_tris, SPEC["tris"]))
     print("== stage.json")
-    s = np.array(J["sun"]["dir_to_sun"]); want = sun_dir_game()
-    if abs(np.linalg.norm(s) - 1) > 1e-3 or np.abs(s - want).max() > 2e-3 or J["sun"]["intensity"] != 4.0:
-        bad("sun block does not match the contract: %s" % J["sun"])
+    if NIGHT:
+        f = J.get("farol") or {}
+        if len(f.get("p", [])) != 3 or len(f.get("color", [])) != 3 or not f.get("intensidad", 0) > 0:
+            bad("a night stage needs its key lamp (farol: p, color, intensidad): %s" % f)
+        J.setdefault("sun", dict(dir_to_sun=[0, 1, 0], color=[0, 0, 0], intensity=0.0))
+    else:
+        s = np.array(J["sun"]["dir_to_sun"]); want = sun_dir_game()
+        if abs(np.linalg.norm(s) - 1) > 1e-3 or np.abs(s - want).max() > 2e-3 or J["sun"]["intensity"] != SUN_STRENGTH:
+            bad("sun block does not match the contract: %s" % J["sun"])
+        if DARK and J["sun"].get("disco") is not False:
+            bad("floodlit stage: sun.disco must be false")
     lm = J["lightmaps"]
     if lm.get("encoding") != "srgb" or not (0.05 < lm.get("Lmax", 0) < 4):
         bad("lightmap block: %s" % {k: lm.get(k) for k in ("encoding", "Lmax")})
     P = J["probes"]
     xs = sorted({p["p"][0] for p in P}); ys = sorted({p["p"][1] for p in P}); zs = sorted({p["p"][2] for p in P})
-    if len(P) != len(xs) * len(ys) * len(zs) or xs != [-2, 0, 2] or ys != [0.5, 1.5] or len(zs) != 17 or any(np.array(p["sh"]).shape != (9, 3) for p in P):
-        bad("probe grid is not the full 3 x 2 x 17 grid of SH9: %d probes, x %s y %s nz %d" % (len(P), xs, ys, len(zs)))
+    regular = DARK or (xs == [-2, 0, 2] and ys == [0.5, 1.5] and len(zs) == 17)               # the later stages choose their own grid (meta.probe_grid)
+    if len(P) != len(xs) * len(ys) * len(zs) or not regular or any(np.array(p["sh"]).shape != (9, 3) for p in P):
+        bad("probe grid is not a full grid of SH9 (3 x 2 x 17 in the first stages): %d probes, x %s y %s nz %d" % (len(P), xs, ys, len(zs)))
     sh = np.array([p["sh"] for p in P])
     if not np.isfinite(sh).all() or (sh[:, 0] <= 0).any():
         bad("probe SH has non-finite or non-positive DC terms")
@@ -241,6 +261,12 @@ def stage_checks():
             bad("zapatos_cable landmark is at %s" % z)
     if STAGE == "ucv":
         ucv_checks(J, np.concatenate(tri_all))
+    own = os.path.join(SROOT, "checks.py")
+    if STAGE != "lasminas" and os.path.exists(own):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("stage_checks_own", own)
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+        mod.checks(J, np.concatenate(tri_all), sys.modules[__name__])
     print("  sun %s color %s intensity %s | Lmax %s encoding %s | exposure_hint %s | probes %d | colliders %s | roofs %d | landmarks %d | lights %d (baked: %d)"
           % (J["sun"]["dir_to_sun"], J["sun"]["color"], J["sun"]["intensity"], lm["Lmax"], lm["encoding"], J["exposure_hint"], len(P), dict(sorted(tags.items())), len(J["roofs"]),
              len(J["landmarks"]), len(J.get("lights", [])), len(J.get("lights_baked", []))))

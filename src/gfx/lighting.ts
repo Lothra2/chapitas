@@ -26,6 +26,7 @@ import {
   getShIrradianceAt,
   luminance,
 } from 'three/tsl';
+import { lateConLaMusica } from './noche';
 
 type Node = any;
 
@@ -110,6 +111,7 @@ export function staticMaterial(src: THREE.Material, lmIndex: number | null, L: S
       mat.setupEnvironment = () => new SpecEnvNode(L.env!, occ, L.envIntensity);
     }
   }
+  lateConLaMusica(mat, src.name);
   lmCache.set(key, mat);
   return mat;
 }

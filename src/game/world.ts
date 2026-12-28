@@ -11,6 +11,7 @@ import { CameraDirector } from '../gfx/camera';
 import { Fx } from '../gfx/fx';
 import { Rod } from '../gfx/rod';
 import { Detalle } from '../gfx/detail';
+import { LucesDeNoche, marcaRitmo } from '../gfx/noche';
 import { bota } from '../gfx/memoria';
 import { LUGARES, type LugarId } from './lugares';
 import { buildCorotos, Corotos } from '../gfx/corotos';
@@ -59,6 +60,10 @@ export class World {
   palo!: PaloView;
   reticles!: Reticles;
   vida!: Detalle;
+  /** Carros que pasan lejos y flashes en la tribuna. */
+  noche!: LucesDeNoche;
+  /** Por donde va la musica, para lo que late con ella. */
+  private golpeMusica: number | null = null;
   /** Pasa una pareja de guacamayas: el juego le pone el grito. */
   alPasarGuacamayas: (() => void) | null = null;
   /** Un balancin que se queja, y donde queda. */
@@ -197,7 +202,8 @@ export class World {
     w.reticles.group.visible = false;
     w.chapa.visible = false;
     w.vida = new Detalle(stage, gfx.tier, w.propProbe, () => w.alPasarGuacamayas?.(), (p) => w.alCrujir?.(p));
-    gfx.scene.add(w.vida.group);
+    w.noche = new LucesDeNoche(stage.noche, gfx.tier.id === 'bajo');
+    gfx.scene.add(w.vida.group, w.noche.group);
     // La base de la torre tambien para la chapa en la simulacion.
     const gz = FIELD.gavera.c.z + 0.14;
     stage.geom.boxes.push(makeBox([0, FIELD.gaveraBaseH / 2, gz], [0.5, FIELD.gaveraBaseH, 0.34], 0, 'prop', 'gavera_base'));
@@ -209,7 +215,7 @@ export class World {
   private desarma(): void {
     for (const a of this.actors.values()) a.dispose();
     this.actors.clear();
-    for (const g of [this.gavera.group, this.chapa.group, this.palo.group, this.reticles.group, this.tiza, this.corotos?.group, this.vida.group]) if (g) bota(g);
+    for (const g of [this.gavera.group, this.chapa.group, this.palo.group, this.reticles.group, this.tiza, this.corotos?.group, this.vida.group, this.noche.group]) if (g) bota(g);
     this.fx.group.removeFromParent();
     this.stage.dispose();
   }
@@ -966,6 +972,7 @@ export class World {
 
   /** La gente lleva la musica que se oye. `invita` de 0 a 1. */
   musica(golpe: number | null, invita: number): void {
+    this.golpeMusica = golpe;
     for (const a of this.everyone()) {
       const r = a.gente.ritmo;
       if (golpe !== null) r.golpe = golpe;
@@ -996,7 +1003,9 @@ export class World {
       farol.aplica(this.gfx.clave as THREE.SpotLight, this.gfx.air!);
     }
     this.vida.update(dt, sdt);
+    marcaRitmo(dt, this.golpeMusica);
     this.cam.update(dt);
+    this.noche.update(dt, this.gfx.camera);
     this.fx.update(sdt, dt, this.gfx.camera);
   }
 }

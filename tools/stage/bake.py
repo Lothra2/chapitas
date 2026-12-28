@@ -196,13 +196,14 @@ def build_scene(B, samples):
         sun.visible_camera = False
     # Decals that borrow the lightmap of the surface they lie on (every vertex borrowed) take no part in the bake: their own
     # result would land on the texels of their host, black wherever they are transparent, and they would shade it from 5 mm.
-    for key in borrowed_decals(B["mb"]):
+    # Glow cards (halo_*) are painted light: they are added on screen and light nothing.
+    for key in borrowed_decals(B["mb"]) + [k for k in list(obs) if k[1].startswith("halo_")]:
         if key in obs:
             bpy.data.objects.remove(obs.pop(key), do_unlink=True)
     for key, ob in obs.items():
         if scene.is_source(key[1]):
             ob.visible_diffuse = False                           # the lamps above stand in for the tiny emissive meshes
-            if NIGHT:
+            if DARK:
                 ob.visible_shadow = False                        # and they do not stand in front of them
     return sc, obs, sun, bulbs
 
@@ -400,7 +401,7 @@ def bake_probes(B, sc=None, obs=None):
         cx = cd = 1e6; cw = chh = cl = 0.0
     grid = dict(x=[-2.0, 0.0, 2.0], y=[0.5, 1.5], z=[3.0 - 3.0 * i for i in range(17)])
     grid.update(getattr(meta, "probe_grid", None) or {})
-    direct = probe_lamps(sc, meta) if NIGHT else None
+    direct = probe_lamps(sc, meta) if DARK else None
     probes = []
     path = os.path.join(BK, "probe.exr")
     t = time.time()

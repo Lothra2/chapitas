@@ -3,7 +3,7 @@
 
 import type { PlayerDef } from './world';
 
-export type LugarId = 'lasminas' | 'ucv' | 'parroquia' | 'polar';
+export type LugarId = 'lasminas' | 'ucv' | 'parroquia' | 'honor' | 'polar';
 
 export interface Rival {
   name: string;
@@ -19,7 +19,7 @@ export interface Lugar {
   hora: string;
   /** La regla de la casa, en una linea. */
   regla: string;
-  /** Lo que se canta cuando la chapa le da a algo con premio. */
+  /** Lo que se canta cuando la chapa le da a algo con premio. Si hay varios iguales van numerados: maleta_1, maleta_2. */
   premios: Record<string, string>;
   ambiente: string;
   /** La cancion de esa cuadra: la que viene cuando se juega ahi por primera vez. */
@@ -64,7 +64,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
     regla: 'Al balancín: jonrón con ñapa, una carrera de más.',
     premios: { balancin: '¡Al balancín! Con ñapa' },
     ambiente: 'amb_ucv_tarde',
-    cancion: 'cancha_de_honor',
+    cancion: 'le_di_al_balancin',
     perdida: 'se perdió en el jardín',
     // Sol de las cuatro y aire limpio: todo se marca. El balancin tiene que verse desde el plato.
     imagen: { contraste: 0.5, color: 1.16, fondo: 0.3 },
@@ -87,10 +87,10 @@ export const LUGARES: Record<LugarId, Lugar> = {
     nombre: 'La Parroquia',
     hora: 'UCV, viernes en la noche',
     regla: 'En la maleta abierta: doble, caiga como caiga.',
-    premios: { maleta: '¡En la maleta!' },
+    premios: { maleta: '¡En la maleta! Se le cortó la música' },
     ambiente: 'amb_parroquia_noche',
-    cancion: 'la_ultima_y_nos_vamos',
-    perdida: 'se perdió en el monte',
+    cancion: 'viernes_en_la_parroquia',
+    perdida: 'se perdió entre los carros',
     rival: {
       name: 'Los de la Maleta',
       short: 'Maleta',
@@ -101,6 +101,29 @@ export const LUGARES: Record<LugarId, Lugar> = {
         { name: 'Voltio', char: 'chamo', voice: 'pana1', piel: [1.22, 1.19, 1.16], cabeza: [0.955, 1.04, 0.98], pantalon: 0x5f6d80 },
         { name: 'El Compadre', char: 'gian', voice: 'pana3', piel: [0.86, 0.8, 0.76], cabeza: [1.06, 0.985, 1.04], pantalon: 0xb7a98d },
         { name: 'Hielito', char: 'goleo', voice: 'pana2', piel: [1.36, 1.33, 1.28], cabeza: [0.96, 1.025, 0.97], pantalon: 0x9aa1a8 },
+      ],
+    },
+    listo: false,
+  },
+  honor: {
+    id: 'honor',
+    nombre: 'Cancha de Honor',
+    hora: 'UCV, seis y media, prendiendo las luces',
+    regla: 'Al arco del fondo: golazo, jonrón con ñapa.',
+    premios: { arco: '¡Golazo! Con ñapa' },
+    ambiente: 'amb_honor_noche',
+    cancion: 'cancha_de_honor',
+    perdida: 'se fue a las gradas',
+    rival: {
+      name: 'Los Caimaneros',
+      short: 'Caimán',
+      css: '#3aa655',
+      top: 0x2f8f49,
+      roster: [
+        { name: 'Pivote', char: 'gian', voice: 'pana3', piel: [0.74, 0.68, 0.64], cabeza: [1.04, 1.0, 1.02], pantalon: 0x4f5a66 },
+        { name: 'Taquito', char: 'chamo', voice: 'pana1', piel: [1.28, 1.24, 1.2], cabeza: [0.965, 1.035, 0.98], pantalon: 0x8d9298 },
+        { name: 'Canillera', char: 'goleo', voice: 'pana2', piel: [0.82, 0.76, 0.72], cabeza: [1.045, 0.98, 1.03], pantalon: 0x6b6f63 },
+        { name: 'Palomita', char: 'gian', voice: 'pana3', piel: [1.2, 1.17, 1.13], cabeza: [0.955, 1.02, 0.975], pantalon: 0x9b8a6d },
       ],
     },
     listo: false,
@@ -130,7 +153,7 @@ export const LUGARES: Record<LugarId, Lugar> = {
   },
 };
 
-export const ORDEN: LugarId[] = ['lasminas', 'ucv', 'parroquia', 'polar'];
+export const ORDEN: LugarId[] = ['lasminas', 'ucv', 'parroquia', 'honor', 'polar'];
 
 /** Los que ya se pueden jugar. */
 export const abiertos = (): Lugar[] => ORDEN.map((id) => LUGARES[id]).filter((l) => l.listo);
@@ -139,7 +162,13 @@ export function esLugar(x: unknown): x is LugarId {
   return typeof x === 'string' && Object.hasOwn(LUGARES, x);
 }
 
-/** El pedido si existe y esta listo; si no, Las Minas. */
-export function lugarValido(x: unknown): LugarId {
-  return esLugar(x) && LUGARES[x].listo ? x : 'lasminas';
+/** El pedido si existe y esta listo; si no, Las Minas. `enObra` deja entrar a los que se estan construyendo. */
+export function lugarValido(x: unknown, enObra = false): LugarId {
+  return esLugar(x) && (LUGARES[x].listo || enObra) ? x : 'lasminas';
 }
+
+/** El nombre de un premio sin su numero: cinco maletas abiertas se cantan igual. */
+export const premioBase = (name: string): string => name.replace(/_\d+$/, '');
+
+/** Lo que se grita cuando la chapa le da a `name` en ese lugar. */
+export const cantoDe = (lugar: LugarId, name: string): string | undefined => LUGARES[lugar].premios[name] ?? LUGARES[lugar].premios[premioBase(name)];

@@ -9,6 +9,7 @@ import type { Gfx } from './renderer';
 import { Air, AirOpts } from './air';
 import { ProbeGrid, StageLight, staticMaterial, clearMaterialCache, ProbeJson, RELLENO, MARGEN } from './lighting';
 import { Farol, FarolJson, luzDeFarol } from './farol';
+import { halo, type NocheJson } from './noche';
 import { bota, sueltaCopia } from './memoria';
 import { StageGeom, defaultStage, stageFromJson, FIELD, StageJson } from '../sim/field';
 import { V3, v3 } from '../sim/vec';
@@ -64,6 +65,8 @@ export interface StageInfo {
   animados: unknown;
   /** Lo menudo que se riega por codigo: chapas viejas y monte. */
   menudo: MenudoJson;
+  /** Las luces que se mueven solas: carros que pasan lejos y camaras en la tribuna. */
+  noche: NocheJson;
   /** Lo desarma y suelta su memoria. */
   dispose(): void;
 }
@@ -73,11 +76,13 @@ interface FullStageJson extends StageJson {
   vida?: VidaJson;
   animados?: unknown;
   menudo?: MenudoJson;
+  noche?: NocheJson;
   aire?: AirOpts;
   farol?: FarolJson;
   /** Rebote hacia la camara para que se lean las caras, en veces lo normal. */
   relleno?: number;
-  sun?: { dir_to_sun: number[]; color: number[]; intensity: number };
+  /** `disco` en false: la luz viene de los reflectores, no hay sol que pintar en el cielo ni en el lente. */
+  sun?: { dir_to_sun: number[]; color: number[]; intensity: number; disco?: boolean };
   sky?: string;
   exposure_hint?: number;
   lightmaps?: { files: string[]; Lmax: number; encoding?: string };
@@ -244,7 +249,8 @@ async function buildBaked(
   } else setupSun(gfx, sunDir, sunColor, sunIntensity, json.shadow_hint);
   setupAir(gfx, air, sunDir, sunColor, sunIntensity, skyAverage(env), json.aire, farol);
   RELLENO.value = 0.62 * (json.relleno ?? 1);
-  const disco = farol ? null : addSunDisc(gfx, sunDir, sunColor);
+  const haySol = !farol && json.sun?.disco !== false;
+  const disco = haySol ? addSunDisc(gfx, sunDir, sunColor) : null;
   for (const l of json.lights ?? []) {
     const p = l.p ?? l.pos ?? l.position;
     if (!p) continue;
@@ -255,7 +261,7 @@ async function buildBaked(
   // La exposicion del horneado solo vale con sus mapas de luz puestos.
   const exposure = baked ? (json.exposure_hint ?? 1) : 0.95;
   gfx.setExposure(exposure);
-  gfx.sol = farol ? null : sunDir;
+  gfx.sol = haySol ? sunDir : null;
   onProgress?.(1);
   return {
     id,
@@ -273,7 +279,8 @@ async function buildBaked(
     baked,
     farol,
     luzEn: haciaLaLuz(sunDir, farol),
-    vida: json.vida ?? { guacamayas: !farol, papagayos: !farol, zamuros: !farol },
+    vida: json.vida ?? { guacamayas: haySol, papagayos: haySol, zamuros: haySol },
+    noche: json.noche ?? {},
     animados: json.animados,
     menudo: json.menudo ?? {},
     dispose: () => desarma(gfx, group, disco, [...lightmaps, env]),
@@ -313,6 +320,7 @@ function prepareStatic(root: THREE.Object3D, light: StageLight, gfx: Gfx, baked:
         (m as any).fog = (mesh.userData?.fog ?? mesh.parent?.userData?.fog) !== false;
         return m;
       }
+      if (m.name.startsWith('halo_')) return halo(m);
       // El mapa de oclusion ya esta horneado en el mapa de luz.
       return staticMaterial(m, lm, light);
     };
@@ -656,6 +664,7 @@ function buildFallback(gfx: Gfx): StageInfo {
     vida: { guacamayas: true, papagayos: true, zamuros: true },
     animados: null,
     menudo: {},
+    noche: {},
     dispose: () => desarma(gfx, group, disco, [sky]),
   };
 }

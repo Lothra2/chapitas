@@ -10,7 +10,7 @@ import { Atajada } from './atajada';
 import { Suspenso } from './suspenso';
 import { Intro, TEMA } from './intro';
 import { World, TeamDef, Control } from './world';
-import { LUGARES, LugarId, abiertos, lugarValido } from './lugares';
+import { LUGARES, LugarId, abiertos, cantoDe, lugarValido, premioBase } from './lugares';
 import { UI, DiscoView, Mode, PadRelease, PlanItem, TeamView } from '../ui/ui';
 import { AudioEngine } from '../audio/engine';
 import { Rocola } from '../audio/rocola';
@@ -578,7 +578,8 @@ export class Game {
       saveSettings(this.settings);
     }
     this.audio.unlock();
-    const lugar = lugarValido(s.lugar);
+    // Si se esta probando un lugar en obra no se mueve de ahi.
+    const lugar = LUGARES[this.world.lugar].listo ? lugarValido(s.lugar) : this.world.lugar;
     if (lugar !== this.world.lugar && this.cargaLugar) {
       void this.muda(lugar).then(() => this.start(mode, { ...s, lugar: this.world.lugar }, opts));
       return;
@@ -1212,6 +1213,7 @@ export class Game {
         break;
       case 'premio': {
         this.audio.sfx(this.sonidoPremio(e.name), { gain: g, pan: this.lado(e.p ?? sim.chapa.p) });
+        if (!demo && premioBase(e.name ?? '') === 'maleta') this.audio.seCorta(1.5);
         const pozo = w.vida.golpea(e.name ?? '', sim.chapa.v);
         if (pozo) this.revienta(pozo, demo);
         break;
@@ -1222,7 +1224,8 @@ export class Game {
   }
 
   private sonidoPremio(name = ''): string {
-    return name === 'zapatos_cable' ? 'zapatos' : this.audio.has('premio_' + name) ? 'premio_' + name : 'chapa_carro';
+    const base = premioBase(name);
+    return base === 'zapatos_cable' ? 'zapatos' : this.audio.has('premio_' + base) ? 'premio_' + base : 'chapa_carro';
   }
 
   /** Le dieron al balancin: el pozo revienta y la camara se va corriendo a verlo. */
@@ -1362,7 +1365,7 @@ export class Game {
     const wasView = this.view;
     const evs: RuleEvent[] = applyOutcome(m, o);
     const has = (t: string) => evs.some((e) => e.type === t);
-    const canto = o.premio ? LUGARES[w.lugar].premios[o.premio] : undefined;
+    const canto = o.premio ? cantoDe(w.lugar, o.premio) : undefined;
     const runs = evs.filter((e) => e.type === 'carrera').reduce((s, e) => s + (e.n ?? 1), 0);
     this.phase = 'muestra';
     const encima = this.susp.canta(has('fin'));
@@ -2080,7 +2083,7 @@ export class Game {
     post.flash.value = Math.max(0, post.flash.value - dtReal * 2.6);
     this.audio.update();
     const grita = this.audio.speaker ? w.actorForVoice(this.audio.speaker, this.audio.dijo?.de) : null;
-    this.audio.lugar(grita ? this.lado(grita.root.position) : 0, this.lado(w.stage.landmarks.carro ?? { x: -2.15, y: 0.7, z: -17 }));
+    this.audio.lugar(grita ? this.lado(grita.root.position) : 0, this.lado(w.stage.landmarks.radio ?? w.stage.landmarks.carro ?? { x: -2.15, y: 0.7, z: -17 }));
     // La gente lleva la musica, mas cuando suena el carro. Con la chapa en el aire se les olvida.
     w.musica(this.audio.golpe(), this.phase === 'vivo' ? 0.2 : this.audio.estado.carro ? 1 : 0.75);
     w.update(dt, this.simScale, this.audio.level, grita);

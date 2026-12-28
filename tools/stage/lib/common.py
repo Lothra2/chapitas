@@ -37,11 +37,15 @@ UA = "blender-asset-pipeline/1.0"
 _SUN = {
     "lasminas": (16.0, (-0.22, 0.95)),      # golden hour, low over the valley behind the plate
     "ucv": (41.0, (-0.9507, 0.3102)),       # four in the afternoon: from the west, a little from behind the batter
+    # half past six, floodlights just on: the key light is still a directional one, but it stands for the towers behind the
+    # east stand (stage.json sun.disco = false: nothing to paint in the sky)
+    "honor": (41.0, (0.86, 0.51)),
     # night places: no sun.  The run-time key light is a lamp (meta.farol, see gfx/farol.ts in the game)
     "parroquia": None,
-    "honor": None,
+    "polar": None,
 }
 NIGHT = _SUN[STAGE] is None
+DARK = STAGE in ("parroquia", "honor", "polar")                 # baked lamps carry a good part of the picture
 SUN_ELEV_DEG, SUN_AZ_OFF = _SUN[STAGE] or (45.0, (0.0, 1.0))    # elevation; horizontal (game x, game z) direction TO the sun, un-normalised
 SUN_STRENGTH = 0.0 if NIGHT else 4.0
 

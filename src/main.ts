@@ -50,7 +50,7 @@ async function start(saved: unknown): Promise<void> {
 
   const audio = new AudioEngine();
   const arma = (lugar: LugarId, antes: World | null = null) => World.create(gfx, BASE, lugar, (p, t) => ui.loading(p, t), antes);
-  const lugar = lugarValido(flags.lugar ?? (saved as { lugar?: string } | null)?.lugar ?? settings.lugar);
+  const lugar = lugarValido(flags.lugar ?? (saved as { lugar?: string } | null)?.lugar ?? settings.lugar, flags.obra === '1');
   const [world] = await Promise.all([arma(lugar), audio.init(BASE)]);
   gfx.buildPipeline();
 

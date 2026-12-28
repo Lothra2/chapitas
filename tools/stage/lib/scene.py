@@ -9,7 +9,7 @@ import bl, matlib
 
 def is_source(mat):
     """Emissive meshes that only show where a lamp is: the lamps below do the lighting for them."""
-    return mat in ("luz_bombillo", "luz_poste") or mat.startswith("luz_f_")
+    return mat in ("luz_bombillo", "luz_poste") or mat.startswith(("luz_f_", "luz_r_", "luz_eq"))
 
 
 def cone_cos(half_deg, penumbra):
@@ -71,6 +71,8 @@ def make(mb, lmuv=None, sky=None, sun_color=None, with_sun=not NIGHT, with_sky=T
         if key[0] == "backdrop":
             # an unlit matte far away: it never shades the stage, but its glow is part of the light arriving from the valley
             ob.visible_shadow = False
+        if key[1].startswith("halo_"):                       # painted glow, added on screen by the game: seen by the camera only
+            ob.visible_shadow = ob.visible_diffuse = ob.visible_glossy = ob.visible_transmission = False
     skyj = {}
     p = os.path.join(WORK, "sky.json")
     if os.path.exists(p):

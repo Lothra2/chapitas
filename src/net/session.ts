@@ -45,7 +45,7 @@ export interface NetMsg {
   v?: number;
 }
 
-const PROTOCOL = 5;
+const PROTOCOL = 6;
 
 export interface Transport {
   send(m: NetMsg): void;
